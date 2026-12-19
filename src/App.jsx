@@ -1,8 +1,18 @@
-import { useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  FLAGS, PAY, TH, CL, BK, START, NH, RATE_H, NOW, TIERS, LV, DAYS, DAYCOUNT,
-  fmt, ar, pct, hh, tierOf, levelOf
+  FLAGS, PAY, CL, START, END, NH, ZOOM, PAS, STATUS, SORTS, TIERS, LV,
+  fmt, num, ar, pct, tm, tmc, durTxt, docNo, tierOf, levelOf, mgNow, addDays, dayInfo, VIEWS, viewRange, mondayOf, MONTHS,
+  totals, syncMain, bookingAmt, lineFields, newId, seedDb
 } from './data'
+import BookingModal from './components/BookingModal'
+import CatalogModal from './components/CatalogModal'
+import SettingsModal from './components/SettingsModal'
+import Tip from './components/Tip'
+import { CalendarPop, ViewMenu } from './components/Pops'
+
+const KEY = 'planning-therapeutes-v2'
+const load = () => { try { const o = JSON.parse(localStorage.getItem(KEY)); return o && o.v === 3 ? o : null } catch { return null } }
+const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)) } catch { /* stockage indisponible */ } }
 
 function Icon({ size = 16, sw = 2, children, style }) {
   return (
@@ -12,147 +22,424 @@ function Icon({ size = 16, sw = 2, children, style }) {
     </svg>
   )
 }
-
 const flagStyle = (k) => ({ background: FLAGS[k].bg })
+const AV = ['#2E7D5B', '#3F6FB0', '#B58A2A', '#8A4FA0', '#C9524A', '#2A8C99']
+const NEXT_ST = { res: 'arr', arr: 'done' }
+const STEPS = [1, 5, 10, 15, 30, 60]
+// pas visible des graduations selon le zoom
+const visStep = (pas, ppm, min) => STEPS.find((x) => x >= pas && x % pas === 0 && x * ppm >= min) || 60
+
+function HourCell({ label, cur, hw, pas }) {
+  const ppm = hw / 60
+  const ticks = []
+  if (pas < 60) {
+    const vs = visStep(pas, ppm, 5)
+    const ls = STEPS.find((x) => x >= vs && x % vs === 0 && x * ppm >= 32) || 60
+    for (let m = vs; m < 60; m += vs) ticks.push({ m, lab: ls < 60 && m % ls === 0 })
+  }
+  return (
+    <div className={'hcell ' + (cur ? 'cur' : '')} style={{ width: hw }}>
+      <span className="hl">{label}</span>
+      {ticks.map((k) => (
+        <i key={k.m} className={'tk' + (k.lab ? ' lab' : '')} style={{ left: k.m * ppm }}>{k.lab ? k.m : ''}</i>
+      ))}
+    </div>
+  )
+}
 
 export default function App() {
+  const [clock, setClock] = useState(mgNow)
+  const [db, setDb] = useState(() => load() || seedDb(mgNow().iso, mgNow().min))
   const [s, setS] = useState({
-    day: 1, gran: 'h', sort: 'az', filter: 'all', panel: 'summary', tab: 'th',
-    selTh: null, selCl: null, tip: null, tipX: 0, tipY: 0, tipTop: 0
+    date: mgNow().iso, view: 'sem', vs: viewRange('sem', mgNow().iso).start, pas: 60, sort: 'az', filter: 'all', panel: 'summary', tab: 'th',
+    selTh: null, selCl: null, tip: null, tipR: null
   })
-  const drag = useRef(null)
+  const [pop, setPop] = useState(null)
+  const [calM, setCalM] = useState(null)
+  const [zoom, setZoom] = useState(ZOOM.def)
+  const [drag, setDrag] = useState(null)
+  const [modal, setModal] = useState(null)
+  const [toast, setToast] = useState(null)
+  const dragRef = useRef(null)
+  const panRef = useRef(null)
+  const scrollRef = useRef(null)
+  const rowsRef = useRef(null)
+  const anchorRef = useRef(null)
+  const zoomFn = useRef(null)
+
+  useEffect(() => save(db), [db])
+  useEffect(() => { const i = setInterval(() => setClock(mgNow()), 20000); return () => clearInterval(i) }, [])
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(null), 3800)
+    return () => clearTimeout(t)
+  }, [toast])
+  useEffect(() => {
+    const k = (e) => { if (e.key === 'Escape' && dragRef.current) { dragRef.current = null; setDrag(null) } }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [])
+
+  const flash = (msg, kind = 'ok') => setToast({ msg, kind, k: Date.now() })
   const set = (o) => () => setS((p) => ({ ...p, ...o }))
 
-  const hw = s.gran === 'q' ? 264 : 132
+  // ----- jours (heure de Madagascar) -----
+  const rng = viewRange(s.view, s.vs)
+  const days = useMemo(() => Array.from({ length: rng.n }, (_, i) => dayInfo(addDays(s.vs, i))), [s.vs, rng.n])
+  const day = dayInfo(s.date)
+  const isToday = s.date === clock.iso
+  const countBy = useMemo(() => {
+    const m = {}
+    for (const b of db.bks) m[b.date] = (m[b.date] || 0) + 1
+    return m
+  }, [db.bks])
+  const goDate = (iso) => setS((p) => {
+    const r = viewRange(p.view, p.vs)
+    const inside = iso >= p.vs && iso < addDays(p.vs, r.n)
+    return { ...p, date: iso, tip: null, vs: inside ? p.vs : viewRange(p.view, iso).start }
+  })
+  const setView = (v) => { setS((p) => ({ ...p, view: v, vs: viewRange(v, p.date).start })); setPop(null) }
+  const openPop = (type, e) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const w = type === 'cal' ? 312 : 290, h = type === 'cal' ? 380 : 420
+    setPop({ type, x: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), y: Math.max(8, Math.min(r.bottom + 6, window.innerHeight - h - 8)) })
+    if (type === 'cal') { const [y, m] = s.date.split('-').map(Number); setCalM({ y, m }) }
+  }
+  useEffect(() => {
+    if (!pop) return
+    const k = (e) => { if (e.key === 'Escape') setPop(null) }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [pop])
+  const daysRef = useRef(null)
+  useEffect(() => {
+    const c = daysRef.current, b = c && c.querySelector('.day.on')
+    if (b) c.scrollLeft = b.offsetLeft - c.clientWidth / 2 + b.offsetWidth / 2
+  }, [s.date, s.vs, s.view])
+
+  // ----- géométrie -----
+  const hw = zoom, ppm = zoom / 60
   const laneW = hw * NH
   const sheetW = 340 + laneW
   const clOf = (id) => CL.find((c) => c.id === id)
-  const thOf = (id) => TH.find((t) => t.id === id)
+  const thOf = (id) => db.th.find((t) => t.id === id)
 
-  const bkAll = BK.map((b) => ({ ...b, amt: b.d * RATE_H, c: clOf(b.cl), t: thOf(b.th) }))
+  // ----- tri des thérapeutes (celles qui travaillent d'abord) -----
+  const cmp = {
+    az: (a, b) => a.name.localeCompare(b.name),
+    za: (a, b) => b.name.localeCompare(a.name),
+    'age+': (a, b) => a.age - b.age || a.name.localeCompare(b.name),
+    'age-': (a, b) => b.age - a.age || a.name.localeCompare(b.name)
+  }[s.sort]
+  const thSorted = db.th.slice().sort((a, b) => (a.ok === b.ok ? 0 : a.ok ? -1 : 1) || cmp(a, b))
+  const nTh = thSorted.length
+  const rowIdx = Object.fromEntries(thSorted.map((t, i) => [t.id, i]))
+  const nOk = db.th.filter((t) => t.ok).length
+  const nOff = nTh - nOk
+
+  // ----- réservations du jour (avec l'état de glisser-déposer en cours) -----
+  const eff = (b) => (drag && drag.id === b.id ? { ...b, sm: drag.sm, dm: drag.dm, th: drag.th } : b)
+  const bkAll = db.bks.filter((b) => b.date === day.iso).map((b) => {
+    const e = eff(b)
+    return { ...e, amt: bookingAmt(e), c: clOf(e.cl), t: thOf(e.th), type: e.lines[0] ? e.lines[0].label : '—', bad: !!(drag && drag.id === b.id && !drag.valid) }
+  })
   const nRes = bkAll.filter((b) => b.st === 'res').length
-  const nPaid = bkAll.filter((b) => b.st === 'paid').length
+  const nArr = bkAll.filter((b) => b.st === 'arr').length
   const nDone = bkAll.filter((b) => b.st === 'done').length
+  const nUnpaid = bkAll.filter((b) => !b.pay).length
   const caDay = bkAll.reduce((a, b) => a + b.amt, 0)
-  const commDay = bkAll.reduce((a, b) => a + (b.amt * TIERS[tierOf(b.t.ca)].rate) / 100, 0)
+  const commDay = bkAll.reduce((a, b) => a + (b.amt * TIERS[tierOf(b.t ? b.t.ca : 0)].rate) / 100, 0)
 
-  const thSorted = TH.slice().sort(
-    (a, b) =>
-      (a.ok === b.ok ? 0 : a.ok ? -1 : 1) ||
-      (s.sort === 'age' ? a.age - b.age : a.name.localeCompare(b.name))
-  )
-  const laneBg =
-    'repeating-linear-gradient(90deg,#D3DBD7 0 1px,transparent 1px ' + hw + 'px)' +
-    (s.gran === 'q' ? ',repeating-linear-gradient(90deg,#ECF0EE 0 1px,transparent 1px ' + hw / 4 + 'px)' : '')
+  const laneBg = useMemo(() => {
+    const sub = visStep(s.pas, ppm, 6)
+    return 'repeating-linear-gradient(90deg,#CBD5D0 0 1px,transparent 1px ' + hw + 'px)' +
+      (sub < 60 ? ',repeating-linear-gradient(90deg,#E8EEEB 0 1px,transparent 1px ' + sub * ppm + 'px)' : '')
+  }, [s.pas, hw, ppm])
 
-  const hours = Array.from({ length: NH }, (_, i) => ({
-    label: hh(START + i), cls: START + i === 10 ? 'cur' : ''
-  }))
+  const curH = isToday ? Math.floor(clock.min / 60) : -1
   const footCells = Array.from({ length: NH }, (_, i) => {
-    const h = START + i
-    const busy = new Set(bkAll.filter((b) => b.s < h + 1 && b.s + b.d > h).map((b) => b.th)).size
-    const okCount = TH.filter((t) => t.ok).length
-    const ca = bkAll.filter((b) => b.s <= h && b.s + b.d > h).length * RATE_H
-    return { free: okCount - busy, busy, ca: ca ? fmt(ca / 1000) + ' k' : '0' }
+    const a = (START + i) * 60, z = a + 60
+    const ov = bkAll.filter((b) => b.sm < z && b.sm + b.dm > a)
+    const busy = new Set(ov.map((b) => b.th)).size
+    const ca = ov.reduce((t, b) => t + (b.amt * (Math.min(z, b.sm + b.dm) - Math.max(a, b.sm))) / b.dm, 0)
+    return { free: nOk - busy, busy, ca: ca ? fmt(ca / 1000) + ' k' : '0' }
   })
 
-  const rankTh = TH.filter((t) => t.ok).sort((a, b) => b.ca - a.ca)
-  const clView = (c) => {
-    const lv = levelOf(c.ca)
-    return { lvCls: LV[lv].c, lvName: LV[lv].n, caTxt: ar(c.ca), stamps: c.visits % 10 }
-  }
+  // ----- classements / fiches -----
+  const rankTh = db.th.filter((t) => t.ok).sort((a, b) => b.ca - a.ca)
+  const clView = (c) => { const lv = levelOf(c.ca); return { lvCls: LV[lv].c, lvName: LV[lv].n, caTxt: num(c.ca), stamps: c.visits % 10 } }
   const rankCl = CL.slice().sort((a, b) => b.ca - a.ca).slice(0, 7)
 
-  // ----- fiche client -----
   let cl = null
   if (s.selCl) {
     const c = clOf(s.selCl)
-    const v = clView(c)
-    const lv = levelOf(c.ca)
-    const st = c.visits % 10
-    const nx = LV[lv].next
+    const v = clView(c), lv = levelOf(c.ca), st = c.visits % 10, nx = LV[lv].next
     const types = ['Massage relaxant', 'Réflexologie', 'Massage thérapeutique']
     const prev = lv ? LV[lv - 1].next : 0
     cl = {
-      ...v, c, nat: FLAGS[c.fl].lab, avg: ar(c.ca / c.visits),
-      stampList: Array.from({ length: 10 }, (_, i) => ({
-        cls: i < st ? 'on' : i === 9 ? 'gift' : '',
-        txt: i === 9 ? '−50%' : i < st ? '✓' : String(i + 1)
-      })),
-      loyalMsg:
-        st === 0
-          ? 'Carte complète : 1 massage à −50 % disponible.'
-          : 'Encore ' + (10 - st) + ' massage' + (10 - st > 1 ? 's' : '') + ' pour obtenir −50 % sur le 10e.',
-      nextLevel:
-        LV[lv].adv + (nx ? ' Il reste ' + ar(nx - c.ca) + ' pour passer au niveau ' + LV[lv + 1].n + '.' : ''),
+      ...v, c, nat: FLAGS[c.fl].lab, avg: num(c.ca / c.visits),
+      stampList: Array.from({ length: 10 }, (_, i) => ({ cls: i < st ? 'on' : i === 9 ? 'gift' : '', txt: i === 9 ? '−50%' : i < st ? '✓' : String(i + 1) })),
+      loyalMsg: st === 0 ? 'Carte complète : 1 massage à −50 % disponible.' : 'Encore ' + (10 - st) + ' massage' + (10 - st > 1 ? 's' : '') + ' pour obtenir −50 % sur le 10e.',
+      nextLevel: LV[lv].adv + (nx ? ' Il reste ' + num(nx - c.ca) + ' pour passer au niveau ' + LV[lv + 1].n + '.' : ''),
       lvPct: nx ? Math.max(4, Math.min(100, ((c.ca - prev) / (nx - prev)) * 100)) : 100,
-      hist: ['12/12', '05/12', '28/11'].map((d, i) => ({
-        date: d, type: types[i], amt: fmt((i === 1 ? 2 : 1) * RATE_H),
-        payCls: PAY[c.fav].c, payTxt: PAY[c.fav].t
-      }))
+      hist: ['12/12', '05/12', '28/11'].map((d, i) => ({ date: d, type: types[i], amt: fmt((i === 1 ? 2 : 1) * 100000), payCls: PAY[c.fav].c, payTxt: PAY[c.fav].t }))
     }
   }
 
-  // ----- fiche thérapeute -----
   let th = null
   if (s.selTh) {
     const t = thOf(s.selTh)
-    const k = tierOf(t.ca)
-    const tr = TIERS[k]
-    const nxt = TIERS[k + 1]
+    const k = tierOf(t.ca), tr = TIERS[k], nxt = TIERS[k + 1]
+    const mine = bkAll.filter((b) => b.th === t.id)
     th = {
-      t, k, tr, nat: FLAGS[t.fl].lab, stat: t.ok ? 'Disponible' : 'Ne travaille pas',
-      commTxt: ar((t.ca * tr.rate) / 100),
-      pct: Math.min(t.ca / 5000000, 1) * 100,
+      t, k, tr, nat: FLAGS[t.fl].lab,
+      commTxt: num((t.ca * tr.rate) / 100), pct: Math.min(t.ca / 5000000, 1) * 100,
+      dayN: mine.length, dayCa: mine.reduce((a, b) => a + b.amt, 0),
       nextMsg: nxt
-        ? 'Encore ' + ar(nxt.from - t.ca) + ' pour passer à ' + pct(nxt.rate) +
-          (nxt.prime ? ' et gagner une prime de ' + ar(nxt.prime) : '') +
-          '. Gain estimé sur ce CA : ' + ar((t.ca * (tr.rate - nxt.rate)) / 100) + '.'
-        : 'Palier maximum atteint : commission réduite à ' + pct(tr.rate) + ' et prime de ' + ar(tr.prime) + ' acquise ce mois-ci.'
+        ? 'Encore ' + num(nxt.from - t.ca) + ' pour passer à ' + pct(nxt.rate) + (nxt.prime ? ' et gagner une prime de ' + num(nxt.prime) : '') +
+          '. Gain estimé sur ce CA : ' + num((t.ca * (tr.rate - nxt.rate)) / 100) + '.'
+        : 'Palier maximum atteint : commission réduite à ' + pct(tr.rate) + ' et prime de ' + num(tr.prime) + ' acquise ce mois-ci.'
     }
   }
 
   // ----- infobulle -----
   let tip = null
-  if (s.tip) {
+  if (s.tip && !drag) {
     const b = bkAll.find((x) => x.id === s.tip)
-    const p = b.pay ? PAY[b.pay] : null
-    tip = {
-      c: b.c, q: b.q, km: b.km, time: hh(b.s) + ' – ' + hh(b.s + b.d), type: b.type, th: b.t.name,
-      calc: b.d + ' h × ' + fmt(RATE_H), amt: ar(b.amt),
-      pay: p ? p.n + (b.st === 'res' ? '' : ' · payé') : 'En attente de paiement',
-      cum: ar(b.c.ca), lv: LV[levelOf(b.c.ca)].n
+    if (b) {
+      const p = b.pay ? PAY[b.pay] : null
+      const t = totals(b.lines)
+      tip = {
+        id: b.id, c: b.c, q: b.q, km: b.km, date: day.full, time: tm(b.sm) + ' – ' + tm(b.sm + b.dm), dur: durTxt(b.dm),
+        lines: b.lines, th: b.t.name, st: b.st, stn: STATUS[b.st].n,
+        ht: ar(t.ht), tva: ar(t.tva), amt: ar(b.amt), pay: p ? p.n + ' · payé' : 'En attente de paiement', payNo: b.payNo, txn: b.txn,
+        tk: b.tk ? docNo(db.settings.tkPre, b.tkYear, b.tk) : 'Non attribué', fct: b.fct ? docNo(db.settings.fctPre, b.fctYear, b.fct) : 'Non émise',
+        cum: ar(b.c.ca), lv: LV[levelOf(b.c.ca)].n, rect: s.tipR
+      }
     }
   }
-  const above = s.tipY + 270 > window.innerHeight
-  const tx = Math.min(s.tipX, window.innerWidth - 316)
-  const tipStyle = {
-    left: Math.max(8, tx), top: above ? s.tipTop - 6 : s.tipY + 6,
-    transform: above ? 'translateY(-100%)' : 'none'
-  }
-
-  const d = DAYS[s.day]
-  const isClient = s.panel === 'client' && !!cl
-  const isTher = s.panel === 'therapist' && !!th
   const on = (cond) => (cond ? 'on' : '')
 
-  const dragStart = (e) => {
+  // ----- règles de placement -----
+  const canPlace = (id, thId, sm, dm, date) => {
+    const t = db.th.find((x) => x.id === thId)
+    if (!t || !t.ok) return 'Cette thérapeute ne travaille pas ce jour.'
+    if (sm < START * 60 || sm + dm > END * 60) return 'Hors de la plage horaire (' + tm(START * 60) + ' – ' + tm(END * 60) + ').'
+    const k = db.bks.find((o) => o.id !== id && o.date === date && o.th === thId && sm < o.sm + o.dm && sm + dm > o.sm)
+    if (k) { const c = clOf(k.cl); return 'Chevauche la réservation de ' + (c ? c.name : '?') + ' (' + tm(k.sm) + ' – ' + tm(k.sm + k.dm) + ').' }
+    return ''
+  }
+  const mkMain = (dm) => {
+    const pr = db.catalog.find((x) => x.unit === 'h') || db.catalog[0]
+    return { ...lineFields(pr, 0, db.tva), lvl: 0, qty: Math.round((dm / 60) * 100) / 100, disc: 0, main: true }
+  }
+  const patchBk = (id, fn) => setDb((p) => ({ ...p, bks: p.bks.map((x) => (x.id === id ? fn(x) : x)) }))
+
+  // ----- zoom (curseur, boutons, Ctrl + molette) -----
+  const laneLeft = () => rowsRef.current.querySelector('.lane').getBoundingClientRect().left
+  const minAt = (x) => START * 60 + (x - laneLeft()) / ppm
+  const applyZoom = (z, cx) => {
+    const nz = Math.max(ZOOM.min, Math.min(ZOOM.max, Math.round(z)))
+    if (nz === zoom) return
+    const R = scrollRef.current.getBoundingClientRect()
+    const x = cx ?? R.left + 340 + (R.width - 340) / 2
+    anchorRef.current = { min: minAt(x), x }
+    setZoom(nz)
+  }
+  zoomFn.current = { applyZoom, zoom }
+  useLayoutEffect(() => {
+    const a = anchorRef.current
+    if (!a) return
+    anchorRef.current = null
+    scrollRef.current.scrollLeft += laneLeft() - (a.x - (a.min - START * 60) * (zoom / 60))
+  }, [zoom])
+  useEffect(() => {
+    const el = scrollRef.current
+    const w = (e) => {
+      if (!e.ctrlKey) return
+      e.preventDefault()
+      const z = zoomFn.current
+      z.applyZoom(z.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX)
+    }
+    el.addEventListener('wheel', w, { passive: false })
+    return () => el.removeEventListener('wheel', w)
+  }, [])
+  // position initiale : autour de l'heure actuelle (aujourd'hui) ou 08H
+  useLayoutEffect(() => {
+    scrollRef.current.scrollLeft = ((isToday ? Math.max(START * 60, clock.min - 90) : 8 * 60) - START * 60) * ppm
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.date])
+
+  // ----- glisser pour défiler le planning (fond) -----
+  const panStart = (e) => {
     if (e.button !== 0 || (e.target.closest && e.target.closest('[data-booking]'))) return
     const el = e.currentTarget
-    drag.current = { x: e.clientX, y: e.clientY, l: el.scrollLeft, t: el.scrollTop, el }
+    panRef.current = { x: e.clientX, y: e.clientY, l: el.scrollLeft, t: el.scrollTop, el }
     el.style.cursor = 'grabbing'
   }
-  const dragMove = (e) => {
-    const g = drag.current
+  const panMove = (e) => {
+    const g = panRef.current
     if (!g) return
     g.el.scrollLeft = g.l - (e.clientX - g.x)
     g.el.scrollTop = g.t - (e.clientY - g.y)
   }
-  const dragEnd = () => {
-    if (drag.current) {
-      drag.current.el.style.cursor = ''
-      drag.current = null
+  const panEnd = () => { if (panRef.current) { panRef.current.el.style.cursor = ''; panRef.current = null } }
+
+  // ----- glisser-déposer / redimensionner une réservation -----
+  const onBlkDown = (e, b) => {
+    if (e.button !== 0 || e.target.closest('[data-act]')) return
+    const rz = e.target.dataset.rz
+    const mode = rz === 'l' ? 'l' : rz === 'r' ? 'r' : 'move'
+    e.currentTarget.setPointerCapture(e.pointerId)
+    dragRef.current = { id: b.id, mode, x0: e.clientX, y0: e.clientY, moved: false, orig: { sm: b.sm, dm: b.dm, th: b.th }, date: b.date, locked: !!b.fct, grab: minAt(e.clientX) - b.sm, last: null }
+    setS((p) => (p.tip ? { ...p, tip: null } : p))
+  }
+  const onBlkMove = (e) => {
+    const g = dragRef.current
+    if (!g) return
+    if (!g.moved) {
+      if (Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < 4) return
+      if (g.mode !== 'move' && g.locked) {
+        dragRef.current = null
+        flash('Facture émise : la durée ne peut plus être modifiée.', 'err')
+        return
+      }
+      g.moved = true
     }
+    const step = s.pas, m = minAt(e.clientX), lo = START * 60, hi = END * 60
+    let { sm, dm, th: tid } = g.orig
+    if (g.mode === 'move') {
+      sm = Math.max(lo, Math.min(hi - dm, Math.round((m - g.grab) / step) * step))
+      const r = rowsRef.current.getBoundingClientRect()
+      tid = thSorted[Math.max(0, Math.min(nTh - 1, Math.floor((e.clientY - r.top) / (r.height / nTh))))].id
+    } else if (g.mode === 'r') {
+      dm = Math.max(step, Math.min(hi, Math.round(m / step) * step) - sm)
+    } else {
+      const end = sm + dm
+      sm = Math.min(Math.max(lo, Math.round(m / step) * step), end - step)
+      dm = end - sm
+    }
+    const sc = scrollRef.current, R = sc.getBoundingClientRect()
+    if (e.clientX > R.right - 48) sc.scrollLeft += 16
+    else if (e.clientX < R.left + 340 + 48) sc.scrollLeft -= 16
+    if (e.clientY > R.bottom - 70) sc.scrollTop += 12
+    else if (e.clientY < R.top + 90) sc.scrollTop -= 12
+    const err = canPlace(g.id, tid, sm, dm, g.date)
+    g.last = { sm, dm, th: tid, err }
+    setDrag((pv) => (pv && pv.sm === sm && pv.dm === dm && pv.th === tid && pv.x === e.clientX && pv.y === e.clientY
+      ? pv : { id: g.id, sm, dm, th: tid, valid: !err, err, x: e.clientX, y: e.clientY }))
+  }
+  const onBlkUp = (e, b) => {
+    const g = dragRef.current
+    dragRef.current = null
+    try { e.currentTarget.releasePointerCapture(e.pointerId) } catch { /* déjà relâché */ }
+    setDrag(null)
+    if (!g) return
+    if (!g.moved) { setS((p) => ({ ...p, panel: 'client', selCl: b.cl, tip: null })); return }
+    const L = g.last
+    if (!L) return
+    if (L.err) { flash(L.err, 'err'); return }
+    if (L.sm === g.orig.sm && L.dm === g.orig.dm && L.th === g.orig.th) return
+    patchBk(g.id, (x) => ({ ...x, sm: L.sm, dm: L.dm, th: L.th, lines: x.fct ? x.lines : syncMain(x.lines, L.dm) }))
+    flash('Réservation ' + (g.mode === 'move' ? 'déplacée' : 'modifiée') + ' : ' + tm(L.sm) + ' – ' + tm(L.sm + L.dm) + ' · ' + thOf(L.th).name)
+  }
+  const onBlkCancel = () => { dragRef.current = null; setDrag(null) }
+  const onBlkKey = (e, b) => {
+    if (e.target !== e.currentTarget) return
+    if (e.key === 'Enter') { e.preventDefault(); openEdit(b.id) }
+    else if (e.key === 'Delete') { e.preventDefault(); setModal({ type: 'del', id: b.id }) }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault()
+      const d = (e.key === 'ArrowRight' ? 1 : -1) * s.pas
+      let sm = b.sm, dm = b.dm
+      if (e.shiftKey) { if (b.fct) return flash('Facture émise : durée verrouillée.', 'err'); dm = Math.max(s.pas, dm + d) } else sm += d
+      const err = canPlace(b.id, b.th, sm, dm, b.date)
+      if (err) return flash(err, 'err')
+      patchBk(b.id, (x) => ({ ...x, sm, dm, lines: x.fct ? x.lines : syncMain(x.lines, dm) }))
+    }
+  }
+
+  // ----- actions sur les réservations -----
+  const openEdit = (id) => {
+    const b = db.bks.find((x) => x.id === id)
+    if (b) setModal({ type: 'bk', isNew: false, init: { ...b, lines: b.lines.map((l) => ({ ...l })) } })
+  }
+  const openNew = (thId, sm, dm) => setModal({
+    type: 'bk', isNew: true,
+    init: {
+      id: newId(), date: day.iso, th: thId, sm, dm, cl: '', q: '', km: '', st: 'res', pay: null, payNo: '', txn: '',
+      tk: null, tkYear: null, fct: null, fctYear: null, fctAt: '', mode: db.settings.defMode, lines: [mkMain(dm)]
+    }
+  })
+  const newBtn = () => {
+    const t = thSorted.find((x) => x.ok)
+    if (!t) return flash('Aucune thérapeute ne travaille.', 'err')
+    const sm = isToday ? Math.min((END - 1) * 60, Math.max(START * 60, Math.ceil(clock.min / 60) * 60)) : 9 * 60
+    openNew(t.id, sm, 60)
+  }
+  const onLaneDbl = (e, t) => {
+    if (e.target.closest('[data-booking]')) return
+    if (!t.ok) return flash(t.name + ' ne travaille pas aujourd’hui.', 'err')
+    const sm = Math.max(START * 60, Math.round(minAt(e.clientX) / s.pas) * s.pas)
+    const nxt = db.bks.filter((o) => o.date === day.iso && o.th === t.id && o.sm >= sm).sort((a, b) => a.sm - b.sm)[0]
+    const dm = Math.min(60, nxt ? nxt.sm - sm : 60, END * 60 - sm)
+    const err = canPlace('', t.id, sm, Math.max(dm, 1), day.iso)
+    if (err || dm < s.pas) return flash(err || 'Pas assez de place ici.', 'err')
+    openNew(t.id, sm, dm)
+  }
+  const saveBooking = (f, issue) => {
+    if (!f.cl) return 'Choisissez un client.'
+    if (!f.lines.length) return 'Ajoutez au moins une ligne.'
+    if (f.dm < 1) return 'La durée doit être positive.'
+    const err = canPlace(f.id, f.th, f.sm, f.dm, f.date)
+    if (err) return err
+    const y = db.settings.year
+    const c0 = db.counters[y] || { tk: 0, fct: 0 }
+    const noTk = !f.tk, noFct = issue && !f.fct
+    setDb((p) => {
+      const c = { ...(p.counters[y] || { tk: 0, fct: 0 }) }
+      const b = { ...f }
+      if (!b.tk) { c.tk += 1; b.tk = c.tk; b.tkYear = y }
+      if (issue && !b.fct) { c.fct += 1; b.fct = c.fct; b.fctYear = y; b.fctAt = clock.txt }
+      return {
+        ...p, counters: { ...p.counters, [y]: c },
+        bks: p.bks.some((x) => x.id === b.id) ? p.bks.map((x) => (x.id === b.id ? b : x)) : [...p.bks, b]
+      }
+    })
+    setModal(null)
+    flash('Réservation enregistrée' + (noTk ? ' · ' + docNo(db.settings.tkPre, y, c0.tk + 1) : '') +
+      (noFct ? ' · ' + docNo(db.settings.fctPre, y, c0.fct + 1) : ''))
+    return ''
+  }
+  const deleteBooking = (id) => {
+    const b = db.bks.find((x) => x.id === id)
+    if (!b) return setModal(null)
+    if (b.fct) { setModal(null); return flash('Facture ' + docNo(db.settings.fctPre, b.fctYear, b.fct) + ' déjà émise : suppression impossible.', 'err') }
+    setDb((p) => ({ ...p, bks: p.bks.filter((x) => x.id !== id) }))
+    setModal(null)
+    flash('Réservation supprimée.')
+  }
+  const advance = (b) => {
+    const nx = NEXT_ST[b.st]
+    if (nx) { patchBk(b.id, (x) => ({ ...x, st: nx })); flash(STATUS[nx].n + ' : ' + (b.c ? b.c.name : '')) }
+  }
+  const selectTh = (id) => {
+    setS((p) => ({ ...p, panel: 'summary', tab: 'th', selTh: p.selTh === id ? null : id }))
+    if (s.selTh !== id) setTimeout(() => { const el = document.getElementById('row-' + id); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, 30)
+  }
+  const toggleOk = (id) => {
+    const t = thOf(id)
+    const n = db.bks.filter((b) => b.th === id && b.date >= clock.iso).length
+    if (t.ok && n) return flash('Déplacez d’abord les ' + n + ' réservation(s) de ' + t.name + '.', 'err')
+    setDb((p) => ({ ...p, th: p.th.map((x) => (x.id === id ? { ...x, ok: !x.ok } : x)) }))
+    flash(t.name + (t.ok ? ' ne travaille pas aujourd’hui.' : ' travaille aujourd’hui.'))
+  }
+  const resetDemo = () => {
+    if (!window.confirm('Remettre toutes les données de démonstration à zéro ?')) return
+    const n = mgNow()
+    setDb(seedDb(n.iso, n.min))
+    setModal(null)
+    flash('Données réinitialisées.')
   }
 
   const BackBtn = () => (
@@ -181,7 +468,10 @@ export default function App() {
           <button className="rbtn" aria-label="Fidélité et primes" title="Fidélité et primes">
             <Icon size={22}><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13M5 12v8h14v-8M12 8c-2-4-6-3-5 0 .5 1.4 3 1 5 0zM12 8c2-4 6-3 5 0-.5 1.4-3 1-5 0z" /></Icon>
           </button>
-          <button className="rbtn" aria-label="Réglages" title="Réglages">
+          <button className="rbtn" aria-label="Produits et tarifs" title="Produits et tarifs (codes MC, famille, TVA, niveaux de prix)" onClick={() => setModal({ type: 'cat' })}>
+            <Icon size={22}><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" /><circle cx="7.5" cy="7.5" r="1.3" /></Icon>
+          </button>
+          <button className="rbtn" aria-label="Réglages" title="Réglages (numérotation, entreprise)" onClick={() => setModal({ type: 'set' })}>
             <Icon size={22}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></Icon>
           </button>
         </nav>
@@ -194,12 +484,13 @@ export default function App() {
               <input type="search" placeholder="Rechercher client, thérapeute, quartier" aria-label="Rechercher" />
             </label>
             <div className="kpis">
-              <div className="kpi"><b>{nRes}</b><span>À payer</span></div>
-              <div className="kpi"><b>{nPaid}</b><span>Payées</span></div>
-              <div className="kpi"><b>{nDone}</b><span>Terminées</span></div>
+              <div className="kpi"><b>{nRes}</b><span>Réservées</span></div>
+              <div className="kpi"><b>{nArr}</b><span>Arrivées</span></div>
+              <div className="kpi"><b>{nDone}</b><span>Parties</span></div>
+              <div className="kpi"><b>{nUnpaid}</b><span>À payer</span></div>
               <div className="kpi"><b>{ar(caDay)}</b><span>CA du jour</span></div>
             </div>
-            <div className="clock">Jeudi 17 décembre 26<b>10:30</b></div>
+            <div className="clock">{dayInfo(clock.iso).long}<b>{tmc(clock.min)}</b></div>
             <div className="user"><span className="avatar">A</span>admin</div>
           </header>
 
@@ -208,64 +499,81 @@ export default function App() {
               <div className="tools">
                 <h1>
                   Planning des thérapeutes
-                  <small>{d[0]} {d[1]}/26 · {TH.length} thérapeutes · {TH.filter((t) => t.ok).length} disponibles aujourd'hui</small>
+                  <small>
+                    {day.dow} {day.dm}/{day.iso.slice(2, 4)} · {nTh} thérapeutes
+                    <span className="wk ok" title="Thérapeutes qui travaillent ce jour"><i />{nOk} travaille{nOk > 1 ? 'nt' : ''}</span>
+                    <span className="wk no" title="Thérapeutes qui ne travaillent pas ce jour"><i />{nOff} ne travaille{nOff > 1 ? 'nt' : ''} pas</span>
+                  </small>
                 </h1>
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <button className="ibtn" onClick={() => setS((p) => ({ ...p, day: Math.max(0, p.day - 1) }))} aria-label="Jour précédent">
+                <div className="grp">
+                  <button className="ibtn" onClick={() => goDate(addDays(s.date, -1))} aria-label="Jour précédent">
                     <Icon sw={2.4}><path d="M15 5l-7 7 7 7" /></Icon>
                   </button>
-                  <button className="ibtn" onClick={set({ day: 1 })}>Aujourd'hui</button>
-                  <button className="ibtn" aria-label="Choisir une date dans le calendrier">
+                  <button className="ibtn" onClick={() => goDate(clock.iso)}>Aujourd'hui</button>
+                  <button className={'ibtn' + (pop && pop.type === 'cal' ? ' act' : '')} aria-label="Choisir une date dans le calendrier" aria-haspopup="dialog" aria-expanded={!!(pop && pop.type === 'cal')} title="Calendrier" onClick={(e) => openPop('cal', e)}>
                     <Icon><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></Icon>
                   </button>
-                  <button className="ibtn" onClick={() => setS((p) => ({ ...p, day: Math.min(6, p.day + 1) }))} aria-label="Jour suivant">
+                  <button className="ibtn" onClick={() => goDate(addDays(s.date, 1))} aria-label="Jour suivant">
                     <Icon sw={2.4}><path d="M9 5l7 7-7 7" /></Icon>
                   </button>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center' }}>
+                <div className="grp">
                   <span className="lbl">Pas</span>
                   <div className="seg">
-                    <button className={on(s.gran === 'h')} aria-pressed={s.gran === 'h'} onClick={set({ gran: 'h' })}>1 h</button>
-                    <button className={on(s.gran === 'q')} aria-pressed={s.gran === 'q'} onClick={set({ gran: 'q' })}>15 min</button>
+                    {PAS.map((p) => (
+                      <button key={p.k} className={on(s.pas === p.k)} aria-pressed={s.pas === p.k} onClick={set({ pas: p.k })} title={'Déplacer et redimensionner par pas de ' + p.l}>{p.l}</button>
+                    ))}
                   </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center' }}>
+                <div className="grp zoom">
+                  <span className="lbl">Zoom</span>
+                  <button className="ibtn" onClick={() => applyZoom(zoom / 1.25)} aria-label="Réduire l'échelle du temps">−</button>
+                  <input type="range" min={ZOOM.min} max={ZOOM.max} step="1" value={zoom} onChange={(e) => applyZoom(+e.target.value)} aria-label="Curseur de zoom : heures et minutes" />
+                  <button className="ibtn" onClick={() => applyZoom(zoom * 1.25)} aria-label="Agrandir l'échelle du temps">+</button>
+                  <span className="zv">{Math.round((zoom / ZOOM.def) * 100)} %</span>
+                </div>
+                <div className="grp">
                   <span className="lbl">Tri</span>
                   <div className="seg">
-                    <button className={on(s.sort === 'az')} aria-pressed={s.sort === 'az'} onClick={set({ sort: 'az' })}>A–Z</button>
-                    <button className={on(s.sort === 'age')} aria-pressed={s.sort === 'age'} onClick={set({ sort: 'age' })}>Âge</button>
+                    {SORTS.map((o) => (
+                      <button key={o.k} className={on(s.sort === o.k)} aria-pressed={s.sort === o.k} title={o.t} onClick={set({ sort: o.k })}>{o.l}</button>
+                    ))}
                   </div>
                 </div>
+                <button className="btn pr" onClick={newBtn}>+ Réservation</button>
               </div>
 
-              <div className="days" role="group" aria-label="Choisir le jour">
-                {DAYS.map((dd, i) => (
-                  <button
-                    key={i}
-                    className={'day ' + (i === s.day ? 'on' : i === 3 || i === 4 ? 'we' : '')}
-                    onClick={set({ day: i })}
-                    aria-pressed={i === s.day}
-                  >
-                    <b>{dd[0] + ' ' + dd[1]}</b>
-                    <span>{(i === 1 ? bkAll.length : DAYCOUNT[i]) + ' réservations'}</span>
+                            <div className="dwrap">
+                <button className={'ibtn vbtn' + (pop && pop.type === 'view' ? ' act' : '')} aria-haspopup="menu" aria-expanded={!!(pop && pop.type === 'view')} title="Changer la période affichée (semaine, quinzaine, mois…)" onClick={(e) => openPop('view', e)}>
+                    <Icon size={15}><path d="M3 5h18l-7 8v6l-4-2v-4z" /></Icon>
+                    {(VIEWS.find((v) => v.k === s.view) || VIEWS[0]).l}
+                    <Icon size={13} sw={2.6}><path d="M6 9l6 6 6-6" /></Icon>
                   </button>
-                ))}
+                <div className="days" ref={daysRef} role="group" aria-label="Choisir le jour">
+                {days.map((dd) => {
+                  const n = countBy[dd.iso] || 0
+                  return (
+                    <button key={dd.iso} className={'day ' + (dd.iso === s.date ? 'on' : dd.iso === clock.iso ? 'now' : dd.we ? 'we' : '')} onClick={() => goDate(dd.iso)} aria-pressed={dd.iso === s.date}>
+                      <b>{dd.dow + ' ' + dd.dm}</b>
+                      <span>{n + ' réservation' + (n > 1 ? 's' : '')}</span>
+                    </button>
+                  )
+                })}
+              </div>
               </div>
 
               <div className="legend">
                 <span className="lbl">Statut</span>
                 <button className={'fchip ' + on(s.filter === 'all')} onClick={set({ filter: 'all' })}>Tous</button>
-                <button className={'fchip ' + on(s.filter === 'res')} onClick={set({ filter: 'res' })}>
-                  <span className="lg"><span className="sw" style={{ background: '#E4E8EB', borderColor: '#7C8896' }} />Réservé (à payer)</span>
-                </button>
-                <button className={'fchip ' + on(s.filter === 'paid')} onClick={set({ filter: 'paid' })}>
-                  <span className="lg"><span className="sw" style={{ background: '#CBEBD9', borderColor: '#247447' }} />Payé</span>
-                </button>
-                <button className={'fchip ' + on(s.filter === 'done')} onClick={set({ filter: 'done' })}>
-                  <span className="lg"><span className="sw" style={{ background: '#D5E3F5', borderColor: '#3F6FB0' }} />Terminé</span>
-                </button>
+                {Object.entries(STATUS).map(([k, v]) => (
+                  <button key={k} className={'fchip ' + on(s.filter === k)} onClick={set({ filter: k })}>
+                    <span className="lg"><span className="sw" style={{ background: v.sw, borderColor: v.bd }} />{v.n}</span>
+                  </button>
+                ))}
                 <span className="lg"><span className="sw" style={{ background: '#fff' }} />Libre</span>
                 <span className="lg"><span className="sw" style={{ background: 'repeating-linear-gradient(135deg,#CFD6D2 0 4px,#E3E8E5 4px 8px)' }} />Ne travaille pas</span>
+                <span className="lg"><span className="dot y" />OK</span>
+                <span className="lg"><span className="dot n" />NON</span>
               </div>
               <div className="legend">
                 <span className="lbl">Paiement</span>
@@ -276,93 +584,111 @@ export default function App() {
                 <span className="lg"><span className="pay ca">Ar</span>Espèces</span>
                 <span className="hint">
                   <Icon><rect x="6" y="2.5" width="12" height="19" rx="6" /><path d="M12 7v4" /></Icon>
-                  Molette ou glisser pour défiler le planning
+                  Glisser = déplacer · bords = durée · Ctrl + molette = zoom · double-clic case libre = nouvelle réservation
                 </span>
               </div>
 
               <div
-                className="scroller"
-                onMouseDown={dragStart}
-                onMouseMove={dragMove}
-                onMouseUp={dragEnd}
-                onMouseLeave={dragEnd}
-                tabIndex={0}
-                role="region"
-                aria-label="Planning défilant, thérapeutes par heure"
+                className="scroller" ref={scrollRef}
+                onMouseDown={panStart} onMouseMove={panMove} onMouseUp={panEnd} onMouseLeave={panEnd}
+                tabIndex={0} role="region" aria-label="Planning défilant, thérapeutes par heure"
               >
                 <div className="sheet" style={{ width: sheetW }}>
                   <div className="hrow">
                     <div className="left">
                       <div className="hl-name">Thérapeute</div>
-                      <div className="hl-ok">OK</div>
+                      <div className="hl-ok" title={nOk + ' travaillent · ' + nOff + ' ne travaillent pas'}>OK</div>
                       <div className="hl-ca">CA jour</div>
                     </div>
                     <div className="hours">
-                      {hours.map((h, i) => (
-                        <div key={i} className={'hcell ' + h.cls} style={{ width: hw }}>
-                          <span>{h.label}</span>
-                          {s.gran === 'q' && <span className="qs"><span>15</span><span>30</span><span>45</span></span>}
-                        </div>
+                      {Array.from({ length: NH }, (_, i) => (
+                        <HourCell key={i} label={tm((START + i) * 60).replace('H00', 'H')} cur={START + i === curH} hw={hw} pas={s.pas} />
                       ))}
                     </div>
                   </div>
 
-                  <div className="rows">
-                    <div className="nowline" style={{ left: 340 + (NOW - START) * hw }}><i>10H30</i></div>
+                  <div className="rows" ref={rowsRef}>
+                    {isToday && clock.min >= START * 60 && clock.min <= END * 60 && (
+                      <div className="nowline" style={{ left: 340 + (clock.min - START * 60) * ppm }}><i>{tm(clock.min)}</i></div>
+                    )}
                     {thSorted.map((t) => {
                       const mine = bkAll.filter((b) => b.th === t.id)
                       return (
-                        <div className="row" key={t.id}>
+                        <div className={'row' + (s.selTh === t.id ? ' sel' : '')} id={'row-' + t.id} key={t.id}>
                           <div className="left">
-                            <button className="c-name" onClick={set({ panel: 'therapist', selTh: t.id })} aria-label={'Fiche de ' + t.name}>
+                            <button className="c-name" onClick={() => selectTh(t.id)} aria-label={'Profil de ' + t.name}>
                               <span className="flag" style={flagStyle(t.fl)} title={FLAGS[t.fl].n} />
                               <span className="nm"><b>{t.name}</b><small>{t.age + ' ans'}</small></span>
                             </button>
-                            <div className="c-ok"><span className={'dot ' + (t.ok ? 'y' : 'n')} />{t.ok ? 'OK' : 'NON'}</div>
+                            <div className={'c-ok ' + (t.ok ? 'y' : 'n')}><span className={'dot ' + (t.ok ? 'y' : 'n')} />{t.ok ? 'OK' : 'NON'}</div>
                             <div className="c-ca">{fmt(mine.reduce((a, b) => a + b.amt, 0))}<small>{mine.length + ' rés.'}</small></div>
                           </div>
-                          <div className="lane" style={{ width: laneW, backgroundImage: laneBg }}>
+                          <div className="lane" style={{ width: laneW, backgroundImage: laneBg }} onDoubleClick={(e) => onLaneDbl(e, t)}>
                             {!t.ok && (
                               <div className="off">
                                 <Icon sw={2.2}><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></Icon>
                                 Ne travaille pas aujourd'hui
                               </div>
                             )}
-                            {mine.map((b) => {
-                              const p = b.pay ? PAY[b.pay] : null
-                              return (
-                                <button
-                                  key={b.id}
-                                  className={'blk ' + b.st + (s.filter !== 'all' && s.filter !== b.st ? ' dim' : '')}
-                                  data-booking="1"
-                                  style={{ left: (b.s - START) * hw + 2, width: b.d * hw - 4 }}
-                                  onClick={set({ panel: 'client', selCl: b.cl, tip: null })}
-                                  onMouseEnter={(e) => {
-                                    const r = e.currentTarget.getBoundingClientRect()
-                                    setS((q) => ({ ...q, tip: b.id, tipX: r.left, tipY: r.bottom, tipTop: r.top }))
-                                  }}
-                                  onMouseLeave={set({ tip: null })}
-                                  aria-label={b.c.name + ', ' + b.q + ', ' + hh(b.s) + ' à ' + hh(b.s + b.d) + ', ' + ar(b.amt)}
-                                >
-                                  <span className="l1">
-                                    <Icon size={11} sw={2.4}><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" /><circle cx="12" cy="10" r="2.5" /></Icon>
-                                    <span>{b.q}</span>
-                                    {b.st === 'done' && (
-                                      <Icon size={12} sw={3} style={{ marginLeft: 'auto' }}><path d="M5 12l4.5 4.5L19 7" /></Icon>
-                                    )}
-                                  </span>
-                                  <span className="l2"><span className="flag sm" style={flagStyle(b.c.fl)} /><span className="t">{b.c.name}</span></span>
-                                  <span className="l3">
-                                    <span>{fmt(b.amt)}</span>
-                                    <span className={'pay ' + (p ? p.c : 'np')} title={p ? p.n : 'Paiement en attente'}>{p ? p.t : 'À payer'}</span>
-                                  </span>
-                                </button>
-                              )
-                            })}
                           </div>
                         </div>
                       )
                     })}
+
+                    <div className="layer" style={{ left: 340, width: laneW }}>
+                      {bkAll.map((b) => {
+                        const p = b.pay ? PAY[b.pay] : null
+                        const w = b.dm * ppm
+                        const dragging = drag && drag.id === b.id
+                        const nx = NEXT_ST[b.st]
+                        return (
+                          <div
+                            key={b.id} role="button" tabIndex={0} data-booking="1"
+                            className={'blk ' + b.st + (s.filter !== 'all' && s.filter !== b.st ? ' dim' : '') + (dragging ? ' drg' : '') + (b.bad ? ' bad' : '') + (w < 110 ? ' nar' : '') + (w < 56 ? ' tiny' : '')}
+                            style={{
+                              left: (b.sm - START * 60) * ppm + 2, width: Math.max(6, w - 4),
+                              top: 'calc(' + rowIdx[b.th] + ' * 100% / ' + nTh + ' + 5px)', height: 'calc(100% / ' + nTh + ' - 10px)'
+                            }}
+                            onPointerDown={(e) => onBlkDown(e, b)} onPointerMove={onBlkMove}
+                            onPointerUp={(e) => onBlkUp(e, b)} onPointerCancel={onBlkCancel}
+                            onDoubleClick={() => openEdit(b.id)} onKeyDown={(e) => onBlkKey(e, b)}
+                            onMouseEnter={(e) => {
+                              if (dragRef.current) return
+                              const r = e.currentTarget.getBoundingClientRect()
+                              setS((q) => ({ ...q, tip: b.id, tipR: { left: r.left, right: r.right, top: r.top, bottom: r.bottom } }))
+                            }}
+                            onMouseLeave={() => setS((q) => (q.tip ? { ...q, tip: null } : q))}
+                            aria-label={(b.c ? b.c.name : '') + ', ' + b.q + ', ' + tm(b.sm) + ' à ' + tm(b.sm + b.dm) + ', ' + ar(b.amt) + ', ' + STATUS[b.st].n + '. Entrée pour modifier, Suppr pour supprimer.'}
+                          >
+                            <i className="rz l" data-rz="l" />
+                            <span className="acts" data-act="1">
+                              {nx && (
+                                <button type="button" data-act="1" title={nx === 'arr' ? 'Marquer : thérapeute arrivée' : 'Marquer : thérapeute partie'} aria-label="Changer le statut" onClick={() => advance(b)}>
+                                  <Icon size={13} sw={2.6}>{nx === 'arr' ? <path d="M5 12l4.5 4.5L19 7" /> : <path d="M5 12h14M13 6l6 6-6 6" />}</Icon>
+                                </button>
+                              )}
+                              <button type="button" data-act="1" title="Modifier (double-clic)" aria-label="Modifier la réservation" onClick={() => openEdit(b.id)}>
+                                <Icon size={13} sw={2.4}><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></Icon>
+                              </button>
+                              <button type="button" data-act="1" className="del" title="Supprimer" aria-label="Supprimer la réservation" onClick={() => setModal({ type: 'del', id: b.id })}>
+                                <Icon size={13} sw={2.4}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></Icon>
+                              </button>
+                            </span>
+                            <span className="l1">
+                              <Icon size={11} sw={2.4}><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" /><circle cx="12" cy="10" r="2.5" /></Icon>
+                              <span>{b.q}</span>
+                              {b.st === 'done' && <Icon size={12} sw={3} style={{ marginLeft: 'auto' }}><path d="M5 12l4.5 4.5L19 7" /></Icon>}
+                            </span>
+                            <span className="l2"><span className="flag sm" style={flagStyle(b.c.fl)} /><span className="t">{b.c.name}</span></span>
+                            <span className="l3">
+                              <span>{fmt(b.amt)}</span>
+                              <span className={'pay ' + (p ? p.c : 'np')} title={p ? p.n : 'Paiement en attente'}>{p ? p.t : 'À payer'}</span>
+                            </span>
+                            <i className="rz r" data-rz="r" />
+                          </div>
+                        )
+                      })}
+                    </div>
                   </div>
 
                   <div className="foot">
@@ -381,9 +707,7 @@ export default function App() {
                       <div className="left">CA par heure</div>
                       <div className="hours">
                         {footCells.map((f, i) => (
-                          <div className="fcell" key={i} style={{ width: hw }}>
-                            <span className="pill c">{f.ca}</span>
-                          </div>
+                          <div className="fcell" key={i} style={{ width: hw }}><span className="pill c">{f.ca}</span></div>
                         ))}
                       </div>
                     </div>
@@ -396,10 +720,55 @@ export default function App() {
               {s.panel === 'summary' && (
                 <>
                   <div className="sp-h"><h2>Cumul du chiffre d'affaires</h2></div>
+
+                  {th && (
+                    <div className="thprof">
+                      <div className="pf">
+                        <span className="avl" style={{ background: AV[(th.t.id.charCodeAt(0) + th.t.id.charCodeAt(2)) % AV.length] }}>{th.t.name[0]}</span>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <h2>{th.t.name} <span className="flag" style={flagStyle(th.t.fl)} title={FLAGS[th.t.fl].n} /></h2>
+                          <small>{th.t.age} ans · {th.nat}</small>
+                        </div>
+                        <span className={'okchip ' + (th.t.ok ? 'y' : 'n')}><span className={'dot ' + (th.t.ok ? 'y' : 'n')} />{th.t.ok ? 'OK · travaille' : 'NON · ne travaille pas'}</span>
+                        <button className="ibtn sm" onClick={() => setS((p) => ({ ...p, selTh: null }))} aria-label="Fermer le profil">
+                          <Icon size={13} sw={2.6}><path d="M6 6l12 12M18 6L6 18" /></Icon>
+                        </button>
+                      </div>
+                      <div className="stat3">
+                        <div className="stat"><b>{num(th.t.ca)}</b><span>CA du mois</span></div>
+                        <div className="stat"><b>{th.t.n}</b><span>Massages</span></div>
+                        <div className="stat"><b>{th.commTxt}</b><span>Commission du mois</span></div>
+                      </div>
+                      <div className="stat3">
+                        <div className="stat"><b>{th.dayN}</b><span>Réservations du jour</span></div>
+                        <div className="stat"><b>{num(th.dayCa)}</b><span>CA du jour</span></div>
+                        <div className="stat"><b>{pct(th.tr.rate)}</b><span>Commission actuelle</span></div>
+                      </div>
+                      <div className="pdet">
+                        <div><span>Téléphone</span><b>{th.t.tel}</b></div>
+                        <div><span>Ancienneté</span><b>Depuis {th.t.since} · {Math.max(0, +clock.iso.slice(0, 4) - th.t.since)} ans</b></div>
+                        <div><span>Note moyenne</span><b>★ {String(th.t.rate).replace('.', ',')} / 5</b></div>
+                        <div><span>Langues</span><b>{th.t.langs.join(', ')}</b></div>
+                        <div><span>Zone habituelle</span><b>{th.t.zone}</b></div>
+                        <div className="spc">{th.t.spec.map((x) => <span key={x} className="chip t2">{x}</span>)}</div>
+                      </div>
+                      <div className="bar"><i style={{ width: th.pct + '%' }} /><u style={{ left: '40%' }} /><u style={{ left: '80%' }} /></div>
+                      <p className="note">{th.nextMsg}</p>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button className="btn pr" style={{ flex: 1 }} onClick={() => { const el = document.getElementById('row-' + th.t.id); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }) }}>Voir son planning</button>
+                        <button className="btn" style={{ flex: 1 }} onClick={() => toggleOk(th.t.id)}>{th.t.ok ? 'Marquer absente' : 'Marquer présente'}</button>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="stat3">
-                    <div className="stat"><b>{ar(caDay)}</b><span>CA du jour</span></div>
-                    <div className="stat"><b>{ar(commDay)}</b><span>Commission du jour</span></div>
+                    <div className="stat"><b>{num(caDay)}</b><span>CA du jour</span></div>
+                    <div className="stat"><b>{num(commDay)}</b><span>Commission du jour</span></div>
                     <div className="stat"><b>{bkAll.length}</b><span>Réservations</span></div>
+                  </div>
+                  <div className="stat3 two">
+                    <div className="stat ok"><b>{nOk}</b><span>Miasa · travaillent</span></div>
+                    <div className="stat no"><b>{nOff}</b><span>Tsy miasa · ne travaillent pas</span></div>
                   </div>
                   <div className="tabs" role="tablist">
                     <button className={on(s.tab === 'th')} onClick={set({ tab: 'th' })} role="tab" aria-selected={s.tab === 'th'}>Par thérapeute</button>
@@ -407,25 +776,37 @@ export default function App() {
                   </div>
                   {s.tab === 'th' && (
                     <>
-                      <p className="note">CA du mois. Quand le thérapeute atteint un palier, sa commission baisse et une prime peut s'ajouter.</p>
+                      <p className="note">CA du mois. Quand la thérapeute atteint un palier, sa commission baisse et une prime peut s'ajouter.</p>
                       {rankTh.map((t, i) => {
                         const k = tierOf(t.ca)
                         return (
-                          <button className="li" key={t.id} onClick={set({ panel: 'therapist', selTh: t.id })}>
+                          <button className={'li' + (s.selTh === t.id ? ' sel' : '')} key={t.id} onClick={() => selectTh(t.id)}>
                             <span className="r1">
                               <span className="rk">{i + 1}</span>
                               <span className="flag" style={flagStyle(t.fl)} title={FLAGS[t.fl].n} />
                               <span className="nm">{t.name}</span>
                               <span className={'chip t' + (k + 1)}>{pct(TIERS[k].rate)}</span>
-                              <span className="am">{ar(t.ca)}</span>
+                              <span className="am">{num(t.ca)}</span>
                             </span>
                             <span className="bar">
                               <i style={{ width: Math.min(t.ca / 5000000, 1) * 100 + '%' }} />
                               <u style={{ left: '40%' }} /><u style={{ left: '80%' }} />
                             </span>
+                            <span className="sub"><span className="dot y" />{t.age} ans · {FLAGS[t.fl].lab} · {t.n} massages</span>
                           </button>
                         )
                       })}
+                      {db.th.filter((t) => !t.ok).map((t) => (
+                        <button className={'li inactive' + (s.selTh === t.id ? ' sel' : '')} key={t.id} onClick={() => selectTh(t.id)}>
+                          <span className="r1">
+                            <span className="rk">–</span>
+                            <span className="flag" style={flagStyle(t.fl)} />
+                            <span className="nm">{t.name}</span>
+                            <span className="chip t1">NON</span>
+                          </span>
+                          <span className="sub"><span className="dot n" />{t.age} ans · {FLAGS[t.fl].lab} · ne travaille pas</span>
+                        </button>
+                      ))}
                     </>
                   )}
                   {s.tab === 'cl' && (
@@ -434,7 +815,7 @@ export default function App() {
                       {rankCl.map((c, i) => {
                         const v = clView(c)
                         return (
-                          <button className="li" key={c.id} onClick={set({ panel: 'client', selCl: c.id })}>
+                          <button className="li" key={c.id} onClick={() => setS((p) => ({ ...p, panel: 'client', selCl: c.id }))}>
                             <span className="r1">
                               <span className="rk">{i + 1}</span>
                               <span className="flag" style={flagStyle(c.fl)} title={FLAGS[c.fl].n} />
@@ -451,7 +832,7 @@ export default function App() {
                 </>
               )}
 
-              {isClient && (
+              {s.panel === 'client' && cl && (
                 <>
                   <BackBtn />
                   <div className="pf">
@@ -465,9 +846,7 @@ export default function App() {
                   </div>
                   <div className="loyal">
                     <div className="hd"><span>Carte de fidélité</span><span className={'chip ' + cl.lvCls}>{cl.lvName}</span></div>
-                    <div className="stamps">
-                      {cl.stampList.map((st, i) => <div key={i} className={'st ' + st.cls}>{st.txt}</div>)}
-                    </div>
+                    <div className="stamps">{cl.stampList.map((st, i) => <div key={i} className={'st ' + st.cls}>{st.txt}</div>)}</div>
                     <p style={{ fontSize: 12, color: '#CFE8DA', lineHeight: 1.45 }}>{cl.loyalMsg}</p>
                   </div>
                   <div className="card">
@@ -490,67 +869,59 @@ export default function App() {
                   </div>
                 </>
               )}
-
-              {isTher && (
-                <>
-                  <BackBtn />
-                  <div className="pf">
-                    <span className="flag lg" style={flagStyle(th.t.fl)} title={FLAGS[th.t.fl].n} />
-                    <div><h2>{th.t.name}</h2><small>{th.t.age} ans · {th.nat} · {th.stat}</small></div>
-                  </div>
-                  <div className="stat3">
-                    <div className="stat"><b>{ar(th.t.ca)}</b><span>CA du mois</span></div>
-                    <div className="stat"><b>{th.t.n}</b><span>Massages</span></div>
-                    <div className="stat"><b>{th.commTxt}</b><span>Commission du mois</span></div>
-                  </div>
-                  <div className="card">
-                    <h3>Objectif mensuel</h3>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span className={'chip t' + (th.k + 1)}>Commission {pct(th.tr.rate)}</span>
-                      <span className="chip t3" style={{ display: th.tr.prime ? 'inline-flex' : 'none' }}>Prime {ar(th.tr.prime)}</span>
-                    </div>
-                    <div className="bar" style={{ marginTop: 6 }}>
-                      <i style={{ width: th.pct + '%' }} /><u style={{ left: '40%' }} /><u style={{ left: '80%' }} />
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--muted)' }}>
-                      <span>0</span><span>2 M</span><span>4 M</span><span>5 M</span>
-                    </div>
-                    <p className="note">{th.nextMsg}</p>
-                  </div>
-                  <div className="card">
-                    <h3>Paliers de commission</h3>
-                    {TIERS.map((p, i) => (
-                      <div className={'tier ' + (i === th.k ? 'on' : '')} key={i}>
-                        <span>{p.label}</span><b>{p.seuil}</b><b>{pct(p.rate)}</b>
-                        <span>{p.prime ? '+ ' + ar(p.prime) : 'Pas de prime'}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button className="btn pr" style={{ flex: 1 }}>Voir son planning</button>
-                    <button className="btn" style={{ flex: 1 }}>Marquer absente</button>
-                  </div>
-                </>
-              )}
             </aside>
           </div>
         </div>
       </div>
 
-      {tip && (
-        <div className="tip" style={tipStyle} role="tooltip">
-          <div className="tn"><span className="flag" style={flagStyle(tip.c.fl)} />{tip.c.name}</div>
-          <div className="rw"><span>Nationalité</span><b>{FLAGS[tip.c.fl].lab}</b></div>
-          <div className="rw"><span>Position</span><b>{tip.q} · {tip.km}</b></div>
-          <div className="rw"><span>Horaire</span><b>{tip.time}</b></div>
-          <div className="rw"><span>Soin</span><b>{tip.type}</b></div>
-          <div className="rw"><span>Thérapeute</span><b>{tip.th}</b></div>
-          <hr />
-          <div className="rw"><span>Montant ({tip.calc})</span><b>{tip.amt}</b></div>
-          <div className="rw"><span>Paiement</span><b>{tip.pay}</b></div>
-          <div className="rw"><span>CA cumulé client</span><b>{tip.cum} · {tip.lv}</b></div>
+      {tip && <Tip key={tip.id} t={tip} />}
+
+      {drag && (
+        <div className={'dragtip' + (drag.valid ? '' : ' bad')} style={{ left: Math.min(drag.x + 16, window.innerWidth - 300), top: drag.y + 18 }}>
+          {tm(drag.sm)} – {tm(drag.sm + drag.dm)} · {thOf(drag.th).name}
+          {!drag.valid && <small>{drag.err}</small>}
         </div>
       )}
+
+      {modal && modal.type === 'bk' && (
+        <BookingModal init={modal.init} isNew={modal.isNew} db={db} onClose={() => setModal(null)} onSave={saveBooking} onDelete={(id) => setModal({ type: 'del', id, back: modal })} />
+      )}
+      {modal && modal.type === 'cat' && <CatalogModal db={db} setDb={setDb} onClose={() => setModal(null)} />}
+      {modal && modal.type === 'set' && <SettingsModal db={db} setDb={setDb} onClose={() => setModal(null)} onReset={resetDemo} />}
+      {modal && modal.type === 'del' && (() => {
+        const b = db.bks.find((x) => x.id === modal.id)
+        const c = b && clOf(b.cl)
+        return (
+          <div className="mback top" onMouseDown={(e) => e.target === e.currentTarget && setModal(modal.back || null)}>
+            <div className="modal sm" role="alertdialog" aria-label="Confirmer la suppression">
+              <div className="mh"><h2>Supprimer la réservation ?</h2></div>
+              <div className="mb">
+                {b ? (
+                  <p>
+                    <b>{c ? c.name : 'Client'}</b> · {thOf(b.th).name} · {tm(b.sm)} – {tm(b.sm + b.dm)} · {ar(bookingAmt(b))}
+                    {b.fct ? <span className="err" style={{ display: 'block', marginTop: 8 }}>Une facture est déjà émise ({docNo(db.settings.fctPre, b.fctYear, b.fct)}) : la suppression sera refusée.</span> : <span className="note" style={{ display: 'block', marginTop: 8 }}>Cette action est définitive.</span>}
+                  </p>
+                ) : <p>Réservation introuvable.</p>}
+              </div>
+              <div className="mf">
+                <span style={{ flex: 1 }} />
+                <button className="btn" onClick={() => setModal(modal.back || null)}>Annuler</button>
+                <button className="btn danger solid" autoFocus onClick={() => deleteBooking(modal.id)}>Supprimer</button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+
+      {pop && pop.type === 'cal' && calM && (
+        <CalendarPop pop={pop} calM={calM} setCalM={setCalM} date={s.date} today={clock.iso} countBy={countBy}
+          onPick={(iso) => { goDate(iso); setPop(null) }} onClose={() => setPop(null)} />
+      )}
+      {pop && pop.type === 'view' && (
+        <ViewMenu pop={pop} view={s.view} onPick={setView} onCatalog={() => { setPop(null); setModal({ type: 'cat' }) }} onClose={() => setPop(null)} />
+      )}
+
+      {toast && <div className={'toast ' + toast.kind} role="status" key={toast.k}>{toast.msg}</div>}
     </>
   )
 }
