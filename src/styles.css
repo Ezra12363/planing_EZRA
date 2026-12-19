@@ -4,7 +4,8 @@ body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--ink);background
 button{font:inherit;color:inherit;cursor:pointer}
 h1,h2,h3,p{margin:0}
 html,body,#root{height:100%}
-.app{display:flex;height:100vh;height:100dvh;min-height:600px}
+:root{--ui:.85}
+.app{zoom:var(--ui);display:flex;height:calc(100vh / var(--ui));height:calc(100dvh / var(--ui));min-height:600px}
 .rail{flex:0 0 64px;background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 0}
 .rail .logo{width:40px;height:40px;border-radius:12px;background:var(--brand);color:#fff;display:grid;place-items:center;font-family:'Space Grotesk';font-weight:700;margin-bottom:10px}
 .rbtn{width:44px;height:44px;border-radius:12px;border:0;background:transparent;color:var(--muted);display:grid;place-items:center}
