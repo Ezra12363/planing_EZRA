@@ -237,12 +237,15 @@ export default function App() {
 
   // ----- zoom (curseur, boutons, Ctrl + molette) -----
   const laneLeft = () => rowsRef.current.querySelector('.lane').getBoundingClientRect().left
-  const minAt = (x) => START * 60 + (x - laneLeft()) / ppm
+  // échelle d'affichage réelle (CSS zoom sur .app) : px écran / px CSS
+  const uiScale = () => { const el = rowsRef.current; return el && el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1 }
+  const minAt = (x) => START * 60 + (x - laneLeft()) / (ppm * uiScale())
   const applyZoom = (z, cx) => {
     const nz = Math.max(ZOOM.min, Math.min(ZOOM.max, Math.round(z)))
     if (nz === zoom) return
     const R = scrollRef.current.getBoundingClientRect()
-    const x = cx ?? R.left + 340 + (R.width - 340) / 2
+    const k = uiScale()
+    const x = cx ?? R.left + 340 * k + (R.width - 340 * k) / 2
     anchorRef.current = { min: minAt(x), x }
     setZoom(nz)
   }
@@ -251,7 +254,8 @@ export default function App() {
     const a = anchorRef.current
     if (!a) return
     anchorRef.current = null
-    scrollRef.current.scrollLeft += laneLeft() - (a.x - (a.min - START * 60) * (zoom / 60))
+    const k = uiScale()
+    scrollRef.current.scrollLeft += (laneLeft() - (a.x - (a.min - START * 60) * (zoom / 60) * k)) / k
   }, [zoom])
   useEffect(() => {
     const el = scrollRef.current
@@ -280,8 +284,9 @@ export default function App() {
   const panMove = (e) => {
     const g = panRef.current
     if (!g) return
-    g.el.scrollLeft = g.l - (e.clientX - g.x)
-    g.el.scrollTop = g.t - (e.clientY - g.y)
+    const k = uiScale()
+    g.el.scrollLeft = g.l - (e.clientX - g.x) / k
+    g.el.scrollTop = g.t - (e.clientY - g.y) / k
   }
   const panEnd = () => { if (panRef.current) { panRef.current.el.style.cursor = ''; panRef.current = null } }
 
@@ -321,7 +326,7 @@ export default function App() {
     }
     const sc = scrollRef.current, R = sc.getBoundingClientRect()
     if (e.clientX > R.right - 48) sc.scrollLeft += 16
-    else if (e.clientX < R.left + 340 + 48) sc.scrollLeft -= 16
+    else if (e.clientX < R.left + (340 + 48) * uiScale()) sc.scrollLeft -= 16
     if (e.clientY > R.bottom - 70) sc.scrollTop += 12
     else if (e.clientY < R.top + 90) sc.scrollTop -= 12
     const err = canPlace(g.id, tid, sm, dm, g.date)
@@ -647,7 +652,7 @@ export default function App() {
                             className={'blk ' + b.st + (s.filter !== 'all' && s.filter !== b.st ? ' dim' : '') + (dragging ? ' drg' : '') + (b.bad ? ' bad' : '') + (w < 110 ? ' nar' : '') + (w < 56 ? ' tiny' : '')}
                             style={{
                               left: (b.sm - START * 60) * ppm + 2, width: Math.max(6, w - 4),
-                              top: 'calc(' + rowIdx[b.th] + ' * 100% / ' + nTh + ' + 5px)', height: 'calc(100% / ' + nTh + ' - 10px)'
+                              top: 'calc(' + rowIdx[b.th] + ' * 100% / ' + nTh + ' + 3px)', height: 'calc(100% / ' + nTh + ' - 6px)'
                             }}
                             onPointerDown={(e) => onBlkDown(e, b)} onPointerMove={onBlkMove}
                             onPointerUp={(e) => onBlkUp(e, b)} onPointerCancel={onBlkCancel}
