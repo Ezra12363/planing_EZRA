@@ -1,13 +1,13 @@
 import { createPortal } from 'react-dom'
 import {
-  CL, PAY, INVOICE_MODES, dayInfo, tm, fmt, ar, docNo, qtyTxt, lineTTC, lineHT, totals
+  PAY, INVOICE_MODES, dayInfo, tm, fmt, ar, docNo, qtyTxt, lineTTC, lineHT, totals
 } from '../data'
 
 // Document imprimable : ticket / reçu de paiement ou facture (Détaillé · Simplifié · Réduite)
 export function Doc({ kind, b, db }) {
   const co = db.settings.company
   const t = totals(b.lines)
-  const c = CL.find((x) => x.id === b.cl)
+  const c = db.clients.find((x) => x.id === b.cl)
   const th = db.th.find((x) => x.id === b.th)
   const d = dayInfo(b.date)
   const isTicket = kind === 'ticket'
@@ -26,6 +26,7 @@ export function Doc({ kind, b, db }) {
         <div>
           <div className="doc-co">{co.name}</div>
           <div className="doc-tag">{co.tag}</div>
+          {co.licence ? <div className="doc-tag">{co.licence}</div> : null}
         </div>
         <div className="doc-ti">
           <b>{title}</b>

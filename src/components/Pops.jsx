@@ -11,7 +11,7 @@ export function CalendarPop({ pop, calM, setCalM, date, today, countBy, onPick, 
   const shift = (dm) => setCalM(({ y, m }) => { const t = y * 12 + (m - 1) + dm; return { y: Math.floor(t / 12), m: (t % 12) + 1 } })
   return (
     <>
-      <div className="popbk" onMouseDown={onClose} />
+      <div className="popbk" onClick={onClose} />
       <div className="pop cal" style={{ left: pop.x, top: pop.y }} role="dialog" aria-label="Calendrier">
         <div className="calh">
           <button type="button" onClick={() => shift(-12)} aria-label="Année précédente"><Ic size={15} sw={2.4}><path d="M11 6l-6 6 6 6M18 6l-6 6 6 6" /></Ic></button>
@@ -46,7 +46,7 @@ export function CalendarPop({ pop, calM, setCalM, date, today, countBy, onPick, 
 export function ViewMenu({ pop, view, onPick, onCatalog, onClose }) {
   return (
     <>
-      <div className="popbk" onMouseDown={onClose} />
+      <div className="popbk" onClick={onClose} />
       <div className="pop vmenu" style={{ left: pop.x, top: pop.y }} role="menu" aria-label="Période affichée">
         {VIEWS.map((v) => {
           const act = v.k === view

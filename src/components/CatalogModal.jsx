@@ -1,4 +1,5 @@
 // Préparation des produits à la vente : codes MC / famille / TVA + plusieurs niveaux de prix
+import { backdrop } from './backdrop'
 const Ico = ({ d }) => (
   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">{d}</svg>
 )
@@ -23,7 +24,7 @@ export default function CatalogModal({ db, setDb, onClose }) {
   const fams = [...new Set(db.catalog.map((x) => x.fam))]
 
   return (
-    <div className="mback" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="mback" {...backdrop(() => onClose())}>
       <div className="modal wide" role="dialog" aria-label="Préparation des produits à la vente">
         <div className="mh">
           <h2>Préparation des produits à la vente<small>Les modifications sont enregistrées automatiquement. Les factures déjà créées gardent leurs anciens prix.</small></h2>

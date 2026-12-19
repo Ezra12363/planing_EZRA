@@ -1,18 +1,23 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  FLAGS, PAY, CL, START, END, NH, ZOOM, PAS, STATUS, SORTS, TIERS, LV,
-  fmt, num, ar, pct, tm, tmc, durTxt, docNo, tierOf, levelOf, mgNow, addDays, dayInfo, VIEWS, viewRange, mondayOf, MONTHS,
+  FLAGS, PAY, START, END, NH, ZOOM, PAS, STATUS, SORTS, TIERS, LV, ROLES, USERS0, ACTS, hh,
+  fmt, num, ar, pct, tm, tmc, durTxt, docNo, tkNo, tierOf, levelOf, mgNow, addDays, dayInfo, VIEWS, viewRange, mondayOf, MONTHS,
   totals, syncMain, bookingAmt, lineFields, newId, seedDb
 } from './data'
 import BookingModal from './components/BookingModal'
 import CatalogModal from './components/CatalogModal'
 import SettingsModal from './components/SettingsModal'
+import Login from './components/Login'
 import Tip from './components/Tip'
 import { CalendarPop, ViewMenu } from './components/Pops'
+import { backdrop } from './components/backdrop'
 
-const KEY = 'planning-therapeutes-v2'
-const load = () => { try { const o = JSON.parse(localStorage.getItem(KEY)); return o && o.v === 3 ? o : null } catch { return null } }
+const KEY = 'planning-therapeutes-v4'
+const load = () => { try { const o = JSON.parse(localStorage.getItem(KEY)); return o && o.v === 4 ? o : null } catch { return null } }
 const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)) } catch { /* stockage indisponible */ } }
+
+const parseTime = (v) => { const [h, m] = String(v).split(':').map(Number); return (h || 0) * 60 + (m || 0) }
+const Field2 = ({ label, children }) => <div className="fld"><label>{label}</label>{children}</div>
 
 function Icon({ size = 16, sw = 2, children, style }) {
   return (
@@ -24,7 +29,8 @@ function Icon({ size = 16, sw = 2, children, style }) {
 }
 const flagStyle = (k) => ({ background: FLAGS[k].bg })
 const AV = ['#2E7D5B', '#3F6FB0', '#B58A2A', '#8A4FA0', '#C9524A', '#2A8C99']
-const NEXT_ST = { res: 'arr', arr: 'done' }
+const NEXT_ST = { res: 'arr', pay: 'arr', arr: 'done' }
+const TOMORROW_OK = ['res', 'pay']       // dupliquer / déplacer vers un autre jour : Jaune et Bleue seulement
 const STEPS = [1, 5, 10, 15, 30, 60]
 // pas visible des graduations selon le zoom
 const visStep = (pas, ppm, min) => STEPS.find((x) => x >= pas && x % pas === 0 && x * ppm >= min) || 60
@@ -47,7 +53,22 @@ function HourCell({ label, cur, hw, pas }) {
   )
 }
 
-export default function App() {
+function Planning({ me, users, setUsers, onLogout }) {
+  const role = ROLES[me.role]
+  const canCA = role.ca
+  // ----- adaptation à l'écran (téléphone / tablette) -----
+  const [vw, setVw] = useState(() => window.innerWidth)
+  useEffect(() => {
+    const f = () => setVw(window.innerWidth)
+    window.addEventListener('resize', f)
+    window.addEventListener('orientationchange', f)
+    return () => { window.removeEventListener('resize', f); window.removeEventListener('orientationchange', f) }
+  }, [])
+  const compact = vw <= 900                  // colonne des thérapeutes réduite (tablette portrait / téléphone)
+  const phone = vw <= 760
+  const showCA = canCA && !compact
+  const NW = compact ? 118 : 196, OKW = compact ? 36 : 52, CAW = 92
+  const LEFT = NW + OKW + (showCA ? CAW : 0)   // largeur de la colonne des thérapeutes
   const [clock, setClock] = useState(mgNow)
   const [db, setDb] = useState(() => load() || seedDb(mgNow().iso, mgNow().min))
   const [s, setS] = useState({
@@ -55,6 +76,7 @@ export default function App() {
     selTh: null, selCl: null, tip: null, tipR: null
   })
   const [pop, setPop] = useState(null)
+  const [optOpen, setOptOpen] = useState(false)   // téléphone : options (pas, zoom, tri, filtres) repliées par défaut
   const [calM, setCalM] = useState(null)
   const [zoom, setZoom] = useState(ZOOM.def)
   const [drag, setDrag] = useState(null)
@@ -66,6 +88,11 @@ export default function App() {
   const rowsRef = useRef(null)
   const anchorRef = useRef(null)
   const zoomFn = useRef(null)
+  const lpRef = useRef(null)            // minuteur d'appui long (tactile)
+  const pinchRef = useRef(null)         // pincement à deux doigts (zoom)
+  const lastTouchRef = useRef(0)        // dernier évènement tactile (ignore les souris émulées)
+  const tapRef = useRef({ k: '', t: 0, x: 0 })
+  const laneDown = useRef(null)
 
   useEffect(() => save(db), [db])
   useEffect(() => { const i = setInterval(() => setClock(mgNow()), 20000); return () => clearInterval(i) }, [])
@@ -120,8 +147,8 @@ export default function App() {
   // ----- géométrie -----
   const hw = zoom, ppm = zoom / 60
   const laneW = hw * NH
-  const sheetW = 340 + laneW
-  const clOf = (id) => CL.find((c) => c.id === id)
+  const sheetW = LEFT + laneW
+  const clOf = (id) => db.clients.find((c) => c.id === id)
   const thOf = (id) => db.th.find((t) => t.id === id)
 
   // ----- tri des thérapeutes (celles qui travaillent d'abord) -----
@@ -144,6 +171,7 @@ export default function App() {
     return { ...e, amt: bookingAmt(e), c: clOf(e.cl), t: thOf(e.th), type: e.lines[0] ? e.lines[0].label : '—', bad: !!(drag && drag.id === b.id && !drag.valid) }
   })
   const nRes = bkAll.filter((b) => b.st === 'res').length
+  const nPaid = bkAll.filter((b) => b.st === 'pay').length
   const nArr = bkAll.filter((b) => b.st === 'arr').length
   const nDone = bkAll.filter((b) => b.st === 'done').length
   const nUnpaid = bkAll.filter((b) => !b.pay).length
@@ -168,7 +196,7 @@ export default function App() {
   // ----- classements / fiches -----
   const rankTh = db.th.filter((t) => t.ok).sort((a, b) => b.ca - a.ca)
   const clView = (c) => { const lv = levelOf(c.ca); return { lvCls: LV[lv].c, lvName: LV[lv].n, caTxt: num(c.ca), stamps: c.visits % 10 } }
-  const rankCl = CL.slice().sort((a, b) => b.ca - a.ca).slice(0, 7)
+  const rankCl = db.clients.slice().sort((a, b) => b.ca - a.ca).slice(0, 7)
 
   let cl = null
   if (s.selCl) {
@@ -177,7 +205,7 @@ export default function App() {
     const types = ['Massage relaxant', 'Réflexologie', 'Massage thérapeutique']
     const prev = lv ? LV[lv - 1].next : 0
     cl = {
-      ...v, c, nat: FLAGS[c.fl].lab, avg: num(c.ca / c.visits),
+      ...v, c, nat: FLAGS[c.fl].lab, avg: num(c.visits ? c.ca / c.visits : 0),
       stampList: Array.from({ length: 10 }, (_, i) => ({ cls: i < st ? 'on' : i === 9 ? 'gift' : '', txt: i === 9 ? '−50%' : i < st ? '✓' : String(i + 1) })),
       loyalMsg: st === 0 ? 'Carte complète : 1 massage à −50 % disponible.' : 'Encore ' + (10 - st) + ' massage' + (10 - st > 1 ? 's' : '') + ' pour obtenir −50 % sur le 10e.',
       nextLevel: LV[lv].adv + (nx ? ' Il reste ' + num(nx - c.ca) + ' pour passer au niveau ' + LV[lv + 1].n + '.' : ''),
@@ -202,7 +230,18 @@ export default function App() {
     }
   }
 
+  // ----- infobulle : « tracena iza nanao azy » (qui a fait quoi) -----
+  const logLines = (b) => (b.log || []).slice(-3).map((g) => {
+    const h = ACTS[g.act] + ' par ' + g.by + ' (' + g.role + ')'
+    if (g.act === 'move') return { h, d: g.at + ' · de ' + g.from, n: 'DEPLACER : si le matin n’est pas possible → l’après-midi ou DEMAIN selon le choix du client.' + (g.reason ? ' Motif : ' + g.reason : '') }
+    if (g.act === 'dup') return { h, d: g.at + ' · copie de ' + g.from, n: 'DUPLIQUER : même HEURE et même LIEU.' }
+    return { h, d: g.at + (g.from ? ' · ' + g.from : '') }
+  })
+  const logAct = (act, extra) => ({ act, by: me.name, role: role.short, at: clock.txt, ...extra })
+  const jr = (g, b) => ({ ...g, cl: (clOf(b.cl) || {}).name || '', th: (thOf(b.th) || {}).name || '', date: b.date, sm: b.sm })
+
   // ----- infobulle -----
+  const selB = s.selBk ? bkAll.find((x) => x.id === s.selBk) : null
   let tip = null
   if (s.tip && !drag) {
     const b = bkAll.find((x) => x.id === s.tip)
@@ -214,7 +253,7 @@ export default function App() {
         lines: b.lines, th: b.t.name, st: b.st, stn: STATUS[b.st].n,
         ht: ar(t.ht), tva: ar(t.tva), amt: ar(b.amt), pay: p ? p.n + ' · payé' : 'En attente de paiement', payNo: b.payNo, txn: b.txn,
         tk: b.tk ? docNo(db.settings.tkPre, b.tkYear, b.tk) : 'Non attribué', fct: b.fct ? docNo(db.settings.fctPre, b.fctYear, b.fct) : 'Non émise',
-        cum: ar(b.c.ca), lv: LV[levelOf(b.c.ca)].n, rect: s.tipR
+        cum: canCA ? ar(b.c.ca) : null, lv: LV[levelOf(b.c.ca)].n, rect: s.tipR, logs: logLines(b)
       }
     }
   }
@@ -245,7 +284,7 @@ export default function App() {
     if (nz === zoom) return
     const R = scrollRef.current.getBoundingClientRect()
     const k = uiScale()
-    const x = cx ?? R.left + 340 * k + (R.width - 340 * k) / 2
+    const x = cx ?? R.left + LEFT * k + (R.width - LEFT * k) / 2
     anchorRef.current = { min: minAt(x), x }
     setZoom(nz)
   }
@@ -266,7 +305,35 @@ export default function App() {
       z.applyZoom(z.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX)
     }
     el.addEventListener('wheel', w, { passive: false })
-    return () => el.removeEventListener('wheel', w)
+    // tactile : pincer = zoom ; pendant un glisser (après appui long) on bloque le défilement de la page
+    const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
+    const ts = (e) => {
+      if (e.touches.length === 2) {
+        clearTimeout(lpRef.current); dragRef.current = null; setDrag(null)
+        pinchRef.current = { d0: dist(e.touches) || 1, z0: zoomFn.current.zoom }
+      }
+    }
+    const tmv = (e) => {
+      if (pinchRef.current && e.touches.length === 2) {
+        if (e.cancelable) e.preventDefault()
+        const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2
+        zoomFn.current.applyZoom(pinchRef.current.z0 * (dist(e.touches) / pinchRef.current.d0), cx)
+      } else if (dragRef.current && dragRef.current.touch && dragRef.current.armed) {
+        if (e.cancelable) e.preventDefault()
+      }
+    }
+    const te = (e) => { if (e.touches.length < 2) pinchRef.current = null }
+    el.addEventListener('touchstart', ts, { passive: true })
+    window.addEventListener('touchmove', tmv, { passive: false })
+    el.addEventListener('touchend', te)
+    el.addEventListener('touchcancel', te)
+    return () => {
+      el.removeEventListener('wheel', w)
+      el.removeEventListener('touchstart', ts)
+      window.removeEventListener('touchmove', tmv)
+      el.removeEventListener('touchend', te)
+      el.removeEventListener('touchcancel', te)
+    }
   }, [])
   // position initiale : autour de l'heure actuelle (aujourd'hui) ou 08H
   useLayoutEffect(() => {
@@ -276,7 +343,7 @@ export default function App() {
 
   // ----- glisser pour défiler le planning (fond) -----
   const panStart = (e) => {
-    if (e.button !== 0 || (e.target.closest && e.target.closest('[data-booking]'))) return
+    if (e.button !== 0 || Date.now() - lastTouchRef.current < 1000 || (e.target.closest && e.target.closest('[data-booking]'))) return
     const el = e.currentTarget
     panRef.current = { x: e.clientX, y: e.clientY, l: el.scrollLeft, t: el.scrollTop, el }
     el.style.cursor = 'grabbing'
@@ -292,16 +359,35 @@ export default function App() {
 
   // ----- glisser-déposer / redimensionner une réservation -----
   const onBlkDown = (e, b) => {
-    if (e.button !== 0 || e.target.closest('[data-act]')) return
+    if (e.button !== 0 || !e.isPrimary || pinchRef.current || e.target.closest('[data-act]')) return
+    const touch = e.pointerType === 'touch'
     const rz = e.target.dataset.rz
     const mode = rz === 'l' ? 'l' : rz === 'r' ? 'r' : 'move'
-    e.currentTarget.setPointerCapture(e.pointerId)
-    dragRef.current = { id: b.id, mode, x0: e.clientX, y0: e.clientY, moved: false, orig: { sm: b.sm, dm: b.dm, th: b.th }, date: b.date, locked: !!b.fct, grab: minAt(e.clientX) - b.sm, last: null }
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* ignoré */ }
+    const g = { id: b.id, mode, x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY, moved: false, touch, armed: !touch, orig: { sm: b.sm, dm: b.dm, th: b.th }, date: b.date, locked: !!b.fct, grab: minAt(e.clientX) - b.sm, last: null }
+    dragRef.current = g
+    clearTimeout(lpRef.current)
+    if (touch) {
+      lastTouchRef.current = Date.now()
+      // tactile : le doigt qui glisse fait défiler ; il faut un APPUI LONG pour déplacer / redimensionner
+      lpRef.current = setTimeout(() => {
+        if (dragRef.current !== g || g.moved) return
+        g.armed = true
+        try { if (navigator.vibrate) navigator.vibrate(20) } catch { /* ignoré */ }
+        setDrag({ id: g.id, sm: g.orig.sm, dm: g.orig.dm, th: g.orig.th, valid: true, x: g.px, y: g.py, touch: true })
+      }, 340)
+    }
     setS((p) => (p.tip ? { ...p, tip: null } : p))
   }
   const onBlkMove = (e) => {
     const g = dragRef.current
     if (!g) return
+    g.px = e.clientX; g.py = e.clientY
+    if (g.touch && !g.armed) {
+      // le doigt a bougé avant l'appui long : c'est un défilement, on laisse faire le navigateur
+      if (Math.hypot(e.clientX - g.x0, e.clientY - g.y0) > 9) { clearTimeout(lpRef.current); dragRef.current = null }
+      return
+    }
     if (!g.moved) {
       if (Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < 4) return
       if (g.mode !== 'move' && g.locked) {
@@ -326,7 +412,7 @@ export default function App() {
     }
     const sc = scrollRef.current, R = sc.getBoundingClientRect()
     if (e.clientX > R.right - 48) sc.scrollLeft += 16
-    else if (e.clientX < R.left + (340 + 48) * uiScale()) sc.scrollLeft -= 16
+    else if (e.clientX < R.left + (LEFT + 48) * uiScale()) sc.scrollLeft -= 16
     if (e.clientY > R.bottom - 70) sc.scrollTop += 12
     else if (e.clientY < R.top + 90) sc.scrollTop -= 12
     const err = canPlace(g.id, tid, sm, dm, g.date)
@@ -336,23 +422,56 @@ export default function App() {
   }
   const onBlkUp = (e, b) => {
     const g = dragRef.current
+    clearTimeout(lpRef.current)
     dragRef.current = null
     try { e.currentTarget.releasePointerCapture(e.pointerId) } catch { /* déjà relâché */ }
     setDrag(null)
     if (!g) return
-    if (!g.moved) { setS((p) => ({ ...p, panel: 'client', selCl: b.cl, tip: null })); return }
+    if (!g.moved) {
+      if (g.touch) {
+        // double-tap = modifier ; simple tap ou appui long = sélectionner (barre d'actions en bas)
+        const now = Date.now(), tp = tapRef.current
+        const dbl = g.armed ? false : tp.k === b.id && now - tp.t < 380
+        tapRef.current = dbl ? { k: '', t: 0, x: 0 } : { k: b.id, t: now, x: 0 }
+        if (dbl) { setS((p) => ({ ...p, selBk: null })); openEdit(b.id); return }
+        setS((p) => ({ ...p, panel: 'client', selCl: b.cl, tip: null, selBk: b.id, selBy: 'touch' }))
+        return
+      }
+      setS((p) => ({ ...p, panel: 'client', selCl: b.cl, tip: null, selBk: null, selBy: 'mouse' }))
+      return
+    }
     const L = g.last
     if (!L) return
     if (L.err) { flash(L.err, 'err'); return }
     if (L.sm === g.orig.sm && L.dm === g.orig.dm && L.th === g.orig.th) return
+    if (g.mode !== 'move' && L.dm !== g.orig.dm) { setModal({ type: 'rz', id: g.id, sm: L.sm, dm: L.dm, o: g.orig }); return }
     patchBk(g.id, (x) => ({ ...x, sm: L.sm, dm: L.dm, th: L.th, lines: x.fct ? x.lines : syncMain(x.lines, L.dm) }))
     flash('Réservation ' + (g.mode === 'move' ? 'déplacée' : 'modifiée') + ' : ' + tm(L.sm) + ' – ' + tm(L.sm + L.dm) + ' · ' + thOf(L.th).name)
   }
-  const onBlkCancel = () => { dragRef.current = null; setDrag(null) }
+  const onBlkCancel = () => { clearTimeout(lpRef.current); dragRef.current = null; setDrag(null) }
+  // double-tap sur une case libre (tactile) = nouvelle réservation
+  const onLaneDown = (e) => {
+    if (e.pointerType !== 'touch') return
+    lastTouchRef.current = Date.now()
+    laneDown.current = { x: e.clientX, y: e.clientY, t: Date.now() }
+  }
+  const onLaneUp = (e, t) => {
+    const d = laneDown.current
+    laneDown.current = null
+    if (e.pointerType !== 'touch' || !d || Date.now() - d.t > 450 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) return
+    const now = Date.now(), tp = tapRef.current
+    if (tp.k === 'lane-' + t.id && now - tp.t < 380 && Math.abs(tp.x - e.clientX) < 40) {
+      tapRef.current = { k: '', t: 0, x: 0 }
+      onLaneDbl(e, t)
+    } else {
+      tapRef.current = { k: 'lane-' + t.id, t: now, x: e.clientX }
+      setS((p) => (p.selBk ? { ...p, selBk: null } : p))
+    }
+  }
   const onBlkKey = (e, b) => {
     if (e.target !== e.currentTarget) return
     if (e.key === 'Enter') { e.preventDefault(); openEdit(b.id) }
-    else if (e.key === 'Delete') { e.preventDefault(); setModal({ type: 'del', id: b.id }) }
+    else if (e.key === 'Delete') { e.preventDefault(); askCancel(b.id) }
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault()
       const d = (e.key === 'ArrowRight' ? 1 : -1) * s.pas
@@ -360,6 +479,7 @@ export default function App() {
       if (e.shiftKey) { if (b.fct) return flash('Facture émise : durée verrouillée.', 'err'); dm = Math.max(s.pas, dm + d) } else sm += d
       const err = canPlace(b.id, b.th, sm, dm, b.date)
       if (err) return flash(err, 'err')
+      if (dm !== b.dm) return setModal({ type: 'rz', id: b.id, sm, dm, o: { sm: b.sm, dm: b.dm, th: b.th } })
       patchBk(b.id, (x) => ({ ...x, sm, dm, lines: x.fct ? x.lines : syncMain(x.lines, dm) }))
     }
   }
@@ -383,6 +503,7 @@ export default function App() {
     openNew(t.id, sm, 60)
   }
   const onLaneDbl = (e, t) => {
+    if (e.type === 'dblclick' && Date.now() - lastTouchRef.current < 900) return   // déjà traité au tactile
     if (e.target.closest('[data-booking]')) return
     if (!t.ok) return flash(t.name + ' ne travaille pas aujourd’hui.', 'err')
     const sm = Math.max(START * 60, Math.round(minAt(e.clientX) / s.pas) * s.pas)
@@ -392,41 +513,98 @@ export default function App() {
     if (err || dm < s.pas) return flash(err || 'Pas assez de place ici.', 'err')
     openNew(t.id, sm, dm)
   }
-  const saveBooking = (f, issue) => {
-    if (!f.cl) return 'Choisissez un client.'
-    if (!f.lines.length) return 'Ajoutez au moins une ligne.'
-    if (f.dm < 1) return 'La durée doit être positive.'
+  const saveBooking = (f, issue, keep) => {
+    if (!f.cl) return { err: 'Choisissez un client.' }
+    if (!f.lines.length) return { err: 'Ajoutez au moins une ligne.' }
+    if (f.dm < 1) return { err: 'La durée doit être positive.' }
     const err = canPlace(f.id, f.th, f.sm, f.dm, f.date)
-    if (err) return err
+    if (err) return { err }
     const y = db.settings.year
     const c0 = db.counters[y] || { tk: 0, fct: 0 }
-    const noTk = !f.tk, noFct = issue && !f.fct
-    setDb((p) => {
-      const c = { ...(p.counters[y] || { tk: 0, fct: 0 }) }
-      const b = { ...f }
-      if (!b.tk) { c.tk += 1; b.tk = c.tk; b.tkYear = y }
-      if (issue && !b.fct) { c.fct += 1; b.fct = c.fct; b.fctYear = y; b.fctAt = clock.txt }
-      return {
-        ...p, counters: { ...p.counters, [y]: c },
-        bks: p.bks.some((x) => x.id === b.id) ? p.bks.map((x) => (x.id === b.id ? b : x)) : [...p.bks, b]
-      }
-    })
-    setModal(null)
-    flash('Réservation enregistrée' + (noTk ? ' · ' + docNo(db.settings.tkPre, y, c0.tk + 1) : '') +
-      (noFct ? ' · ' + docNo(db.settings.fctPre, y, c0.fct + 1) : ''))
-    return ''
+    const c = { ...c0 }
+    const b = { ...f }
+    if (b.st === 'res' && b.pay) b.st = 'pay'            // payé = bleue
+    if (b.st === 'pay' && !b.pay) b.st = 'res'
+    const noTk = !b.tk, noFct = issue && !b.fct
+    if (noTk) { c.tk += 1; b.tk = c.tk; b.tkYear = y }
+    if (noFct) { c.fct += 1; b.fct = c.fct; b.fctYear = y; b.fctAt = clock.txt }
+    setDb((p) => ({
+      ...p, counters: { ...p.counters, [y]: c },
+      bks: p.bks.some((x) => x.id === b.id) ? p.bks.map((x) => (x.id === b.id ? b : x)) : [...p.bks, b]
+    }))
+    if (!keep) setModal(null)
+    flash((noFct ? 'Facture émise · ' + docNo(db.settings.fctPre, y, b.fct) : 'Réservation enregistrée') + (noTk ? ' · ' + tkNo(y, b.tk) : ''))
+    return { err: '', b }
+  }
+  const addJournal = (g, b) => setDb((p) => ({ ...p, journal: [jr(g, b), ...(p.journal || [])].slice(0, 300) }))
+  // ANNULATION : possible seulement pour JAUNE (Réservé)
+  const askCancel = (id, back) => {
+    const b = db.bks.find((x) => x.id === id)
+    if (!b) return
+    if (b.st !== 'res') return flash('Annulation impossible : seule une réservation JAUNE (Réservé) peut être annulée.', 'err')
+    setModal({ type: 'del', id, back })
   }
   const deleteBooking = (id) => {
     const b = db.bks.find((x) => x.id === id)
     if (!b) return setModal(null)
-    if (b.fct) { setModal(null); return flash('Facture ' + docNo(db.settings.fctPre, b.fctYear, b.fct) + ' déjà émise : suppression impossible.', 'err') }
+    if (b.fct) { setModal(null); return flash('Facture ' + docNo(db.settings.fctPre, b.fctYear, b.fct) + ' déjà émise : annulation impossible.', 'err') }
     setDb((p) => ({ ...p, bks: p.bks.filter((x) => x.id !== id) }))
+    addJournal(logAct('cancel'), b)
     setModal(null)
-    flash('Réservation supprimée.')
+    flash('Réservation annulée par ' + me.name + '.')
   }
   const advance = (b) => {
     const nx = NEXT_ST[b.st]
     if (nx) { patchBk(b.id, (x) => ({ ...x, st: nx })); flash(STATUS[nx].n + ' : ' + (b.c ? b.c.name : '')) }
+  }
+  const addClient = (c) => {
+    const id = 'c' + Date.now().toString(36)
+    setDb((p) => ({ ...p, clients: [...p.clients, { id, visits: 0, ca: 0, fav: 'cash', ...c }] }))
+    flash('Nouveau client créé : ' + c.name)
+    return id
+  }
+  // PROLONGATION / RÉDUCTION : validée par OUI / NON
+  const applyResize = (m) => {
+    const b = db.bks.find((x) => x.id === m.id)
+    setModal(null)
+    if (!b) return
+    const ext = m.dm > m.o.dm
+    const g = logAct(ext ? 'ext' : 'red', { from: hh(m.o.sm) + '–' + hh(m.o.sm + m.o.dm) + ' → ' + hh(m.sm) + '–' + hh(m.sm + m.dm) })
+    patchBk(m.id, (x) => ({ ...x, sm: m.sm, dm: m.dm, lines: x.fct ? x.lines : syncMain(x.lines, m.dm), log: [...(x.log || []), g] }))
+    addJournal(g, b)
+    flash((ext ? 'Prolongation' : 'Réduction') + ' validée : ' + tm(m.sm) + ' – ' + tm(m.sm + m.dm))
+  }
+  // DUPLIQUER / DÉPLACER vers un autre jour : Jaune et Bleue seulement
+  const askDay = (mode, b) => {
+    if (!TOMORROW_OK.includes(b.st)) return flash((mode === 'dup' ? 'Dupliquer' : 'Déplacer') + ' est possible seulement pour JAUNE (Réservé) ou BLEUE (Réservé Payé).', 'err')
+    if (mode === 'move' && b.fct) return flash('Facture émise : déplacement impossible.', 'err')
+    setModal({ type: 'dm', mode, id: b.id, date: addDays(b.date, 1), sm: b.sm, th: b.th, reason: '', step: 1, err: '' })
+  }
+  const runDay = (m) => {
+    const b = db.bks.find((x) => x.id === m.id)
+    if (!b) return setModal(null)
+    const sm = m.mode === 'dup' ? b.sm : m.sm, th = m.mode === 'dup' ? b.th : m.th
+    if (m.date === b.date) return setModal({ ...m, step: 1, err: 'Choisissez un AUTRE jour.' })
+    const err = canPlace(m.mode === 'move' ? b.id : '', th, sm, b.dm, m.date)
+    if (err) return setModal({ ...m, step: 1, err })
+    const from = dayInfo(b.date).full + ' ' + tm(b.sm)
+    if (m.mode === 'dup') {
+      const g = logAct('dup', { from })
+      const nb = {
+        ...b, id: newId(), date: m.date, st: 'res', pay: null, payNo: '', txn: '', tk: null, tkYear: null, fct: null, fctYear: null, fctAt: '',
+        lines: b.lines.map((l) => ({ ...l })), log: [g]
+      }
+      setDb((p) => ({ ...p, bks: [...p.bks, nb] }))
+      addJournal(g, nb)
+      flash('Réservation dupliquée par ' + me.name + ' · ' + dayInfo(m.date).full + ' ' + tm(sm))
+    } else {
+      const g = logAct('move', { from, reason: m.reason })
+      patchBk(b.id, (x) => ({ ...x, date: m.date, sm, th, log: [...(x.log || []), g] }))
+      addJournal(g, b)
+      flash('Réservation déplacée par ' + me.name + ' · ' + dayInfo(m.date).full + ' ' + tm(sm))
+    }
+    setModal(null)
+    goDate(m.date)
   }
   const selectTh = (id) => {
     setS((p) => ({ ...p, panel: 'summary', tab: 'th', selTh: p.selTh === id ? null : id }))
@@ -457,7 +635,7 @@ export default function App() {
     <>
       <div className="app">
         <nav className="rail" aria-label="Navigation admin">
-          <div className="logo" aria-hidden="true">MB</div>
+          <div className="logo" aria-hidden="true">ZB</div>
           <button className="rbtn on" aria-label="Planning" title="Planning">
             <Icon size={22}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></Icon>
           </button>
@@ -473,34 +651,39 @@ export default function App() {
           <button className="rbtn" aria-label="Fidélité et primes" title="Fidélité et primes">
             <Icon size={22}><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13M5 12v8h14v-8M12 8c-2-4-6-3-5 0 .5 1.4 3 1 5 0zM12 8c2-4 6-3 5 0-.5 1.4-3 1-5 0z" /></Icon>
           </button>
-          <button className="rbtn" aria-label="Produits et tarifs" title="Produits et tarifs (codes MC, famille, TVA, niveaux de prix)" onClick={() => setModal({ type: 'cat' })}>
+          {role.cat && <button className="rbtn" aria-label="Produits et tarifs" title="Produits et tarifs (codes MC, famille, TVA, niveaux de prix)" onClick={() => setModal({ type: 'cat' })}>
             <Icon size={22}><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" /><circle cx="7.5" cy="7.5" r="1.3" /></Icon>
-          </button>
-          <button className="rbtn" aria-label="Réglages" title="Réglages (numérotation, entreprise)" onClick={() => setModal({ type: 'set' })}>
+          </button>}
+          {role.admin && <button className="rbtn" aria-label="Réglages" title="Réglages (numérotation, entreprise)" onClick={() => setModal({ type: 'set' })}>
             <Icon size={22}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></Icon>
-          </button>
+          </button>}
         </nav>
 
         <div className="main">
           <header className="top">
-            <div className="brand">Mada Bien-être<small>Admin · Massage à domicile</small></div>
+            <div className="brand">{db.settings.company.name}<small>{db.settings.company.licence}</small></div>
             <label className="search">
               <Icon sw={2.2}><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></Icon>
               <input type="search" placeholder="Rechercher client, thérapeute, quartier" aria-label="Rechercher" />
             </label>
             <div className="kpis">
               <div className="kpi"><b>{nRes}</b><span>Réservées</span></div>
+              <div className="kpi"><b>{nPaid}</b><span>Payées</span></div>
               <div className="kpi"><b>{nArr}</b><span>Arrivées</span></div>
               <div className="kpi"><b>{nDone}</b><span>Parties</span></div>
               <div className="kpi"><b>{nUnpaid}</b><span>À payer</span></div>
-              <div className="kpi"><b>{ar(caDay)}</b><span>CA du jour</span></div>
+              {canCA && <div className="kpi"><b>{ar(caDay)}</b><span>CA du jour</span></div>}
             </div>
             <div className="clock">{dayInfo(clock.iso).long}<b>{tmc(clock.min)}</b></div>
-            <div className="user"><span className="avatar">A</span>admin</div>
+            <div className="user">
+              <span className="avatar">{me.name[0]}</span>
+              <span className="un"><b>{me.name}</b><small>{role.n}</small></span>
+              <button className="ibtn sm" onClick={onLogout} title="Changer d'utilisateur / se déconnecter">Quitter</button>
+            </div>
           </header>
 
           <div className="content">
-            <section className="plan" aria-label="Planning">
+            <section className="plan" aria-label="Planning" data-opt={optOpen ? '1' : '0'}>
               <div className="tools">
                 <h1>
                   Planning des thérapeutes
@@ -522,7 +705,7 @@ export default function App() {
                     <Icon sw={2.4}><path d="M9 5l7 7-7 7" /></Icon>
                   </button>
                 </div>
-                <div className="grp">
+                <div className="grp opt-item">
                   <span className="lbl">Pas</span>
                   <div className="seg">
                     {PAS.map((p) => (
@@ -530,14 +713,14 @@ export default function App() {
                     ))}
                   </div>
                 </div>
-                <div className="grp zoom">
+                <div className="grp zoom opt-item">
                   <span className="lbl">Zoom</span>
                   <button className="ibtn" onClick={() => applyZoom(zoom / 1.25)} aria-label="Réduire l'échelle du temps">−</button>
                   <input type="range" min={ZOOM.min} max={ZOOM.max} step="1" value={zoom} onChange={(e) => applyZoom(+e.target.value)} aria-label="Curseur de zoom : heures et minutes" />
                   <button className="ibtn" onClick={() => applyZoom(zoom * 1.25)} aria-label="Agrandir l'échelle du temps">+</button>
                   <span className="zv">{Math.round((zoom / ZOOM.def) * 100)} %</span>
                 </div>
-                <div className="grp">
+                <div className="grp opt-item">
                   <span className="lbl">Tri</span>
                   <div className="seg">
                     {SORTS.map((o) => (
@@ -546,6 +729,9 @@ export default function App() {
                   </div>
                 </div>
                 <button className="btn pr" onClick={newBtn}>+ Réservation</button>
+                <button className="ibtn optbtn" aria-expanded={optOpen} onClick={() => setOptOpen((o) => !o)}>
+                  Options <Icon size={14} sw={2.6}>{optOpen ? <path d="M6 15l6-6 6 6" /> : <path d="M6 9l6 6 6-6" />}</Icon>
+                </button>
               </div>
 
                             <div className="dwrap">
@@ -567,7 +753,7 @@ export default function App() {
               </div>
               </div>
 
-              <div className="legend">
+              <div className="legend opt-item">
                 <span className="lbl">Statut</span>
                 <button className={'fchip ' + on(s.filter === 'all')} onClick={set({ filter: 'all' })}>Tous</button>
                 {Object.entries(STATUS).map(([k, v]) => (
@@ -580,7 +766,7 @@ export default function App() {
                 <span className="lg"><span className="dot y" />OK</span>
                 <span className="lg"><span className="dot n" />NON</span>
               </div>
-              <div className="legend">
+              <div className="legend opt-item">
                 <span className="lbl">Paiement</span>
                 <span className="lg"><span className="pay mv">MV</span>MVola</span>
                 <span className="lg"><span className="pay om">OM</span>Orange Money</span>
@@ -589,21 +775,23 @@ export default function App() {
                 <span className="lg"><span className="pay ca">Ar</span>Espèces</span>
                 <span className="hint">
                   <Icon><rect x="6" y="2.5" width="12" height="19" rx="6" /><path d="M12 7v4" /></Icon>
-                  Glisser = déplacer · bords = durée · Ctrl + molette = zoom · double-clic case libre = nouvelle réservation
+                  <span className="h-mouse">Glisser = déplacer · bords = durée · Ctrl + molette = zoom · double-clic case libre = nouvelle réservation</span>
+                  <span className="h-touch">Appui long puis glisser = déplacer · bords = durée · pincer = zoom · double-tap case libre = nouvelle réservation</span>
                 </span>
               </div>
 
               <div
                 className="scroller" ref={scrollRef}
                 onMouseDown={panStart} onMouseMove={panMove} onMouseUp={panEnd} onMouseLeave={panEnd}
+                onPointerDown={(e) => { if (e.pointerType === 'touch') lastTouchRef.current = Date.now() }}
                 tabIndex={0} role="region" aria-label="Planning défilant, thérapeutes par heure"
               >
-                <div className="sheet" style={{ width: sheetW }}>
+                <div className="sheet" style={{ width: sheetW, '--left': LEFT + 'px', '--nw': NW + 'px', '--okw': OKW + 'px', '--caw': CAW + 'px' }}>
                   <div className="hrow">
                     <div className="left">
                       <div className="hl-name">Thérapeute</div>
                       <div className="hl-ok" title={nOk + ' travaillent · ' + nOff + ' ne travaillent pas'}>OK</div>
-                      <div className="hl-ca">CA jour</div>
+                      {showCA && <div className="hl-ca">CA jour</div>}
                     </div>
                     <div className="hours">
                       {Array.from({ length: NH }, (_, i) => (
@@ -614,7 +802,7 @@ export default function App() {
 
                   <div className="rows" ref={rowsRef}>
                     {isToday && clock.min >= START * 60 && clock.min <= END * 60 && (
-                      <div className="nowline" style={{ left: 340 + (clock.min - START * 60) * ppm }}><i>{tm(clock.min)}</i></div>
+                      <div className="nowline" style={{ left: LEFT + (clock.min - START * 60) * ppm }}><i>{tm(clock.min)}</i></div>
                     )}
                     {thSorted.map((t) => {
                       const mine = bkAll.filter((b) => b.th === t.id)
@@ -626,9 +814,9 @@ export default function App() {
                               <span className="nm"><b>{t.name}</b><small>{t.age + ' ans'}</small></span>
                             </button>
                             <div className={'c-ok ' + (t.ok ? 'y' : 'n')}><span className={'dot ' + (t.ok ? 'y' : 'n')} />{t.ok ? 'OK' : 'NON'}</div>
-                            <div className="c-ca">{fmt(mine.reduce((a, b) => a + b.amt, 0))}<small>{mine.length + ' rés.'}</small></div>
+                            {showCA && <div className="c-ca">{fmt(mine.reduce((a, b) => a + b.amt, 0))}<small>{mine.length + ' rés.'}</small></div>}
                           </div>
-                          <div className="lane" style={{ width: laneW, backgroundImage: laneBg }} onDoubleClick={(e) => onLaneDbl(e, t)}>
+                          <div className="lane" style={{ width: laneW, backgroundImage: laneBg }} onDoubleClick={(e) => onLaneDbl(e, t)} onPointerDown={onLaneDown} onPointerUp={(e) => onLaneUp(e, t)} onPointerCancel={() => { laneDown.current = null }}>
                             {!t.ok && (
                               <div className="off">
                                 <Icon sw={2.2}><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></Icon>
@@ -640,7 +828,7 @@ export default function App() {
                       )
                     })}
 
-                    <div className="layer" style={{ left: 340, width: laneW }}>
+                    <div className="layer" style={{ left: LEFT, width: laneW }}>
                       {bkAll.map((b) => {
                         const p = b.pay ? PAY[b.pay] : null
                         const w = b.dm * ppm
@@ -649,7 +837,7 @@ export default function App() {
                         return (
                           <div
                             key={b.id} role="button" tabIndex={0} data-booking="1"
-                            className={'blk ' + b.st + (s.filter !== 'all' && s.filter !== b.st ? ' dim' : '') + (dragging ? ' drg' : '') + (b.bad ? ' bad' : '') + (w < 110 ? ' nar' : '') + (w < 56 ? ' tiny' : '')}
+                            className={'blk ' + b.st + (s.filter !== 'all' && s.filter !== b.st ? ' dim' : '') + (dragging ? ' drg' : '') + (s.selBk === b.id && s.selBy === 'touch' ? ' sel' : '') + (b.bad ? ' bad' : '') + (w < 110 ? ' nar' : '') + (w < 56 ? ' tiny' : '')}
                             style={{
                               left: (b.sm - START * 60) * ppm + 2, width: Math.max(6, w - 4),
                               top: 'calc(' + rowIdx[b.th] + ' * 100% / ' + nTh + ' + 3px)', height: 'calc(100% / ' + nTh + ' - 6px)'
@@ -657,12 +845,13 @@ export default function App() {
                             onPointerDown={(e) => onBlkDown(e, b)} onPointerMove={onBlkMove}
                             onPointerUp={(e) => onBlkUp(e, b)} onPointerCancel={onBlkCancel}
                             onDoubleClick={() => openEdit(b.id)} onKeyDown={(e) => onBlkKey(e, b)}
-                            onMouseEnter={(e) => {
-                              if (dragRef.current) return
+                            onContextMenu={(e) => e.preventDefault()}
+                            onPointerEnter={(e) => {
+                              if (e.pointerType !== 'mouse' || dragRef.current) return
                               const r = e.currentTarget.getBoundingClientRect()
                               setS((q) => ({ ...q, tip: b.id, tipR: { left: r.left, right: r.right, top: r.top, bottom: r.bottom } }))
                             }}
-                            onMouseLeave={() => setS((q) => (q.tip ? { ...q, tip: null } : q))}
+                            onPointerLeave={(e) => { if (e.pointerType === 'mouse') setS((q) => (q.tip ? { ...q, tip: null } : q)) }}
                             aria-label={(b.c ? b.c.name : '') + ', ' + b.q + ', ' + tm(b.sm) + ' à ' + tm(b.sm + b.dm) + ', ' + ar(b.amt) + ', ' + STATUS[b.st].n + '. Entrée pour modifier, Suppr pour supprimer.'}
                           >
                             <i className="rz l" data-rz="l" />
@@ -672,10 +861,16 @@ export default function App() {
                                   <Icon size={13} sw={2.6}>{nx === 'arr' ? <path d="M5 12l4.5 4.5L19 7" /> : <path d="M5 12h14M13 6l6 6-6 6" />}</Icon>
                                 </button>
                               )}
+                              <button type="button" data-act="1" title="Dupliquer sur un autre jour (même heure, même lieu)" aria-label="Dupliquer la réservation" onClick={() => askDay('dup', b)}>
+                                <Icon size={13} sw={2.2}><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></Icon>
+                              </button>
+                              <button type="button" data-act="1" title="Déplacer vers un autre jour" aria-label="Déplacer la réservation" onClick={() => askDay('move', b)}>
+                                <Icon size={13} sw={2.2}><rect x="3" y="5" width="14" height="14" rx="2" /><path d="M3 10h14M8 3v4M12 3v4M19 12l3 3-3 3M22 15h-7" /></Icon>
+                              </button>
                               <button type="button" data-act="1" title="Modifier (double-clic)" aria-label="Modifier la réservation" onClick={() => openEdit(b.id)}>
                                 <Icon size={13} sw={2.4}><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></Icon>
                               </button>
-                              <button type="button" data-act="1" className="del" title="Supprimer" aria-label="Supprimer la réservation" onClick={() => setModal({ type: 'del', id: b.id })}>
+                              <button type="button" data-act="1" className="del" title="Annuler la réservation (Jaune seulement)" aria-label="Annuler la réservation" onClick={() => askCancel(b.id)}>
                                 <Icon size={13} sw={2.4}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></Icon>
                               </button>
                             </span>
@@ -698,7 +893,7 @@ export default function App() {
 
                   <div className="foot">
                     <div className="frow">
-                      <div className="left">Thérapeutes libres / occupées</div>
+                      <div className="left">{compact ? 'Libres / occup.' : 'Thérapeutes libres / occupées'}</div>
                       <div className="hours">
                         {footCells.map((f, i) => (
                           <div className="fcell" key={i} style={{ width: hw }}>
@@ -708,20 +903,22 @@ export default function App() {
                         ))}
                       </div>
                     </div>
+                    {canCA && (
                     <div className="frow">
-                      <div className="left">CA par heure</div>
+                      <div className="left">CA / heure</div>
                       <div className="hours">
                         {footCells.map((f, i) => (
                           <div className="fcell" key={i} style={{ width: hw }}><span className="pill c">{f.ca}</span></div>
                         ))}
                       </div>
                     </div>
+                    )}
                   </div>
                 </div>
               </div>
             </section>
 
-            <aside className="side" aria-label="Détails">
+            {canCA && <aside className="side" aria-label="Détails">
               {s.panel === 'summary' && (
                 <>
                   <div className="sp-h"><h2>Cumul du chiffre d'affaires</h2></div>
@@ -874,45 +1071,163 @@ export default function App() {
                   </div>
                 </>
               )}
-            </aside>
+            </aside>}
           </div>
         </div>
       </div>
 
       {tip && <Tip key={tip.id} t={tip} />}
 
+      {selB && s.selBy === 'touch' && !drag && !modal && (() => {
+        const nx = NEXT_ST[selB.st]
+        const go = (fn) => () => { setS((p) => ({ ...p, selBk: null })); fn() }
+        return (
+          <div className="abar" role="toolbar" aria-label="Actions sur la réservation">
+            <div className="ab-i">
+              <b>{selB.c ? selB.c.name : 'Client'}</b>
+              <span>{tm(selB.sm)} – {tm(selB.sm + selB.dm)} · {thOf(selB.th).name} · {ar(selB.amt)}</span>
+            </div>
+            <div className="ab-b">
+              {nx && <button type="button" className="pr" onClick={go(() => advance(selB))}><Icon size={18} sw={2.6}>{nx === 'arr' ? <path d="M5 12l4.5 4.5L19 7" /> : <path d="M5 12h14M13 6l6 6-6 6" />}</Icon>{nx === 'arr' ? 'Arrivée' : 'Partie'}</button>}
+              <button type="button" onClick={go(() => openEdit(selB.id))}><Icon size={18} sw={2.4}><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" /></Icon>Modifier</button>
+              <button type="button" onClick={go(() => askDay('dup', selB))}><Icon size={18} sw={2.2}><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></Icon>Dupliquer</button>
+              <button type="button" onClick={go(() => askDay('move', selB))}><Icon size={18} sw={2.2}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></Icon>Autre jour</button>
+              <button type="button" className="del" onClick={go(() => askCancel(selB.id))}><Icon size={18} sw={2.4}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></Icon>Annuler</button>
+              <button type="button" className="x" aria-label="Fermer" onClick={() => setS((p) => ({ ...p, selBk: null }))}><Icon size={18} sw={2.6}><path d="M6 6l12 12M18 6L6 18" /></Icon></button>
+            </div>
+          </div>
+        )
+      })()}
+
       {drag && (
-        <div className={'dragtip' + (drag.valid ? '' : ' bad')} style={{ left: Math.min(drag.x + 16, window.innerWidth - 300), top: drag.y + 18 }}>
+        <div className={'dragtip' + (drag.valid ? '' : ' bad')} style={{ left: Math.max(8, Math.min(drag.x + (drag.touch ? -60 : 16), window.innerWidth - 300)), top: drag.touch ? Math.max(8, drag.y - 96) : drag.y + 18 }}>
           {tm(drag.sm)} – {tm(drag.sm + drag.dm)} · {thOf(drag.th).name}
           {!drag.valid && <small>{drag.err}</small>}
         </div>
       )}
 
       {modal && modal.type === 'bk' && (
-        <BookingModal init={modal.init} isNew={modal.isNew} db={db} onClose={() => setModal(null)} onSave={saveBooking} onDelete={(id) => setModal({ type: 'del', id, back: modal })} />
+        <BookingModal init={modal.init} isNew={modal.isNew} db={db} onClose={() => setModal(null)} onSave={saveBooking} onAddClient={addClient} onDelete={(id) => askCancel(id, modal)} />
       )}
       {modal && modal.type === 'cat' && <CatalogModal db={db} setDb={setDb} onClose={() => setModal(null)} />}
-      {modal && modal.type === 'set' && <SettingsModal db={db} setDb={setDb} onClose={() => setModal(null)} onReset={resetDemo} />}
+      {modal && modal.type === 'set' && <SettingsModal db={db} setDb={setDb} users={users} setUsers={setUsers} me={me} onClose={() => setModal(null)} onReset={resetDemo} />}
       {modal && modal.type === 'del' && (() => {
         const b = db.bks.find((x) => x.id === modal.id)
         const c = b && clOf(b.cl)
         return (
-          <div className="mback top" onMouseDown={(e) => e.target === e.currentTarget && setModal(modal.back || null)}>
-            <div className="modal sm" role="alertdialog" aria-label="Confirmer la suppression">
-              <div className="mh"><h2>Supprimer la réservation ?</h2></div>
+          <div className="mback top" {...backdrop(() => setModal(modal.back || null))}>
+            <div className="modal sm" role="alertdialog" aria-label="Annulation de la réservation">
+              <div className="mh"><h2>ANNULATION DE LA RÉSERVATION</h2></div>
               <div className="mb">
                 {b ? (
-                  <p>
-                    <b>{c ? c.name : 'Client'}</b> · {thOf(b.th).name} · {tm(b.sm)} – {tm(b.sm + b.dm)} · {ar(bookingAmt(b))}
-                    {b.fct ? <span className="err" style={{ display: 'block', marginTop: 8 }}>Une facture est déjà émise ({docNo(db.settings.fctPre, b.fctYear, b.fct)}) : la suppression sera refusée.</span> : <span className="note" style={{ display: 'block', marginTop: 8 }}>Cette action est définitive.</span>}
-                  </p>
+                  <>
+                    <p className="vq">Validez-vous l’annulation de la réservation ?</p>
+                    <p><b>{c ? c.name : 'Client'}</b> · {thOf(b.th).name} · {dayInfo(b.date).full} · {tm(b.sm)} – {tm(b.sm + b.dm)} · {ar(bookingAmt(b))}</p>
+                    {b.fct ? <span className="err" style={{ display: 'block' }}>Une facture est déjà émise ({docNo(db.settings.fctPre, b.fctYear, b.fct)}) : l’annulation sera refusée.</span> : <span className="note">Annulation faite par {me.name} (enregistrée dans le journal).</span>}
+                  </>
                 ) : <p>Réservation introuvable.</p>}
               </div>
               <div className="mf">
                 <span style={{ flex: 1 }} />
-                <button className="btn" onClick={() => setModal(modal.back || null)}>Annuler</button>
-                <button className="btn danger solid" autoFocus onClick={() => deleteBooking(modal.id)}>Supprimer</button>
+                <button className="btn no" onClick={() => setModal(modal.back || null)}>NON</button>
+                <button className="btn yes" autoFocus onClick={() => deleteBooking(modal.id)}>OUI</button>
               </div>
+            </div>
+          </div>
+        )
+      })()}
+
+      {modal && modal.type === 'rz' && (() => {
+        const b = db.bks.find((x) => x.id === modal.id)
+        if (!b) return null
+        const c = clOf(b.cl)
+        const ext = modal.dm > modal.o.dm
+        const moveEnd = modal.sm === modal.o.sm                    // bord droit déplacé
+        const a = ext ? modal.sm : moveEnd ? modal.o.sm + modal.o.dm : modal.o.sm
+        const z = ext ? modal.sm + modal.dm : moveEnd ? modal.sm + modal.dm : modal.sm
+        return (
+          <div className="mback top" {...backdrop(() => setModal(null))}>
+            <div className="modal sm vmsg" role="alertdialog" aria-label={ext ? 'Prolongation' : 'Réduction'}>
+              <div className="mh"><h2>{ext ? 'PROLONGATION' : 'RÉDUCTION'}</h2></div>
+              <div className="mb vc">
+                <p>Validez-vous la Réservation de <b>{c ? c.name : 'Client'}</b></p>
+                <p className="big">De {hh(a)} à {hh(z)}</p>
+                <p className="note">Horaire : {tm(modal.o.sm)} – {tm(modal.o.sm + modal.o.dm)} → {tm(modal.sm)} – {tm(modal.sm + modal.dm)} · {thOf(b.th).name}</p>
+              </div>
+              <div className="mf" style={{ justifyContent: 'center' }}>
+                <button className="btn yes" autoFocus onClick={() => applyResize(modal)}>OUI</button>
+                <button className="btn no" onClick={() => setModal(null)}>NON</button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+
+      {modal && modal.type === 'dm' && (() => {
+        const b = db.bks.find((x) => x.id === modal.id)
+        if (!b) return null
+        const c = clOf(b.cl)
+        const dup = modal.mode === 'dup'
+        const upd = (o) => setModal((m) => ({ ...m, err: '', ...o }))
+        return (
+          <div className="mback top" {...backdrop(() => setModal(null))}>
+            <div className="modal sm vmsg" role="dialog" aria-label={dup ? 'Dupliquer la réservation' : 'Déplacer la réservation'}>
+              <div className="mh"><h2>{dup ? 'DUPLIQUER' : 'DÉPLACER'} LA RÉSERVATION <small>{c ? c.name : ''} · {dayInfo(b.date).full} · {tm(b.sm)} – {tm(b.sm + b.dm)} · {b.q}</small></h2></div>
+              {modal.step === 1 ? (
+                <>
+                  <div className="mb">
+                    <p className="note">{dup
+                      ? 'DUPLIQUER : même HEURE et même LIEU, sur un autre jour. La copie est une nouvelle réservation (jaune, non payée).'
+                      : 'DÉPLACER : si le matin n’est pas possible, la réservation passe à l’après-midi ou à DEMAIN, selon le choix du client.'}</p>
+                    <div className="grid g2">
+                      <Field2 label="Nouvelle date"><input type="date" value={modal.date} onChange={(e) => e.target.value && upd({ date: e.target.value })} /></Field2>
+                      {dup
+                        ? <Field2 label="Heure · lieu"><input readOnly value={tm(b.sm) + ' · ' + (b.q || '—')} /></Field2>
+                        : <Field2 label="Début"><input type="time" min={tmc(START * 60)} max={tmc(END * 60)} value={tmc(modal.sm)} onChange={(e) => upd({ sm: parseTime(e.target.value) })} /></Field2>}
+                    </div>
+                    {!dup && (
+                      <div className="grid g2">
+                        <Field2 label="Thérapeute">
+                          <select value={modal.th} onChange={(e) => upd({ th: e.target.value })}>
+                            {db.th.filter((x) => x.ok || x.id === b.th).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                          </select>
+                        </Field2>
+                        <Field2 label="Choix du client">
+                          <select value={modal.reason} onChange={(e) => upd({ reason: e.target.value })}>
+                            <option value="">—</option>
+                            <option value="Matin impossible → après-midi">Matin impossible → après-midi</option>
+                            <option value="Reporté à DEMAIN">Reporté à DEMAIN</option>
+                            <option value="Autre jour (choix du client)">Autre jour (choix du client)</option>
+                          </select>
+                        </Field2>
+                      </div>
+                    )}
+                    {modal.err && <div className="err" role="alert">{modal.err}</div>}
+                  </div>
+                  <div className="mf">
+                    <span style={{ flex: 1 }} />
+                    <button className="btn" onClick={() => setModal(null)}>Annuler</button>
+                    <button className="btn pr" onClick={() => {
+                      if (modal.date === b.date) return upd({ err: 'Choisissez un AUTRE jour.' })
+                      const e2 = canPlace(dup ? '' : b.id, dup ? b.th : modal.th, dup ? b.sm : modal.sm, b.dm, modal.date)
+                      if (e2) return upd({ err: e2 })
+                      setModal((m) => ({ ...m, step: 2, err: '' }))
+                    }}>Valider</button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="mb vc">
+                    <p className="vq">Validez-vous {dup ? 'de dupliquer' : 'de déplacer'} la réservation ?</p>
+                    <p className="big">{dayInfo(modal.date).full} · {tm(dup ? b.sm : modal.sm)} – {tm((dup ? b.sm : modal.sm) + b.dm)}</p>
+                    <p className="note">{thOf(dup ? b.th : modal.th).name}{modal.reason ? ' · ' + modal.reason : ''} · fait par {me.name}</p>
+                  </div>
+                  <div className="mf" style={{ justifyContent: 'center' }}>
+                    <button className="btn yes" autoFocus onClick={() => runDay(modal)}>OUI</button>
+                    <button className="btn no" onClick={() => setModal(null)}>NON</button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         )
@@ -929,4 +1244,25 @@ export default function App() {
       {toast && <div className={'toast ' + toast.kind} role="status" key={toast.k}>{toast.msg}</div>}
     </>
   )
+}
+
+// ===================== Connexion (profils utilisateurs) =====================
+const UKEY = 'planning-users-v1', SKEY = 'planning-session-v1'
+export default function App() {
+  const [users, setUsers] = useState(() => {
+    try { const u = JSON.parse(localStorage.getItem(UKEY)); return Array.isArray(u) && u.length ? u : USERS0 } catch { return USERS0 }
+  })
+  const [uid, setUid] = useState(() => { try { return sessionStorage.getItem(SKEY) } catch { return null } })
+  useEffect(() => { try { localStorage.setItem(UKEY, JSON.stringify(users)) } catch { /* stockage indisponible */ } }, [users])
+  const me = users.find((u) => u.id === uid)
+  const login = (code) => {
+    const u = users.find((x) => x.code === code)
+    if (!u) return false
+    try { sessionStorage.setItem(SKEY, u.id) } catch { /* ignoré */ }
+    setUid(u.id)
+    return true
+  }
+  const logout = () => { try { sessionStorage.removeItem(SKEY) } catch { /* ignoré */ } setUid(null) }
+  if (!me) return <Login onLogin={login} users={users} />
+  return <Planning key={me.id} me={me} users={users} setUsers={setUsers} onLogout={logout} />
 }

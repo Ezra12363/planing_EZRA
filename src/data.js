@@ -63,6 +63,7 @@ export const PAS = [
 ];
 export const STATUS = {
   res:  { n: 'Réservé',            sw: '#FFF0B3', bd: '#D9A400' },   // jaune
+  pay:  { n: 'Réservé Payé',       sw: '#C9E0FA', bd: '#2F6FB5' },   // bleue
   arr:  { n: 'Thérapeute arrivée', sw: '#CBEBD9', bd: '#247447' },   // vert
   done: { n: 'Thérapeute partie',  sw: '#F8D9D6', bd: '#C9524A' }    // rouge léger
 };
@@ -101,6 +102,8 @@ export const parseHM = v => { const [h, m] = String(v).split(':').map(Number); r
 export const durTxt = m => { const h = Math.floor(m / 60), r = m % 60; return (h ? h + ' h' : '') + (h && r ? ' ' : '') + (r ? r + ' min' : '') || '0'; };
 export const qtyTxt = q => String(Math.round(q * 100) / 100).replace('.', ',');
 export const docNo = (pre, year, n) => pre + ' : ' + year + '/' + String(n).padStart(6, '0');
+export const tkNo = (year, n) => 'N° TICKET : ' + year + '/' + String(n).padStart(6, '0');
+export const fctNo = (year, n) => 'N° FACTURE : ' + year + '/' + String(n).padStart(6, '0');
 
 // ===================== Dates (heure de Madagascar) =====================
 const TZ = 'Indian/Antananarivo';
@@ -183,9 +186,32 @@ export const INVOICE_MODES = [
   { k: 'red',  l: 'Réduite',   t: 'Une seule ligne de prestation + totaux HT / TVA / TTC' }
 ];
 export const SETTINGS0 = {
-  year: 2027, tkPre: 'TK', fctPre: 'FCT', defMode: 'det',
-  company: { name: 'Zebutech Mada', tag: 'Bien-être et massages à domicile', phone: '+261 (0)34 23 637 27', email: 'zebutech.madagascar@gmail.com' }
+  year: 2026, tkPre: 'TK', fctPre: 'FCT', defMode: 'det',
+  company: {
+    name: 'ZEBUTECH Avant-Garde', licence: 'Bien-Être Soamanga – Besarety', tag: 'Bien-être et massages à domicile',
+    phone: '+261 (0)34 23 637 27', email: 'zebutech.madagascar@gmail.com'
+  }
 };
+
+// ===================== Profils utilisateurs =====================
+// ca = peut voir le chiffre d'affaires (colonne de droite, CA jour, CA par heure) ; admin = réglages et utilisateurs
+export const ROLES = {
+  sup:  { n: 'Superviseur (ZEBUTECH)', short: 'Admin',       ca: true,  admin: true,  cat: true },
+  resp: { n: 'Responsable Client',     short: 'Responsable', ca: true,  admin: false, cat: true },
+  emp:  { n: 'Employé',                short: 'Employé',     ca: false, admin: false, cat: false },
+  stag: { n: 'Stagiaire',              short: 'Stagiaire',   ca: false, admin: false, cat: false }
+};
+export const USERS0 = [
+  { id: 'u1', name: 'ZEBUTECH',           role: 'sup',  code: '111111' },
+  { id: 'u2', name: 'Responsable Client', role: 'resp', code: '222222' },
+  { id: 'u3', name: 'Employé',            role: 'emp',  code: '333333' },
+  { id: 'u4', name: 'Stagiaire',          role: 'stag', code: '444444' }
+];
+// libellés d'action pour l'infobulle et le journal
+export const ACTS = {
+  move: 'RESA DEPLACEE', dup: 'RESA DUPLIQUEE', ext: 'RESA PROLONGEE', red: 'RESA REDUITE', cancel: 'RESA ANNULEE'
+};
+export const hh = m => Math.floor(m / 60) + 'h' + (m % 60 ? p2(m % 60) : '');   // 15h, 15h30
 
 // ===================== Facturation =====================
 export const tvaRate = (tva, code) => (tva.find(t => t.code === code) || { rate: 0 }).rate;
@@ -269,6 +295,7 @@ export function seedDb(todayIso, nowMin) {
       else if (off === 0) st = nowMin >= sm + dm ? 'done' : nowMin >= sm ? 'arr' : 'res';
       let pay = t[7];
       if (st === 'done' && !pay) pay = 'cash';
+      if (st === 'res' && pay) st = 'pay';
       bks.push({
         id: newId() + idx + i, date, th, sm, dm, cl, q: t[4], km: t[5],
         st, pay, payNo: '', txn: '', tk: null, tkYear: null, fct: null, fctYear: null, fctAt: '',
@@ -277,7 +304,7 @@ export function seedDb(todayIso, nowMin) {
     });
   }
   return {
-    v: 3, bks, th: TH0.map(t => ({ ...t })), catalog: CATALOG0.map(p => ({ ...p, prices: [...p.prices] })),
+    v: 4, bks, clients: CL.map((c) => ({ ...c })), journal: [], th: TH0.map(t => ({ ...t })), catalog: CATALOG0.map(p => ({ ...p, prices: [...p.prices] })),
     tva: TVA0.map(t => ({ ...t })), levels: [...LEVELS0], settings: JSON.parse(JSON.stringify(SETTINGS0)),
     counters: {}
   };

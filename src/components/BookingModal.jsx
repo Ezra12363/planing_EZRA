@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
-  CL, PAY, STATUS, INVOICE_MODES, dayInfo, tm, tmc, parseHM, durTxt, fmt, ar, docNo, qtyTxt,
-  lineFields, lineTTC, totals, syncMain, tvaRate, START, END
+  FLAGS, PAY, STATUS, INVOICE_MODES, tm, tmc, parseHM, durTxt, fmt, ar, tkNo, fctNo, qtyTxt,
+  lineFields, lineTTC, totals, syncMain, START, END
 } from '../data'
 import { Doc, PrintPortal } from './Doc'
+import { backdrop } from './backdrop'
 
 const Ico = ({ d, size = 15 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>
@@ -13,13 +14,67 @@ export function Field({ label, children, wide }) {
   return <div className={'fld' + (wide ? ' wide' : '')}><label>{label}</label>{children}</div>
 }
 
-// Aperçu + impression d'un ticket / d'une facture
+const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+// Liste déroulante AVEC recherche (ex. « huile », « savon », « coupe »…)
+function SearchSelect({ label, items, disabled, onPick }) {
+  const [open, setOpen] = useState(false)
+  const [q, setQ] = useState('')
+  const [hi, setHi] = useState(0)
+  const [rect, setRect] = useState(null)
+  const inp = useRef(null)
+  const res = items.filter((p) => !q || norm(p.label + ' ' + p.code).includes(norm(q))).slice(0, 60)
+
+  const measure = () => { if (inp.current) { const r = inp.current.getBoundingClientRect(); setRect({ left: r.left, top: r.bottom + 2, width: Math.max(r.width, 260), up: window.innerHeight - r.bottom < 240, bottom: window.innerHeight - r.top + 2 }) } }
+  const pick = (p) => { onPick(p.id); setOpen(false); setQ(''); inp.current && inp.current.blur() }
+  // clavier virtuel / rotation : on remesure la liste tant qu'elle est ouverte
+  useEffect(() => {
+    if (!open) return
+    const m = () => measure()
+    window.addEventListener('resize', m)
+    const vv = window.visualViewport
+    if (vv) { vv.addEventListener('resize', m); vv.addEventListener('scroll', m) }
+    return () => { window.removeEventListener('resize', m); if (vv) { vv.removeEventListener('resize', m); vv.removeEventListener('scroll', m) } }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+  const key = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setHi((h) => Math.min(res.length - 1, h + 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(0, h - 1)) }
+    else if (e.key === 'Enter') { e.preventDefault(); if (res[hi]) pick(res[hi]) }
+    else if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); inp.current && inp.current.blur() }
+  }
+  return (
+    <>
+      <input
+        ref={inp} className="ss" type="text" enterKeyHint="search" disabled={disabled} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck="false"
+        value={open ? q : label} placeholder={open ? 'Rechercher : huile, savon, coupe…' : ''}
+        title="Cliquer puis taper pour rechercher un produit ou un service"
+        onFocus={() => { setQ(''); setHi(0); measure(); setOpen(true) }}
+        onBlur={() => setTimeout(() => setOpen(false), 180)}
+        onChange={(e) => { setQ(e.target.value); setHi(0); measure() }}
+        onKeyDown={key}
+      />
+      {open && rect && (
+        <div className="ssl" style={{ left: rect.left, width: rect.width, ...(rect.up ? { bottom: rect.bottom } : { top: rect.top }) }} onMouseDown={(e) => e.preventDefault()} onPointerDown={(e) => { if (e.pointerType === 'mouse') e.preventDefault() }}>
+          {res.length === 0 && <div className="ssn">Aucun résultat pour « {q} »</div>}
+          {res.map((p, i) => (
+            <button type="button" key={p.id} className={i === hi ? 'on' : ''} onMouseEnter={() => setHi(i)} onClick={() => pick(p)}>
+              <span>{p.label}</span><small>{p.code}</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+// Aperçu à l'écran d'un ticket / d'une facture
 function DocModal({ kind, b, db, onClose }) {
   return (
-    <div className="mback top" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal docm" role="dialog" aria-label="Aperçu du document">
+    <div className="mback top" {...backdrop(() => onClose())}>
+      <div className="modal docm" role="dialog" aria-label="Document à l'écran">
         <div className="mh">
-          <h2>{kind === 'ticket' ? 'Ticket / reçu' : 'Facture'} · aperçu</h2>
+          <h2>{kind === 'ticket' ? 'Ticket / reçu' : 'Facture'} · sur écran</h2>
           <div className="mact">
             <button className="btn pr" onClick={() => window.print()}>Imprimer / PDF</button>
             <button className="btn" onClick={onClose}>Fermer</button>
@@ -32,16 +87,40 @@ function DocModal({ kind, b, db, onClose }) {
   )
 }
 
-export default function BookingModal({ init, isNew, db, onClose, onSave, onDelete }) {
+// petite fenêtre de choix (OUI / NON, Sur écran / Sur papier…)
+function Ask({ title, children, foot, onClose }) {
+  return (
+    <div className="mback top" {...backdrop(() => onClose())}>
+      <div className="modal sm" role="alertdialog" aria-label={title}>
+        <div className="mh"><h2>{title}</h2></div>
+        <div className="mb">{children}</div>
+        <div className="mf">{foot}</div>
+      </div>
+    </div>
+  )
+}
+
+export default function BookingModal({ init, isNew, db, onClose, onSave, onDelete, onAddClient }) {
   const [f, setF] = useState(init)
   const [err, setErr] = useState('')
-  const [doc, setDoc] = useState(null)
+  const [doc, setDoc] = useState(null)         // aperçu à l'écran
+  const [ask, setAsk] = useState(null)         // choix Sur écran / Sur papier
+  const [conf, setConf] = useState(false)      // « Passage du Ticket en Facture ! »
+  const [paper, setPaper] = useState(null)     // impression directe
+  const [nc, setNc] = useState(null)           // création d'un nouveau client
   const locked = !!f.fct                         // facture émise → lignes verrouillées
   const up = (p) => setF((q) => ({ ...q, ...p }))
   const y = db.settings.year
   const cnt = db.counters[y] || { tk: 0, fct: 0 }
   const t = totals(f.lines)
   const mainTva = db.tva
+  const clients = db.clients
+
+  useEffect(() => {
+    if (!paper) return
+    const id = setTimeout(() => { window.print(); setPaper(null) }, 120)
+    return () => clearTimeout(id)
+  }, [paper])
 
   const setLine = (i, p) => setF((q) => ({ ...q, lines: q.lines.map((l, j) => (j === i ? { ...l, ...p } : l)) }))
   const pickProd = (i, pid) => {
@@ -52,7 +131,6 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
     const pr = db.catalog.find((x) => x.id === f.lines[i].pid)
     setLine(i, { lvl, ...(pr ? { pu: pr.prices[lvl] ?? f.lines[i].pu } : {}) })
   }
-  const setTva = (i, code) => setLine(i, { tva: code, rate: tvaRate(mainTva, code) })
   const addLine = () => {
     const pr = db.catalog.find((x) => x.unit === 'u') || db.catalog[0]
     setF((q) => ({ ...q, lines: [...q.lines, { ...lineFields(pr, 0, mainTva), lvl: 0, qty: 1, disc: 0 }] }))
@@ -60,37 +138,65 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
   const delLine = (i) => setF((q) => ({ ...q, lines: q.lines.filter((_, j) => j !== i) }))
   const setDur = (dm) => setF((q) => ({ ...q, dm, lines: q.fct ? q.lines : syncMain(q.lines, dm) }))
 
-  const submit = (issue) => {
-    const e = onSave(f, issue)
-    if (e) setErr(e)
+  // paiement ⇄ statut : payé = bleue, non payé = jaune
+  const setPay = (pay) => setF((q) => ({ ...q, pay, st: pay && q.st === 'res' ? 'pay' : !pay && q.st === 'pay' ? 'res' : q.st }))
+
+  const submit = () => {
+    const r = onSave(f, false, false)
+    if (r && r.err) setErr(r.err)
+  }
+  const issue = () => {
+    const r = onSave(f, true, true)
+    setConf(false)
+    if (r.err) return setErr(r.err)
+    setErr('')
+    setF(r.b)
+    setAsk({ kind: 'facture' })
+  }
+  const askPrint = (kind) => {
+    if (kind === 'facture' && !f.fct) return setConf(true)
+    setAsk({ kind })
+  }
+  const createClient = () => {
+    if (!nc.name.trim()) return setErr('Indiquez le nom du nouveau client.')
+    if (!nc.tel.trim()) return setErr('Indiquez le téléphone du nouveau client.')
+    const id = onAddClient({ name: nc.name.trim(), tel: nc.tel.trim(), fl: nc.fl })
+    up({ cl: id })
+    setNc(null)
+    setErr('')
   }
 
   const prod = (l) => db.catalog.find((x) => x.id === l.pid)
   const okTh = db.th.filter((x) => x.ok || x.id === f.th)
+  const tkTxt = f.tk ? tkNo(f.tkYear, f.tk) : tkNo(y, cnt.tk + 1)
 
   return (
-    <div className="mback" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="mback" {...backdrop(() => onClose())}>
       <div className="modal bkm" role="dialog" aria-label={isNew ? 'Nouvelle réservation' : 'Modifier la réservation'}>
         <div className="mh">
           <h2>
             {isNew ? 'Nouvelle réservation' : 'Modifier la réservation'}
             <small>
-              {f.tk ? docNo(db.settings.tkPre, f.tkYear, f.tk) : 'Ticket : ' + docNo(db.settings.tkPre, y, cnt.tk + 1) + ' (attribué à l’enregistrement)'}
+              {tkTxt}{f.tk ? '' : ' (attribué à l’enregistrement)'}
               {' · '}
-              {f.fct ? docNo(db.settings.fctPre, f.fctYear, f.fct) : 'Facture non émise'}
+              {f.fct ? fctNo(f.fctYear, f.fct) : 'Facture non émise'}
             </small>
           </h2>
           <button className="ibtn" onClick={onClose} aria-label="Fermer"><Ico d={<path d="M6 6l12 12M18 6L6 18" />} /></button>
         </div>
 
-        <div className="mb">
+        <div className="mb bkb">
           <section className="msec">
             <h3>Réservation</h3>
             <div className="grid g4">
               <Field label="Client" wide>
-                <select value={f.cl} onChange={(e) => up({ cl: e.target.value })} disabled={locked}>
+                <select value={nc ? '__new' : f.cl} onChange={(e) => {
+                  if (e.target.value === '__new') setNc({ name: '', tel: '', fl: 'MG' })
+                  else { setNc(null); up({ cl: e.target.value }) }
+                }} disabled={locked}>
                   <option value="">— Choisir un client —</option>
-                  {CL.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.tel}</option>)}
+                  <option value="__new">+ Créer un nouveau client…</option>
+                  {clients.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.tel}</option>)}
                 </select>
               </Field>
               <Field label="Thérapeute" wide>
@@ -98,6 +204,24 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
                   {okTh.map((x) => <option key={x.id} value={x.id}>{x.name} · {x.age} ans{x.ok ? '' : ' (absente)'}</option>)}
                 </select>
               </Field>
+              {nc && (
+                <div className="newcl">
+                  <b>Nouveau client</b>
+                  <Field label="Nom et prénom"><input autoFocus value={nc.name} onChange={(e) => setNc({ ...nc, name: e.target.value })} placeholder="Rakoto Jean" /></Field>
+                  <Field label="Téléphone"><input value={nc.tel} onChange={(e) => setNc({ ...nc, tel: e.target.value })} placeholder="034 00 000 00" /></Field>
+                  <Field label="Nationalité">
+                    <select value={nc.fl} onChange={(e) => setNc({ ...nc, fl: e.target.value })}>
+                      {Object.entries(FLAGS).map(([k, v]) => <option key={k} value={k}>{v.lab}</option>)}
+                    </select>
+                  </Field>
+                  <div className="nca">
+                    <button type="button" className="btn pr" onClick={createClient}>Créer le client</button>
+                    <button type="button" className="btn" onClick={() => setNc(null)}>Annuler</button>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="grid g6" style={{ marginTop: 10 }}>
               <Field label="Date"><input type="date" value={f.date} onChange={(e) => e.target.value && up({ date: e.target.value })} /></Field>
               <Field label="Début"><input type="time" min={tmc(START * 60)} max={tmc(END * 60)} value={tmc(f.sm)} onChange={(e) => up({ sm: parseHM(e.target.value) })} /></Field>
               <Field label={'Durée (min) · ' + durTxt(f.dm)}>
@@ -111,7 +235,7 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
               <label>Statut</label>
               <div className="seg stt">
                 {Object.entries(STATUS).map(([k, v]) => (
-                  <button key={k} type="button" className={f.st === k ? 'on s-' + k : ''} onClick={() => up({ st: k })}>
+                  <button key={k} type="button" className={f.st === k ? 'on s-' + k : ''} onClick={() => { if (k === 'pay' && !f.pay) return setErr('Choisissez d’abord le mode de paiement : une réservation payée est en BLEUE.'); setErr(''); up({ st: k }) }}>
                     <span className="sw" style={{ background: v.sw, borderColor: v.bd }} />{v.n}
                   </button>
                 ))}
@@ -123,7 +247,7 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
             <h3>Paiement</h3>
             <div className="grid g4">
               <Field label="Mode de paiement">
-                <select value={f.pay || ''} onChange={(e) => up({ pay: e.target.value || null })}>
+                <select value={f.pay || ''} onChange={(e) => setPay(e.target.value || null)}>
                   <option value="">À payer (non payé)</option>
                   {Object.entries(PAY).map(([k, v]) => <option key={k} value={k}>{v.n}</option>)}
                 </select>
@@ -133,16 +257,16 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
             </div>
           </section>
 
-          <section className="msec">
+          <section className="msec inv">
             <h3>
-              Facture · produits et services
+              {tkTxt} · Produits et services
               {locked && <span className="lockb">Facture émise — lignes verrouillées</span>}
             </h3>
-            <div className="tscroll">
+            <div className="tscroll vs">
               <table className="lt">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: 190 }}>Produit / service</th><th>Code MC</th><th>Code famille</th><th>Code TVA</th>
+                    <th style={{ width: '38%' }}>Produit / service</th>
                     <th>Niveau de prix</th><th className="r">PU TTC</th><th className="r">Qté</th><th className="r">Rem. %</th><th className="r">Total TTC</th><th />
                   </tr>
                 </thead>
@@ -150,25 +274,18 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
                   {f.lines.map((l, i) => (
                     <tr key={i}>
                       <td>
-                        <select value={prod(l) ? l.pid : ''} disabled={locked} onChange={(e) => pickProd(i, e.target.value)}>
-                          {!prod(l) && <option value="">{l.label}</option>}
-                          {db.catalog.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.label}</option>)}
-                        </select>
+                        <SearchSelect label={l.label} items={db.catalog} disabled={locked} onPick={(pid) => pickProd(i, pid)} />
                         {l.main && <small className="hint2">Ligne principale : la quantité suit la durée</small>}
-                      </td>
-                      <td><input value={l.mc} disabled={locked} onChange={(e) => setLine(i, { mc: e.target.value })} style={{ width: 78 }} /></td>
-                      <td><input value={l.fam} disabled={locked} onChange={(e) => setLine(i, { fam: e.target.value })} style={{ width: 64 }} /></td>
-                      <td>
-                        <select value={l.tva} disabled={locked} onChange={(e) => setTva(i, e.target.value)}>
-                          {db.tva.map((x) => <option key={x.code} value={x.code}>{x.code} · {x.rate} %</option>)}
-                        </select>
                       </td>
                       <td>
                         <select value={l.lvl ?? 0} disabled={locked} onChange={(e) => setLvl(i, +e.target.value)}>
                           {db.levels.map((n, k) => <option key={k} value={k}>{k + 1} · {n}</option>)}
                         </select>
                       </td>
-                      <td className="r"><input type="number" min="0" step="500" value={l.pu} disabled={locked} onChange={(e) => setLine(i, { pu: +e.target.value || 0 })} style={{ width: 92, textAlign: 'right' }} /></td>
+                      <td className="r">
+                        <input inputMode="numeric" value={fmt(l.pu)} disabled={locked} aria-label="Prix unitaire TTC"
+                          onChange={(e) => setLine(i, { pu: +String(e.target.value).replace(/\D/g, '') || 0 })} style={{ width: 96, textAlign: 'right' }} />
+                      </td>
                       <td className="r">
                         <input type="number" min="0" step="0.25" value={l.qty} disabled={locked || l.main} onChange={(e) => setLine(i, { qty: +e.target.value || 0 })} style={{ width: 64, textAlign: 'right' }} />
                       </td>
@@ -180,40 +297,62 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
                 </tbody>
               </table>
             </div>
-            {!locked && <button type="button" className="btn" style={{ marginTop: 8 }} onClick={addLine}>+ Ajouter une ligne</button>}
-
-            <div className="fbot">
-              <div className="fld">
-                <label>Format de la facture</label>
-                <div className="seg">
-                  {INVOICE_MODES.map((m) => (
-                    <button key={m.k} type="button" title={m.t} className={f.mode === m.k ? 'on' : ''} onClick={() => up({ mode: m.k })}>{m.l}</button>
-                  ))}
-                </div>
-                <small className="hint2">{(INVOICE_MODES.find((m) => m.k === f.mode) || {}).t}</small>
-              </div>
-              <div className="sum">
-                <div><span>Total HT</span><b>{ar(t.ht)}</b></div>
-                {t.by.map((x) => <div key={x.code}><span>TVA {x.code} ({x.rate} %)</span><b>{ar(x.tva)}</b></div>)}
-                <div className="g"><span>Total TTC</span><b>{ar(t.ttc)}</b></div>
-              </div>
-            </div>
           </section>
-
           {err && <div className="err" role="alert">{err}</div>}
         </div>
 
+        {/* partie FIXE : ajout de ligne, format, totaux */}
+        <div className="mfix">
+          {!locked && <button type="button" className="btn" onClick={addLine}>+ Ajouter une ligne</button>}
+          <div className="fbot">
+            <div className="fld">
+              <label>Format de la facture</label>
+              <div className="seg">
+                {INVOICE_MODES.map((m) => (
+                  <button key={m.k} type="button" title={m.t} className={f.mode === m.k ? 'on' : ''} onClick={() => up({ mode: m.k })}>{m.l}</button>
+                ))}
+              </div>
+              <small className="hint2">{(INVOICE_MODES.find((m) => m.k === f.mode) || {}).t}</small>
+            </div>
+            <div className="sum">
+              <div><span>Total HT</span><b>{ar(t.ht)}</b></div>
+              {t.by.map((x) => <div key={x.code}><span>TVA {x.code} ({x.rate} %)</span><b>{ar(x.tva)}</b></div>)}
+              <div className="g"><span>Total TTC</span><b>{ar(t.ttc)}</b></div>
+            </div>
+          </div>
+        </div>
+
         <div className="mf">
-          {!isNew && <button type="button" className="btn danger" onClick={() => onDelete(f.id)}>Supprimer</button>}
+          {!isNew && <button type="button" className="btn danger" onClick={() => onDelete(f.id)}>Annuler la réservation</button>}
           <span style={{ flex: 1 }} />
-          <button type="button" className="btn" onClick={() => setDoc('ticket')}>Ticket</button>
-          <button type="button" className="btn" onClick={() => setDoc('facture')}>Aperçu facture</button>
-          {!f.fct && <button type="button" className="btn" onClick={() => submit(true)}>Émettre la facture</button>}
-          <button type="button" className="btn" onClick={onClose}>Annuler</button>
-          <button type="button" className="btn pr" onClick={() => submit(false)}>Enregistrer</button>
+          <button type="button" className="btn" onClick={() => askPrint('ticket')}>Imprimer « Ticket »</button>
+          <button type="button" className="btn" onClick={() => askPrint('facture')}>Imprimer « Facture »</button>
+          <button type="button" className="btn" onClick={onClose}>Fermer</button>
+          <button type="button" className="btn pr" onClick={submit}>Enregistrer</button>
         </div>
       </div>
+
+      {conf && (
+        <Ask title="Passage du Ticket en Facture !" onClose={() => setConf(false)}
+          foot={<><span style={{ flex: 1 }} /><button className="btn no" onClick={() => setConf(false)}>NON</button><button className="btn yes" autoFocus onClick={issue}>OUI</button></>}>
+          <p><b>{tkTxt}</b> va devenir une facture.</p>
+          <p className="note">Un numéro de facture sera attribué et les lignes seront verrouillées.</p>
+        </Ask>
+      )}
+      {ask && (
+        <Ask title={'Imprimer « ' + (ask.kind === 'ticket' ? 'Ticket' : 'Facture') + ' »'} onClose={() => setAsk(null)}
+          foot={<>
+            <button className="btn" onClick={() => setAsk(null)}>Annuler</button>
+            <span style={{ flex: 1 }} />
+            <button className="btn" onClick={() => { setDoc(ask.kind); setAsk(null) }}>Sur écran</button>
+            <button className="btn pr" autoFocus onClick={() => { setPaper(ask.kind); setAsk(null) }}>Sur papier</button>
+          </>}>
+          <p>Choix : <b>Sur écran</b> ou <b>Sur papier</b> ?</p>
+          {ask.kind === 'facture' && f.fct ? <p className="note">{fctNo(f.fctYear, f.fct)}</p> : null}
+        </Ask>
+      )}
       {doc && <DocModal kind={doc} b={f} db={db} onClose={() => setDoc(null)} />}
+      {paper && <PrintPortal kind={paper} b={f} db={db} />}
     </div>
   )
 }

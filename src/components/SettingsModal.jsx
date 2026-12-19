@@ -1,17 +1,32 @@
-import { INVOICE_MODES, docNo } from '../data'
+import { useState } from 'react'
+import { backdrop } from './backdrop'
+import { INVOICE_MODES, ROLES, ACTS, docNo, dayInfo, tm } from '../data'
 
 function Fld({ label, children }) {
   return <div className="fld"><label>{label}</label>{children}</div>
 }
 
-export default function SettingsModal({ db, setDb, onClose, onReset }) {
+export default function SettingsModal({ db, setDb, users, setUsers, me, onClose, onReset }) {
   const st = db.settings
   const set = (o) => setDb((p) => ({ ...p, settings: { ...p.settings, ...o } }))
   const co = (o) => setDb((p) => ({ ...p, settings: { ...p.settings, company: { ...p.settings.company, ...o } } }))
   const c = db.counters[st.year] || { tk: 0, fct: 0 }
+  const [uerr, setUerr] = useState('')
+  const upU = (id, o) => { setUerr(''); setUsers((p) => p.map((u) => (u.id === id ? { ...u, ...o } : u))) }
+  const delU = (id) => {
+    const rest = users.filter((u) => u.id !== id)
+    if (!rest.some((u) => u.role === 'sup')) return setUerr('Il faut garder au moins un Superviseur.')
+    setUsers(rest)
+  }
+  const addU = () => {
+    const used = new Set(users.map((u) => u.code))
+    let n = 100000
+    while (used.has(String(n))) n += 1
+    setUsers((p) => [...p, { id: 'u' + Date.now().toString(36), name: 'Nouvel utilisateur', role: 'stag', code: String(n) }])
+  }
 
   return (
-    <div className="mback" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="mback" {...backdrop(() => onClose())}>
       <div className="modal" style={{ width: 'min(640px,100%)' }} role="dialog" aria-label="Réglages">
         <div className="mh"><h2>Réglages</h2><button className="btn pr" onClick={onClose}>Terminer</button></div>
         <div className="mb">
@@ -42,9 +57,42 @@ export default function SettingsModal({ db, setDb, onClose, onReset }) {
             <h3>Entreprise (en-tête des documents)</h3>
             <div className="grid g2">
               <Fld label="Nom"><input value={st.company.name} onChange={(e) => co({ name: e.target.value })} /></Fld>
+              <Fld label="Nom de licence"><input value={st.company.licence || ''} onChange={(e) => co({ licence: e.target.value })} placeholder="Bien-Être Soamanga – Besarety" /></Fld>
               <Fld label="Activité"><input value={st.company.tag} onChange={(e) => co({ tag: e.target.value })} /></Fld>
               <Fld label="Téléphone"><input value={st.company.phone} onChange={(e) => co({ phone: e.target.value })} /></Fld>
               <Fld label="E-mail"><input value={st.company.email} onChange={(e) => co({ email: e.target.value })} /></Fld>
+            </div>
+          </section>
+
+          <section className="msec">
+            <h3>Utilisateurs (code numérique, 8 chiffres maximum)</h3>
+            <div className="ulist">
+              {users.map((u) => (
+                <div className="urow" key={u.id}>
+                  <input value={u.name} onChange={(e) => upU(u.id, { name: e.target.value })} aria-label="Nom" />
+                  <select value={u.role} onChange={(e) => upU(u.id, { role: e.target.value })} aria-label="Profil">
+                    {Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v.n}</option>)}
+                  </select>
+                  <input value={u.code} inputMode="numeric" maxLength={8} onChange={(e) => upU(u.id, { code: e.target.value.replace(/\D/g, '').slice(0, 8) })} aria-label="Code" placeholder="Code" />
+                  <button className="ibtn danger sm" onClick={() => delU(u.id)} aria-label="Supprimer l'utilisateur" disabled={u.id === me.id}>×</button>
+                </div>
+              ))}
+            </div>
+            <button className="btn" style={{ marginTop: 8 }} onClick={addU}>+ Ajouter un utilisateur</button>
+            {uerr && <div className="err" style={{ marginTop: 8 }}>{uerr}</div>}
+            <p className="note" style={{ marginTop: 6 }}>Superviseur et Responsable voient la colonne du chiffre d’affaires. Employé et Stagiaire ne la voient pas du tout.</p>
+          </section>
+
+          <section className="msec">
+            <h3>Journal (qui a fait quoi)</h3>
+            <div className="jlist">
+              {(db.journal || []).length === 0 && <p className="note">Aucune action pour le moment.</p>}
+              {(db.journal || []).slice(0, 40).map((g, i) => (
+                <div key={i} className="jrow">
+                  <b>{ACTS[g.act]}</b> · {g.cl} · {g.th} · {dayInfo(g.date).full} {tm(g.sm)}
+                  <small>par {g.by} ({g.role}) · {g.at}{g.from ? ' · ' + g.from : ''}{g.reason ? ' · ' + g.reason : ''}</small>
+                </div>
+              ))}
             </div>
           </section>
 

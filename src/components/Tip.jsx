@@ -50,7 +50,18 @@ export default function Tip({ t }) {
       {t.txn ? row('Transaction', t.txn) : null}
       {row('N° ticket', t.tk)}
       {row('N° facture', t.fct)}
-      {row('CA cumulé client', t.cum + ' · ' + t.lv)}
+      {t.cum ? row('CA cumulé client', t.cum + ' · ' + t.lv) : null}
+      {t.logs && t.logs.length ? (
+        <div className="tlog">
+          {t.logs.map((g, i) => (
+            <div key={i}>
+              <b>{g.h}</b>
+              {g.d ? <span>{g.d}</span> : null}
+              {g.n ? <em>{g.n}</em> : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   )
 }
