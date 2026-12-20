@@ -21,3 +21,6 @@ Connexion par code numérique (8 chiffres maximum), modifiable dans Réglages (S
 - Champs à 16 px minimum (pas de zoom automatique sur iOS), cibles tactiles ≥ 44 px, zones de sécurité (encoche / barre d'accueil) respectées.
 
 Lancer : `npm install` puis `npm run dev` (ou `npm run build`).
+
+## Devises
+Sélecteur en haut (MGA · EUR · USD · CHF · JPY). Les données restent en Ariary ; l'affichage et la saisie des prix sont convertis, sans symbole « Ar ». Les taux (indicatifs) se modifient dans Réglages → « Devises : taux de change » (`src/currency.js`).

@@ -11,6 +11,7 @@ import Login from './components/Login'
 import Tip from './components/Tip'
 import { CalendarPop, ViewMenu } from './components/Pops'
 import { backdrop } from './components/backdrop'
+import { CURRENCIES, CUR_FLAGS, setCurrency, useCurrency } from './currency'
 
 const KEY = 'planning-therapeutes-v4'
 const load = () => { try { const o = JSON.parse(localStorage.getItem(KEY)); return o && o.v === 4 ? o : null } catch { return null } }
@@ -57,6 +58,7 @@ function Planning({ me, users, setUsers, onLogout }) {
   const role = ROLES[me.role]
   const canCA = role.ca
   // ----- adaptation à l'écran (téléphone / tablette) -----
+  const curCode = useCurrency()            // re-rend tout le planning quand la devise change
   const [vw, setVw] = useState(() => window.innerWidth)
   useEffect(() => {
     const f = () => setVw(window.innerWidth)
@@ -675,6 +677,14 @@ function Planning({ me, users, setUsers, onLogout }) {
               {canCA && <div className="kpi"><b>{ar(caDay)}</b><span>CA du jour</span></div>}
             </div>
             <div className="clock">{dayInfo(clock.iso).long}<b>{tmc(clock.min)}</b></div>
+            <div className="curbar" role="group" aria-label="Devise d'affichage">
+              <span className="curl">En</span>
+              {CURRENCIES.map((c) => (
+                <button key={c.code} type="button" className={'cur' + (curCode === c.code ? ' on' : '')} aria-pressed={curCode === c.code} title={'Afficher en ' + c.lab} onClick={() => setCurrency(c.code)}>
+                  <span className="flag sm" style={{ background: CUR_FLAGS[c.flag] }} />{c.code}
+                </button>
+              ))}
+            </div>
             <div className="user">
               <span className="avatar">{me.name[0]}</span>
               <span className="un"><b>{me.name}</b><small>{role.n}</small></span>
@@ -772,7 +782,7 @@ function Planning({ me, users, setUsers, onLogout }) {
                 <span className="lg"><span className="pay om">OM</span>Orange Money</span>
                 <span className="lg"><span className="pay at">AT</span>Airtel Money</span>
                 <span className="lg"><span className="pay vs">VISA</span>Carte</span>
-                <span className="lg"><span className="pay ca">Ar</span>Espèces</span>
+                <span className="lg"><span className="pay ca">ESP</span>Espèces</span>
                 <span className="hint">
                   <Icon><rect x="6" y="2.5" width="12" height="19" rx="6" /><path d="M12 7v4" /></Icon>
                   <span className="h-mouse">Glisser = déplacer · bords = durée · Ctrl + molette = zoom · double-clic case libre = nouvelle réservation</span>

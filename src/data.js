@@ -1,18 +1,238 @@
+import { money, CUR_FLAGS } from './currency'
 // ===================== Données de base =====================
-export const FLAGS = {
-  MG:{n:'Madagascar',lab:'Gasy',bg:'linear-gradient(90deg,#fff 0 33%,transparent 33%),linear-gradient(180deg,#FC3D32 0 50%,#007E3A 50% 100%)'},
-  FR:{n:'France',lab:'Vazaha (France)',bg:'linear-gradient(90deg,#0055A4 0 33.3%,#fff 33.3% 66.6%,#EF4135 66.6%)'},
-  CN:{n:'Chine',lab:'Sinoa',bg:'radial-gradient(circle at 24% 34%,#FFDE00 0 20%,transparent 22%),#DE2910'},
-  IN:{n:'Inde',lab:'Karana',bg:'radial-gradient(circle at 50% 50%,#000080 0 14%,transparent 16%),linear-gradient(180deg,#FF9933 0 33.3%,#fff 33.3% 66.6%,#138808 66.6%)'},
-  ZA:{n:'Afrique du Sud',lab:'Afrikana Atsimo',bg:'linear-gradient(115deg,#000 0 20%,transparent 20%),linear-gradient(180deg,#DE3831 0 38%,#fff 38% 42%,#007A4D 42% 58%,#fff 58% 62%,#002395 62%)'},
-  TH:{n:'Thaïlande',lab:'Thaïlandaise',bg:'linear-gradient(180deg,#A51931 0 16.6%,#F4F5F8 16.6% 33.3%,#2D2A4A 33.3% 66.6%,#F4F5F8 66.6% 83.3%,#A51931 83.3%)'},
-  VN:{n:'Vietnam',lab:'Vietnamienne',bg:'radial-gradient(circle at 50% 50%,#FFDA00 0 22%,transparent 24%),#DA251D'},
-  MU:{n:'Maurice',lab:'Mauricienne',bg:'linear-gradient(180deg,#EA2839 0 25%,#1A206D 25% 50%,#FFD500 50% 75%,#00A551 75%)'},
-  KM:{n:'Comores',lab:'Comores',bg:'linear-gradient(110deg,#3D8E33 0 30%,transparent 30%),linear-gradient(180deg,#FFC61E 0 25%,#fff 25% 50%,#CE1126 50% 75%,#3A75C4 75%)'}
-};
+// ===================== Nationalités =====================
+// Liste complète (code pays ISO · pays · nationalité). Le code est stocké sur le client / thérapeute (champ fl).
+const NAT_TXT = `AF|Afghanistan|AFGHANE
+ZA|Afrique du Sud|SUD-AFRICAINE
+AL|Albanie|ALBANAISE
+DZ|Algérie|ALGÉRIENNE
+DE|Allemagne|ALLEMANDE
+AD|Andorre|ANDORRANE
+AO|Angola|ANGOLAISE
+AG|Antigua-et-Barbuda|ANTIGUAISE
+SA|Arabie saoudite|SAOUDIENNE
+AR|Argentine|ARGENTINE
+AM|Arménie|ARMÉNIENNE
+AU|Australie|AUSTRALIENNE
+AT|Autriche|AUTRICHIENNE
+AZ|Azerbaïdjan|AZERBAÏDJANAISE
+BS|Bahamas|BAHAMÉENNE
+BH|Bahreïn|BAHREÏNIENNE
+BD|Bangladesh|BANGLADAISE
+BB|Barbade|BARBADIENNE
+BE|Belgique|BELGE
+BZ|Belize|BÉLIZIENNE
+BJ|Bénin|BÉNINOISE
+BT|Bhoutan|BHOUTANAISE
+BY|Biélorussie|BIÉLORUSSE
+MM|Birmanie|BIRMANE
+BO|Bolivie|BOLIVIENNE
+BA|Bosnie-Herzégovine|BOSNIENNE
+BW|Botswana|BOTSWANAISE
+BR|Brésil|BRÉSILIENNE
+BN|Brunei|BRUNÉIENNE
+BG|Bulgarie|BULGARE
+BF|Burkina Faso|BURKINABÈ
+BI|Burundi|BURUNDAISE
+KH|Cambodge|CAMBODGIENNE
+CM|Cameroun|CAMEROUNAISE
+CA|Canada|CANADIENNE
+CV|Cap-Vert|CAP-VERDIENNE
+CF|Centrafrique|CENTRAFRICAINE
+CL|Chili|CHILIENNE
+CN|Chine|CHINOISE
+CY|Chypre|CHYPRIOTE
+CO|Colombie|COLOMBIENNE
+KM|Comores|COMORIENNE
+CG|Congo|CONGOLAISE
+CD|RD Congo|CONGOLAISE (RDC)
+KR|Corée du Sud|SUD-CORÉENNE
+KP|Corée du Nord|NORD-CORÉENNE
+CR|Costa Rica|COSTARICIENNE
+CI|Côte d'Ivoire|IVOIRIENNE
+HR|Croatie|CROATE
+CU|Cuba|CUBAINE
+DK|Danemark|DANOISE
+DJ|Djibouti|DJIBOUTIENNE
+DM|Dominique|DOMINIQUAISE
+EG|Égypte|ÉGYPTIENNE
+AE|Émirats arabes unis|ÉMIRIENNE
+EC|Équateur|ÉQUATORIENNE
+ER|Érythrée|ÉRYTHRÉENNE
+ES|Espagne|ESPAGNOLE
+EE|Estonie|ESTONIENNE
+SZ|Eswatini|SWAZIE
+US|États-Unis|AMÉRICAINE
+ET|Éthiopie|ÉTHIOPIENNE
+FJ|Fidji|FIDJIENNE
+FI|Finlande|FINLANDAISE
+FR|France|FRANÇAISE
+GA|Gabon|GABONAISE
+GM|Gambie|GAMBIENNE
+GE|Géorgie|GÉORGIENNE
+GH|Ghana|GHANÉENNE
+GR|Grèce|GRECQUE
+GD|Grenade|GRENADIENNE
+GT|Guatemala|GUATÉMALTÈQUE
+GN|Guinée|GUINÉENNE
+GW|Guinée-Bissau|BISSAU-GUINÉENNE
+GQ|Guinée équatoriale|ÉQUATO-GUINÉENNE
+GY|Guyana|GUYANIENNE
+HT|Haïti|HAÏTIENNE
+HN|Honduras|HONDURIENNE
+HU|Hongrie|HONGROISE
+IN|Inde|INDIENNE
+ID|Indonésie|INDONÉSIENNE
+IQ|Irak|IRAKIENNE
+IR|Iran|IRANIENNE
+IE|Irlande|IRLANDAISE
+IS|Islande|ISLANDAISE
+IL|Israël|ISRAÉLIENNE
+IT|Italie|ITALIENNE
+JM|Jamaïque|JAMAÏCAINE
+JP|Japon|JAPONAISE
+JO|Jordanie|JORDANIENNE
+KZ|Kazakhstan|KAZAKHE
+KE|Kenya|KENYANE
+KG|Kirghizistan|KIRGHIZE
+KI|Kiribati|KIRIBATIENNE
+KW|Koweït|KOWEÏTIENNE
+LA|Laos|LAOTIENNE
+LS|Lesotho|LESOTHANE
+LV|Lettonie|LETTONE
+LB|Liban|LIBANAISE
+LR|Libéria|LIBÉRIENNE
+LY|Libye|LIBYENNE
+LI|Liechtenstein|LIECHTENSTEINOISE
+LT|Lituanie|LITUANIENNE
+LU|Luxembourg|LUXEMBOURGEOISE
+MK|Macédoine du Nord|MACÉDONIENNE
+MG|Madagascar|MALAGASY
+MY|Malaisie|MALAISIENNE
+MW|Malawi|MALAWIENNE
+MV|Maldives|MALDIVIENNE
+ML|Mali|MALIENNE
+MT|Malte|MALTAISE
+MA|Maroc|MAROCAINE
+MH|Îles Marshall|MARSHALLAISE
+MU|Maurice|MAURICIENNE
+MR|Mauritanie|MAURITANIENNE
+YT|Mayotte|MAHORAISE
+MX|Mexique|MEXICAINE
+FM|Micronésie|MICRONÉSIENNE
+MD|Moldavie|MOLDAVE
+MC|Monaco|MONÉGASQUE
+MN|Mongolie|MONGOLE
+ME|Monténégro|MONTÉNÉGRINE
+MZ|Mozambique|MOZAMBICAINE
+NA|Namibie|NAMIBIENNE
+NR|Nauru|NAURUANE
+NP|Népal|NÉPALAISE
+NI|Nicaragua|NICARAGUAYENNE
+NE|Niger|NIGÉRIENNE
+NG|Nigéria|NIGÉRIANE
+NO|Norvège|NORVÉGIENNE
+NZ|Nouvelle-Zélande|NÉO-ZÉLANDAISE
+OM|Oman|OMANAISE
+UG|Ouganda|OUGANDAISE
+UZ|Ouzbékistan|OUZBÈKE
+PK|Pakistan|PAKISTANAISE
+PW|Palaos|PALAOSIENNE
+PS|Palestine|PALESTINIENNE
+PA|Panama|PANAMÉENNE
+PG|Papouasie-Nouvelle-Guinée|PAPOUE
+PY|Paraguay|PARAGUAYENNE
+NL|Pays-Bas|NÉERLANDAISE
+PE|Pérou|PÉRUVIENNE
+PH|Philippines|PHILIPPINE
+PL|Pologne|POLONAISE
+PT|Portugal|PORTUGAISE
+QA|Qatar|QATARIENNE
+RE|La Réunion|RÉUNIONNAISE
+RO|Roumanie|ROUMAINE
+GB|Royaume-Uni|BRITANNIQUE
+RU|Russie|RUSSE
+RW|Rwanda|RWANDAISE
+KN|Saint-Christophe-et-Niévès|CHRISTOPHIENNE
+LC|Sainte-Lucie|SAINT-LUCIENNE
+SM|Saint-Marin|SAINT-MARINAISE
+VC|Saint-Vincent-et-les-Grenadines|VINCENTAISE
+SB|Îles Salomon|SALOMONAISE
+SV|Salvador|SALVADORIENNE
+WS|Samoa|SAMOANE
+ST|Sao Tomé-et-Principe|SAO-TOMÉENNE
+SN|Sénégal|SÉNÉGALAISE
+RS|Serbie|SERBE
+SC|Seychelles|SEYCHELLOISE
+SL|Sierra Leone|SIERRA-LÉONAISE
+SG|Singapour|SINGAPOURIENNE
+SK|Slovaquie|SLOVAQUE
+SI|Slovénie|SLOVÈNE
+SO|Somalie|SOMALIENNE
+SD|Soudan|SOUDANAISE
+SS|Soudan du Sud|SUD-SOUDANAISE
+LK|Sri Lanka|SRI-LANKAISE
+SE|Suède|SUÉDOISE
+CH|Suisse|SUISSE
+SR|Suriname|SURINAMAISE
+SY|Syrie|SYRIENNE
+TJ|Tadjikistan|TADJIKE
+TZ|Tanzanie|TANZANIENNE
+TD|Tchad|TCHADIENNE
+CZ|Tchéquie|TCHÈQUE
+TH|Thaïlande|THAÏLANDAISE
+TL|Timor oriental|TIMORAISE
+TG|Togo|TOGOLAISE
+TO|Tonga|TONGIENNE
+TT|Trinité-et-Tobago|TRINIDADIENNE
+TN|Tunisie|TUNISIENNE
+TM|Turkménistan|TURKMÈNE
+TR|Turquie|TURQUE
+TV|Tuvalu|TUVALUANE
+UA|Ukraine|UKRAINIENNE
+UY|Uruguay|URUGUAYENNE
+VU|Vanuatu|VANUATUANE
+VA|Vatican|VATICANE
+VE|Venezuela|VÉNÉZUÉLIENNE
+VN|Vietnam|VIETNAMIENNE
+YE|Yémen|YÉMÉNITE
+ZM|Zambie|ZAMBIENNE
+ZW|Zimbabwe|ZIMBABWÉENNE`
+export const NATIONS = NAT_TXT.split('\n').map((l) => { const [k, n, lab] = l.split('|'); return { k, n, lab } })
+const NEUTRAL = 'linear-gradient(135deg,#D3DCD6,#A9B8AF)'
+const BG = Object.assign({
+  MG:'linear-gradient(90deg,#fff 0 33%,transparent 33%),linear-gradient(180deg,#FC3D32 0 50%,#007E3A 50% 100%)',
+  FR:'linear-gradient(90deg,#0055A4 0 33.3%,#fff 33.3% 66.6%,#EF4135 66.6%)',
+  CN:'radial-gradient(circle at 24% 34%,#FFDE00 0 20%,transparent 22%),#DE2910',
+  IN:'radial-gradient(circle at 50% 50%,#000080 0 14%,transparent 16%),linear-gradient(180deg,#FF9933 0 33.3%,#fff 33.3% 66.6%,#138808 66.6%)',
+  ZA:'linear-gradient(115deg,#000 0 20%,transparent 20%),linear-gradient(180deg,#DE3831 0 38%,#fff 38% 42%,#007A4D 42% 58%,#fff 58% 62%,#002395 62%)',
+  TH:'linear-gradient(180deg,#A51931 0 16.6%,#F4F5F8 16.6% 33.3%,#2D2A4A 33.3% 66.6%,#F4F5F8 66.6% 83.3%,#A51931 83.3%)',
+  VN:'radial-gradient(circle at 50% 50%,#FFDA00 0 22%,transparent 24%),#DA251D',
+  MU:'linear-gradient(180deg,#EA2839 0 25%,#1A206D 25% 50%,#FFD500 50% 75%,#00A551 75%)',
+  KM:'linear-gradient(110deg,#3D8E33 0 30%,transparent 30%),linear-gradient(180deg,#FFC61E 0 25%,#fff 25% 50%,#CE1126 50% 75%,#3A75C4 75%)',
+  DE:'linear-gradient(180deg,#000 0 33.3%,#DD0000 33.3% 66.6%,#FFCE00 66.6%)',
+  IT:'linear-gradient(90deg,#009246 0 33.3%,#fff 33.3% 66.6%,#CE2B37 66.6%)',
+  BE:'linear-gradient(90deg,#000 0 33.3%,#FAE042 33.3% 66.6%,#ED2939 66.6%)',
+  NL:'linear-gradient(180deg,#AE1C28 0 33.3%,#fff 33.3% 66.6%,#21468B 66.6%)',
+  ES:'linear-gradient(180deg,#AA151B 0 25%,#F1BF00 25% 75%,#AA151B 75%)',
+  RU:'linear-gradient(180deg,#fff 0 33.3%,#0039A6 33.3% 66.6%,#D52B1E 66.6%)',
+  CA:'linear-gradient(90deg,#D52B1E 0 25%,#fff 25% 75%,#D52B1E 75%)',
+  IE:'linear-gradient(90deg,#169B62 0 33.3%,#fff 33.3% 66.6%,#FF883E 66.6%)',
+  RE:'linear-gradient(90deg,#0055A4 0 33.3%,#fff 33.3% 66.6%,#EF4135 66.6%)',
+  YT:'linear-gradient(90deg,#0055A4 0 33.3%,#fff 33.3% 66.6%,#EF4135 66.6%)'
+}, { US: CUR_FLAGS.US, CH: CUR_FLAGS.CH, JP: CUR_FLAGS.JP })
+export const FLAGS = Object.fromEntries(NATIONS.map((x) => [x.k, { n: x.n, lab: x.lab, bg: BG[x.k] || NEUTRAL }]))
+// nationalités préférentielles (les 10 premières de la liste) — celle du pays d'installation passe toujours en 1er
+export const PREF_NAT = ['MG', 'FR', 'MU', 'KM', 'CN', 'IN', 'ZA', 'TH', 'VN', 'IT']
+export const nationOptions = (country) => {
+  const c = FLAGS[country] ? country : 'MG'
+  const pref = [c, ...PREF_NAT.filter((k) => k !== c)].slice(0, 10)
+  const rest = NATIONS.filter((x) => !pref.includes(x.k)).sort((a, b) => a.lab.localeCompare(b.lab, 'fr'))
+  return { pref: pref.map((k) => ({ k, lab: FLAGS[k].lab })), rest: rest.map((x) => ({ k: x.k, lab: x.lab })) }
+}
 export const PAY = {
   mvola:{t:'MV',c:'mv',n:'MVola'}, orange:{t:'OM',c:'om',n:'Orange Money'}, airtel:{t:'AT',c:'at',n:'Airtel Money'},
-  visa:{t:'VISA',c:'vs',n:'Carte Visa'}, cash:{t:'Ar',c:'ca',n:'Espèces'}
+  visa:{t:'VISA',c:'vs',n:'Carte Visa'}, cash:{t:'ESP',c:'ca',n:'Espèces'}
 };
 // 30 thérapeutes différentes, chacune avec son profil (téléphone, ancienneté, note, langues, spécialités, zone)
 const TH_RAW = [
@@ -89,9 +309,10 @@ export const tierOf = ca => ca >= 4000000 ? 2 : ca >= 2000000 ? 1 : 0;
 export const levelOf = ca => ca >= 3000000 ? 3 : ca >= 1500000 ? 2 : ca >= 500000 ? 1 : 0;
 
 // ===================== Formats =====================
-export const fmt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
-export const num = fmt;                                   // montant SANS « Ar » (panneau de droite)
-export const ar = n => fmt(n) + '\u00a0Ar';
+// Montants : stockés en Ariary, affichés dans la devise choisie (voir currency.js), jamais de symbole.
+export const fmt = money;
+export const num = money;
+export const ar = money;
 export const pct = r => String(r).replace('.', ',') + '\u00a0%';
 const p2 = n => String(n).padStart(2, '0');
 // minutes depuis minuit → « 09H30 »
@@ -189,7 +410,7 @@ export const SETTINGS0 = {
   year: 2026, tkPre: 'TK', fctPre: 'FCT', defMode: 'det',
   company: {
     name: 'ZEBUTECH Avant-Garde', licence: 'Bien-Être Soamanga – Besarety', tag: 'Bien-être et massages à domicile',
-    phone: '+261 (0)34 23 637 27', email: 'zebutech.madagascar@gmail.com'
+    country: 'MG', phone: '+261 (0)34 23 637 27', email: 'zebutech.madagascar@gmail.com'
   }
 };
 

@@ -1,17 +1,21 @@
 import { useState } from 'react'
 import { backdrop } from './backdrop'
-import { INVOICE_MODES, ROLES, ACTS, docNo, dayInfo, tm } from '../data'
+import { CURRENCIES, getRates, setRate, resetRates, useCurrency } from '../currency'
+import { INVOICE_MODES, ROLES, ACTS, NATIONS, FLAGS, docNo, dayInfo, tm } from '../data'
 
 function Fld({ label, children }) {
   return <div className="fld"><label>{label}</label>{children}</div>
 }
 
 export default function SettingsModal({ db, setDb, users, setUsers, me, onClose, onReset }) {
+  useCurrency()
+  const rates = getRates()
   const st = db.settings
   const set = (o) => setDb((p) => ({ ...p, settings: { ...p.settings, ...o } }))
   const co = (o) => setDb((p) => ({ ...p, settings: { ...p.settings, company: { ...p.settings.company, ...o } } }))
   const c = db.counters[st.year] || { tk: 0, fct: 0 }
   const [uerr, setUerr] = useState('')
+  const [rk, setRk] = useState(0)
   const upU = (id, o) => { setUerr(''); setUsers((p) => p.map((u) => (u.id === id ? { ...u, ...o } : u))) }
   const delU = (id) => {
     const rest = users.filter((u) => u.id !== id)
@@ -54,11 +58,30 @@ export default function SettingsModal({ db, setDb, users, setUsers, me, onClose,
           </section>
 
           <section className="msec">
+            <h3>Devises : taux de change</h3>
+            <div className="grid g2">
+              {CURRENCIES.filter((c) => c.code !== 'MGA').map((c) => (
+                <Fld key={c.code + rk} label={'1 ' + c.code + ' = … MGA'}>
+                  <input type="number" inputMode="decimal" min="0" step="any" defaultValue={rates[c.code]} onChange={(e) => setRate(c.code, +e.target.value)} />
+                </Fld>
+              ))}
+            </div>
+            <p className="note">Taux indicatifs à mettre à jour. Les données restent enregistrées en MGA ; seule la devise choisie en haut de l'écran change l'affichage.</p>
+            <button className="btn" type="button" onClick={() => { resetRates(); setRk((k) => k + 1) }}>Rétablir les taux par défaut</button>
+          </section>
+
+          <section className="msec">
             <h3>Entreprise (en-tête des documents)</h3>
             <div className="grid g2">
               <Fld label="Nom"><input value={st.company.name} onChange={(e) => co({ name: e.target.value })} /></Fld>
               <Fld label="Nom de licence"><input value={st.company.licence || ''} onChange={(e) => co({ licence: e.target.value })} placeholder="Bien-Être Soamanga – Besarety" /></Fld>
               <Fld label="Activité"><input value={st.company.tag} onChange={(e) => co({ tag: e.target.value })} /></Fld>
+              <Fld label="Pays d'installation du logiciel">
+                <select value={st.company.country || 'MG'} onChange={(e) => co({ country: e.target.value })}>
+                  {[...NATIONS].sort((x, y) => x.n.localeCompare(y.n, 'fr')).map((x) => <option key={x.k} value={x.k}>{x.n}</option>)}
+                </select>
+                <small className="hint2">Sa nationalité ({FLAGS[st.company.country || 'MG'].lab}) passe toujours en premier dans la liste des nationalités.</small>
+              </Fld>
               <Fld label="Téléphone"><input value={st.company.phone} onChange={(e) => co({ phone: e.target.value })} /></Fld>
               <Fld label="E-mail"><input value={st.company.email} onChange={(e) => co({ email: e.target.value })} /></Fld>
             </div>

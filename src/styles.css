@@ -677,3 +677,31 @@ button{-webkit-user-select:none;user-select:none}
   .bkm .mh{position:sticky;top:0;z-index:6;background:#fff}
   .bkm .mf{position:sticky;bottom:0;z-index:6;background:#fff;box-shadow:0 -6px 14px rgba(14,28,22,.08)}
 }
+
+/* ---- sélecteur de devise (entre la date et l'utilisateur) ---- */
+.curbar{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.curl{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.cur{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font:700 12px 'Space Grotesk',sans-serif;cursor:pointer;white-space:nowrap}
+.cur:hover{background:#F1F6F3}
+.cur.on{background:var(--deep);border-color:var(--deep);color:#fff;box-shadow:0 1px 4px rgba(14,28,22,.25)}
+.cur .flag{border-color:rgba(0,0,0,.3)}
+@media (hover:none),(pointer:coarse){.cur{height:42px;padding:0 13px}}
+@media (max-width:900px){
+  .search{order:3}
+  .curbar{order:4;flex:1 1 100%;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .curbar::-webkit-scrollbar{display:none}
+  .kpis{order:5}
+}
+
+/* totaux : TTC en premier, puis HT et TVA */
+.sum .g{border-top:0;border-bottom:1px solid var(--line);padding:0 0 6px;margin:0 0 2px;font-size:16px}
+.doc-tot .g{border-top:0;border-bottom:1px solid #C9A24B;margin:0 0 3px;padding:3px 0 6px}
+
+/* en-tête : tout tient sur une ligne quand la place le permet (les KPI passent sur 2 lignes si besoin) */
+@media (min-width:901px){
+  .search{flex:0 1 190px;min-width:130px}
+  .kpis{flex:1 1 320px;justify-content:flex-end;margin-left:0}
+  .curbar{gap:4px}
+  .cur{padding:0 8px;gap:5px}
+  .user{margin-left:0}
+}

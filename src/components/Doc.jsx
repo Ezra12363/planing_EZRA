@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom'
+import { getCode } from '../currency'
 import {
   PAY, INVOICE_MODES, dayInfo, tm, fmt, ar, docNo, qtyTxt, lineTTC, lineHT, totals
 } from '../data'
@@ -38,7 +39,7 @@ export function Doc({ kind, b, db }) {
 
       {isTicket && (
         <div className="doc-amt">
-          <small>{paid ? 'MONTANT PAYÉ' : 'MONTANT À PAYER'}</small>
+          <small>{(paid ? 'MONTANT PAYÉ' : 'MONTANT À PAYER') + ' · ' + getCode()}</small>
           <b>{ar(t.ttc)}</b>
           <i className={paid ? 'ok' : 'no'}>{paid ? 'PAYÉ' : 'À PAYER'}</i>
         </div>
@@ -102,9 +103,9 @@ export function Doc({ kind, b, db }) {
             </table>
           )}
           <div className="doc-tot">
+            <div className="g"><span>Total TTC ({getCode()})</span><b>{ar(t.ttc)}</b></div>
             <div><span>Total HT</span><b>{ar(t.ht)}</b></div>
             <div><span>TVA</span><b>{ar(t.tva)}</b></div>
-            <div className="g"><span>Total TTC</span><b>{ar(t.ttc)}</b></div>
           </div>
         </>
       )}
