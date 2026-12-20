@@ -14,6 +14,7 @@ import { backdrop } from './components/backdrop'
 import { CURRENCIES, CUR_FLAGS, setCurrency, useCurrency } from './currency'
 
 const KEY = 'planning-therapeutes-v4'
+<<<<<<< HEAD
 // Numérotation CONTINUE : le compteur ne repart jamais à zéro, seule l'année change (2026 → 2027)
 const flatCounters = (c) => {
   const o = { tk: 0, fct: 0, res: 0 }
@@ -34,6 +35,19 @@ const withResNos = (o) => {
   c.res = n
   const settings = { ...SETTINGS0, ...o.settings, company: { ...SETTINGS0.company, ...(o.settings || {}).company } }
   return { ...o, counters: c, settings, bks: o.bks.map((x) => ({ ...x, no: x.no || nos.get(x.id), noYear: x.noYear || +String(x.date).slice(0, 4) })) }
+=======
+// N° de réservation : le prochain numéro libre (jamais réutilisé, même après annulation)
+const nextResNo = (d) => Math.max((d.counters && d.counters.res) || 0, ...d.bks.map((x) => x.no || 0)) + 1
+// anciennes données sans n° : on numérote par ordre chronologique
+const withResNos = (o) => {
+  if (!o.bks.some((x) => !x.no)) return o
+  const c = { ...(o.counters || {}) }
+  let n = Math.max(c.res || 0, ...o.bks.map((x) => x.no || 0))
+  const nos = new Map()
+  ;[...o.bks].filter((x) => !x.no).sort((a, b) => (a.date + String(1e5 + a.sm)).localeCompare(b.date + String(1e5 + b.sm))).forEach((x) => nos.set(x.id, ++n))
+  c.res = n
+  return { ...o, counters: c, bks: o.bks.map((x) => (x.no ? x : { ...x, no: nos.get(x.id) })) }
+>>>>>>> c116fd41cecd95769f066f0bba5d4fdcce717e03
 }
 const load = () => { try { const o = JSON.parse(localStorage.getItem(KEY)); return o && o.v === 4 ? withResNos(o) : null } catch { return null } }
 const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)) } catch { /* stockage indisponible */ } }
@@ -272,7 +286,11 @@ function Planning({ me, users, setUsers, onLogout }) {
       const p = b.pay ? PAY[b.pay] : null
       const t = totals(b.lines)
       tip = {
+<<<<<<< HEAD
         id: b.id, no: b.no ? resNo(db.settings.resPre, b.noYear || db.settings.year, b.no) : '', c: b.c, q: b.q, km: b.km, date: day.full, time: tm(b.sm) + ' – ' + tm(b.sm + b.dm), dur: durTxt(b.dm),
+=======
+        id: b.id, no: b.no, c: b.c, q: b.q, km: b.km, date: day.full, time: tm(b.sm) + ' – ' + tm(b.sm + b.dm), dur: durTxt(b.dm),
+>>>>>>> c116fd41cecd95769f066f0bba5d4fdcce717e03
         lines: b.lines, th: b.t.name, st: b.st, stn: STATUS[b.st].n,
         ht: ar(t.ht), tva: ar(t.tva), amt: ar(b.amt), pay: p ? p.n + ' · payé' : 'En attente de paiement', payNo: b.payNo, txn: b.txn,
         tk: b.tk ? docNo(db.settings.tkPre, b.tkYear, b.tk) : 'Non attribué', fct: b.fct ? docNo(db.settings.fctPre, b.fctYear, b.fct) : 'Non émise',
@@ -547,12 +565,20 @@ function Planning({ me, users, setUsers, onLogout }) {
     const b = { ...f }
     if (b.st === 'res' && b.pay) b.st = 'pay'            // payé = bleue
     if (b.st === 'pay' && !b.pay) b.st = 'res'
+<<<<<<< HEAD
     if (!b.no) { b.no = nextResNo(db); b.noYear = y }      // nouvelle réservation → nouveau numéro
+=======
+    if (!b.no) b.no = nextResNo(db)                      // nouvelle réservation → nouveau numéro
+>>>>>>> c116fd41cecd95769f066f0bba5d4fdcce717e03
     const noTk = !b.tk, noFct = issue && !b.fct
     if (noTk) { c.tk += 1; b.tk = c.tk; b.tkYear = y }
     if (noFct) { c.fct += 1; b.fct = c.fct; b.fctYear = y; b.fctAt = clock.txt }
     setDb((p) => ({
+<<<<<<< HEAD
       ...p, counters: { ...p.counters, tk: c.tk, fct: c.fct, res: Math.max(p.counters.res || 0, b.no) },
+=======
+      ...p, counters: { ...p.counters, [y]: c, res: Math.max(p.counters.res || 0, b.no) },
+>>>>>>> c116fd41cecd95769f066f0bba5d4fdcce717e03
       bks: p.bks.some((x) => x.id === b.id) ? p.bks.map((x) => (x.id === b.id ? b : x)) : [...p.bks, b]
     }))
     if (!keep) setModal(null)
@@ -614,7 +640,11 @@ function Planning({ me, users, setUsers, onLogout }) {
     if (m.mode === 'dup') {
       const g = logAct('dup', { from })
       const nb = {
+<<<<<<< HEAD
         ...b, id: newId(), no: nextResNo(db), noYear: db.settings.year, date: m.date, st: 'res', pay: null, payNo: '', txn: '', tk: null, tkYear: null, fct: null, fctYear: null, fctAt: '',
+=======
+        ...b, id: newId(), no: nextResNo(db), date: m.date, st: 'res', pay: null, payNo: '', txn: '', tk: null, tkYear: null, fct: null, fctYear: null, fctAt: '',
+>>>>>>> c116fd41cecd95769f066f0bba5d4fdcce717e03
         lines: b.lines.map((l) => ({ ...l })), log: [g]
       }
       setDb((p) => ({ ...p, counters: { ...p.counters, res: nb.no }, bks: [...p.bks, nb] }))
