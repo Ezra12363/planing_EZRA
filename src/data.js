@@ -518,7 +518,7 @@ export function seedDb(todayIso, nowMin) {
       if (st === 'done' && !pay) pay = 'cash';
       if (st === 'res' && pay) st = 'pay';
       bks.push({
-        id: newId() + idx + i, date, th, sm, dm, cl, q: t[4], km: t[5],
+        id: newId() + idx + i, no: bks.length + 1, date, th, sm, dm, cl, q: t[4], km: t[5],
         st, pay, payNo: '', txn: '', tk: null, tkYear: null, fct: null, fctYear: null, fctAt: '',
         mode: 'det', lines: [mainLine(t[6], dm)]
       });
@@ -527,6 +527,6 @@ export function seedDb(todayIso, nowMin) {
   return {
     v: 4, bks, clients: CL.map((c) => ({ ...c })), journal: [], th: TH0.map(t => ({ ...t })), catalog: CATALOG0.map(p => ({ ...p, prices: [...p.prices] })),
     tva: TVA0.map(t => ({ ...t })), levels: [...LEVELS0], settings: JSON.parse(JSON.stringify(SETTINGS0)),
-    counters: {}
+    counters: { res: bks.length }
   };
 }

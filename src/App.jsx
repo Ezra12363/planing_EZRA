@@ -14,7 +14,19 @@ import { backdrop } from './components/backdrop'
 import { CURRENCIES, CUR_FLAGS, setCurrency, useCurrency } from './currency'
 
 const KEY = 'planning-therapeutes-v4'
-const load = () => { try { const o = JSON.parse(localStorage.getItem(KEY)); return o && o.v === 4 ? o : null } catch { return null } }
+// N° de réservation : le prochain numéro libre (jamais réutilisé, même après annulation)
+const nextResNo = (d) => Math.max((d.counters && d.counters.res) || 0, ...d.bks.map((x) => x.no || 0)) + 1
+// anciennes données sans n° : on numérote par ordre chronologique
+const withResNos = (o) => {
+  if (!o.bks.some((x) => !x.no)) return o
+  const c = { ...(o.counters || {}) }
+  let n = Math.max(c.res || 0, ...o.bks.map((x) => x.no || 0))
+  const nos = new Map()
+  ;[...o.bks].filter((x) => !x.no).sort((a, b) => (a.date + String(1e5 + a.sm)).localeCompare(b.date + String(1e5 + b.sm))).forEach((x) => nos.set(x.id, ++n))
+  c.res = n
+  return { ...o, counters: c, bks: o.bks.map((x) => (x.no ? x : { ...x, no: nos.get(x.id) })) }
+}
+const load = () => { try { const o = JSON.parse(localStorage.getItem(KEY)); return o && o.v === 4 ? withResNos(o) : null } catch { return null } }
 const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)) } catch { /* stockage indisponible */ } }
 
 const parseTime = (v) => { const [h, m] = String(v).split(':').map(Number); return (h || 0) * 60 + (m || 0) }
@@ -251,7 +263,7 @@ function Planning({ me, users, setUsers, onLogout }) {
       const p = b.pay ? PAY[b.pay] : null
       const t = totals(b.lines)
       tip = {
-        id: b.id, c: b.c, q: b.q, km: b.km, date: day.full, time: tm(b.sm) + ' – ' + tm(b.sm + b.dm), dur: durTxt(b.dm),
+        id: b.id, no: b.no, c: b.c, q: b.q, km: b.km, date: day.full, time: tm(b.sm) + ' – ' + tm(b.sm + b.dm), dur: durTxt(b.dm),
         lines: b.lines, th: b.t.name, st: b.st, stn: STATUS[b.st].n,
         ht: ar(t.ht), tva: ar(t.tva), amt: ar(b.amt), pay: p ? p.n + ' · payé' : 'En attente de paiement', payNo: b.payNo, txn: b.txn,
         tk: b.tk ? docNo(db.settings.tkPre, b.tkYear, b.tk) : 'Non attribué', fct: b.fct ? docNo(db.settings.fctPre, b.fctYear, b.fct) : 'Non émise',
@@ -527,11 +539,12 @@ function Planning({ me, users, setUsers, onLogout }) {
     const b = { ...f }
     if (b.st === 'res' && b.pay) b.st = 'pay'            // payé = bleue
     if (b.st === 'pay' && !b.pay) b.st = 'res'
+    if (!b.no) b.no = nextResNo(db)                      // nouvelle réservation → nouveau numéro
     const noTk = !b.tk, noFct = issue && !b.fct
     if (noTk) { c.tk += 1; b.tk = c.tk; b.tkYear = y }
     if (noFct) { c.fct += 1; b.fct = c.fct; b.fctYear = y; b.fctAt = clock.txt }
     setDb((p) => ({
-      ...p, counters: { ...p.counters, [y]: c },
+      ...p, counters: { ...p.counters, [y]: c, res: Math.max(p.counters.res || 0, b.no) },
       bks: p.bks.some((x) => x.id === b.id) ? p.bks.map((x) => (x.id === b.id ? b : x)) : [...p.bks, b]
     }))
     if (!keep) setModal(null)
@@ -593,10 +606,10 @@ function Planning({ me, users, setUsers, onLogout }) {
     if (m.mode === 'dup') {
       const g = logAct('dup', { from })
       const nb = {
-        ...b, id: newId(), date: m.date, st: 'res', pay: null, payNo: '', txn: '', tk: null, tkYear: null, fct: null, fctYear: null, fctAt: '',
+        ...b, id: newId(), no: nextResNo(db), date: m.date, st: 'res', pay: null, payNo: '', txn: '', tk: null, tkYear: null, fct: null, fctYear: null, fctAt: '',
         lines: b.lines.map((l) => ({ ...l })), log: [g]
       }
-      setDb((p) => ({ ...p, bks: [...p.bks, nb] }))
+      setDb((p) => ({ ...p, counters: { ...p.counters, res: nb.no }, bks: [...p.bks, nb] }))
       addJournal(g, nb)
       flash('Réservation dupliquée par ' + me.name + ' · ' + dayInfo(m.date).full + ' ' + tm(sm))
     } else {
