@@ -25,12 +25,6 @@ export default function Login({ onLogin, users }) {
         />
         {err && <div className="err" role="alert">{err}</div>}
         <button className="btn pr" type="submit">Connexion</button>
-        <details className="ldemo">
-          <summary>Codes de démonstration</summary>
-          <ul>
-            {users.map((u) => <li key={u.id}><span>{ROLES[u.role].n}</span><b>{u.code}</b></li>)}
-          </ul>
-        </details>
       </form>
     </div>
   )

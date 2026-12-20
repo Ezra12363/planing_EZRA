@@ -1,5 +1,6 @@
 // Préparation des produits à la vente : codes MC / famille / TVA + plusieurs niveaux de prix
 import { backdrop } from './backdrop'
+import MoneyInput from './MoneyInput'
 const Ico = ({ d }) => (
   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">{d}</svg>
 )
@@ -83,7 +84,7 @@ export default function CatalogModal({ db, setDb, onClose }) {
                         </select>
                       </td>
                       {p.prices.map((v, k) => (
-                        <td key={k} className="r"><input type="number" min="0" step="500" value={v} onChange={(e) => setPrice(p.id, k, +e.target.value || 0)} style={{ width: 90, textAlign: 'right' }} /></td>
+                        <td key={k} className="r"><MoneyInput value={v} onChange={(x) => setPrice(p.id, k, x)} style={{ width: 104, textAlign: 'right' }} /></td>
                       ))}
                       <td><button className="ibtn danger sm" aria-label="Supprimer le produit" onClick={() => del(p.id)}><Ico d={<path d="M6 6l12 12M18 6L6 18" />} /></button></td>
                     </tr>
@@ -95,7 +96,7 @@ export default function CatalogModal({ db, setDb, onClose }) {
             <datalist id="mcs">{mcs.map((x) => <option key={x} value={x} />)}</datalist>
             <datalist id="fams">{fams.map((x) => <option key={x} value={x} />)}</datalist>
           </section>
-          <p className="note">Prix saisis TTC en Ariary. Code MC = code Main Courante ou Comptable. Un prix « heure » est multiplié par la durée de la réservation.</p>
+          <p className="note">Prix saisis TTC, dans la devise choisie en haut de l'écran. Code MC = code Main Courante ou Comptable. Un prix « heure » est multiplié par la durée de la réservation.</p>
         </div>
       </div>
     </div>

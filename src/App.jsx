@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   FLAGS, PAY, START, END, NH, ZOOM, PAS, STATUS, SORTS, TIERS, LV, ROLES, USERS0, ACTS, hh,
-  fmt, num, ar, pct, tm, tmc, durTxt, docNo, tkNo, tierOf, levelOf, mgNow, addDays, dayInfo, VIEWS, viewRange, mondayOf, MONTHS,
+  fmt, num, ar, pct, tm, tmc, durTxt, docNo, tkNo, resNo, SETTINGS0, EMPLOYEES0, tierOf, levelOf, mgNow, addDays, dayInfo, VIEWS, viewRange, mondayOf, MONTHS,
   totals, syncMain, bookingAmt, lineFields, newId, seedDb
 } from './data'
 import BookingModal from './components/BookingModal'
@@ -11,9 +11,31 @@ import Login from './components/Login'
 import Tip from './components/Tip'
 import { CalendarPop, ViewMenu } from './components/Pops'
 import { backdrop } from './components/backdrop'
+import { CURRENCIES, CUR_FLAGS, setCurrency, useCurrency } from './currency'
 
 const KEY = 'planning-therapeutes-v4'
-const load = () => { try { const o = JSON.parse(localStorage.getItem(KEY)); return o && o.v === 4 ? o : null } catch { return null } }
+// Numérotation CONTINUE : le compteur ne repart jamais à zéro, seule l'année change (2026 → 2027)
+const flatCounters = (c) => {
+  const o = { tk: 0, fct: 0, res: 0 }
+  Object.entries(c || {}).forEach(([k, v]) => {
+    if (v && typeof v === 'object') { o.tk = Math.max(o.tk, v.tk || 0); o.fct = Math.max(o.fct, v.fct || 0) }   // anciens compteurs par année
+    else if (k in o) o[k] = Math.max(o[k], +v || 0)
+  })
+  return o
+}
+// N° de réservation : le prochain numéro libre (jamais réutilisé, même après annulation)
+const nextResNo = (d) => Math.max((d.counters && d.counters.res) || 0, ...d.bks.map((x) => x.no || 0)) + 1
+// anciennes données : compteurs continus, réglages par défaut, n° de réservation chronologiques
+const withResNos = (o) => {
+  const c = flatCounters(o.counters)
+  let n = Math.max(c.res, ...o.bks.map((x) => x.no || 0))
+  const nos = new Map()
+  ;[...o.bks].filter((x) => !x.no).sort((a, b) => (a.date + String(1e5 + a.sm)).localeCompare(b.date + String(1e5 + b.sm))).forEach((x) => nos.set(x.id, ++n))
+  c.res = n
+  const settings = { ...SETTINGS0, ...o.settings, company: { ...SETTINGS0.company, ...(o.settings || {}).company } }
+  return { ...o, counters: c, settings, bks: o.bks.map((x) => ({ ...x, no: x.no || nos.get(x.id), noYear: x.noYear || +String(x.date).slice(0, 4) })) }
+}
+const load = () => { try { const o = JSON.parse(localStorage.getItem(KEY)); return o && o.v === 4 ? withResNos(o) : null } catch { return null } }
 const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)) } catch { /* stockage indisponible */ } }
 
 const parseTime = (v) => { const [h, m] = String(v).split(':').map(Number); return (h || 0) * 60 + (m || 0) }
@@ -57,6 +79,7 @@ function Planning({ me, users, setUsers, onLogout }) {
   const role = ROLES[me.role]
   const canCA = role.ca
   // ----- adaptation à l'écran (téléphone / tablette) -----
+  const curCode = useCurrency()            // re-rend tout le planning quand la devise change
   const [vw, setVw] = useState(() => window.innerWidth)
   useEffect(() => {
     const f = () => setVw(window.innerWidth)
@@ -249,7 +272,7 @@ function Planning({ me, users, setUsers, onLogout }) {
       const p = b.pay ? PAY[b.pay] : null
       const t = totals(b.lines)
       tip = {
-        id: b.id, c: b.c, q: b.q, km: b.km, date: day.full, time: tm(b.sm) + ' – ' + tm(b.sm + b.dm), dur: durTxt(b.dm),
+        id: b.id, no: b.no ? resNo(db.settings.resPre, b.noYear || db.settings.year, b.no) : '', c: b.c, q: b.q, km: b.km, date: day.full, time: tm(b.sm) + ' – ' + tm(b.sm + b.dm), dur: durTxt(b.dm),
         lines: b.lines, th: b.t.name, st: b.st, stn: STATUS[b.st].n,
         ht: ar(t.ht), tva: ar(t.tva), amt: ar(b.amt), pay: p ? p.n + ' · payé' : 'En attente de paiement', payNo: b.payNo, txn: b.txn,
         tk: b.tk ? docNo(db.settings.tkPre, b.tkYear, b.tk) : 'Non attribué', fct: b.fct ? docNo(db.settings.fctPre, b.fctYear, b.fct) : 'Non émise',
@@ -520,16 +543,16 @@ function Planning({ me, users, setUsers, onLogout }) {
     const err = canPlace(f.id, f.th, f.sm, f.dm, f.date)
     if (err) return { err }
     const y = db.settings.year
-    const c0 = db.counters[y] || { tk: 0, fct: 0 }
-    const c = { ...c0 }
+    const c = { tk: db.counters.tk || 0, fct: db.counters.fct || 0 }
     const b = { ...f }
     if (b.st === 'res' && b.pay) b.st = 'pay'            // payé = bleue
     if (b.st === 'pay' && !b.pay) b.st = 'res'
+    if (!b.no) { b.no = nextResNo(db); b.noYear = y }      // nouvelle réservation → nouveau numéro
     const noTk = !b.tk, noFct = issue && !b.fct
     if (noTk) { c.tk += 1; b.tk = c.tk; b.tkYear = y }
     if (noFct) { c.fct += 1; b.fct = c.fct; b.fctYear = y; b.fctAt = clock.txt }
     setDb((p) => ({
-      ...p, counters: { ...p.counters, [y]: c },
+      ...p, counters: { ...p.counters, tk: c.tk, fct: c.fct, res: Math.max(p.counters.res || 0, b.no) },
       bks: p.bks.some((x) => x.id === b.id) ? p.bks.map((x) => (x.id === b.id ? b : x)) : [...p.bks, b]
     }))
     if (!keep) setModal(null)
@@ -591,10 +614,10 @@ function Planning({ me, users, setUsers, onLogout }) {
     if (m.mode === 'dup') {
       const g = logAct('dup', { from })
       const nb = {
-        ...b, id: newId(), date: m.date, st: 'res', pay: null, payNo: '', txn: '', tk: null, tkYear: null, fct: null, fctYear: null, fctAt: '',
+        ...b, id: newId(), no: nextResNo(db), noYear: db.settings.year, date: m.date, st: 'res', pay: null, payNo: '', txn: '', tk: null, tkYear: null, fct: null, fctYear: null, fctAt: '',
         lines: b.lines.map((l) => ({ ...l })), log: [g]
       }
-      setDb((p) => ({ ...p, bks: [...p.bks, nb] }))
+      setDb((p) => ({ ...p, counters: { ...p.counters, res: nb.no }, bks: [...p.bks, nb] }))
       addJournal(g, nb)
       flash('Réservation dupliquée par ' + me.name + ' · ' + dayInfo(m.date).full + ' ' + tm(sm))
     } else {
@@ -675,6 +698,14 @@ function Planning({ me, users, setUsers, onLogout }) {
               {canCA && <div className="kpi"><b>{ar(caDay)}</b><span>CA du jour</span></div>}
             </div>
             <div className="clock">{dayInfo(clock.iso).long}<b>{tmc(clock.min)}</b></div>
+            <div className="curbar" role="group" aria-label="Devise d'affichage">
+              <span className="curl">En</span>
+              {CURRENCIES.map((c) => (
+                <button key={c.code} type="button" className={'cur' + (curCode === c.code ? ' on' : '')} aria-pressed={curCode === c.code} title={'Afficher en ' + c.lab} onClick={() => setCurrency(c.code)}>
+                  <span className="flag sm" style={{ background: CUR_FLAGS[c.flag] }} />{c.code}
+                </button>
+              ))}
+            </div>
             <div className="user">
               <span className="avatar">{me.name[0]}</span>
               <span className="un"><b>{me.name}</b><small>{role.n}</small></span>
@@ -772,7 +803,7 @@ function Planning({ me, users, setUsers, onLogout }) {
                 <span className="lg"><span className="pay om">OM</span>Orange Money</span>
                 <span className="lg"><span className="pay at">AT</span>Airtel Money</span>
                 <span className="lg"><span className="pay vs">VISA</span>Carte</span>
-                <span className="lg"><span className="pay ca">Ar</span>Espèces</span>
+                <span className="lg"><span className="pay ca">ESP</span>Espèces</span>
                 <span className="hint">
                   <Icon><rect x="6" y="2.5" width="12" height="19" rx="6" /><path d="M12 7v4" /></Icon>
                   <span className="h-mouse">Glisser = déplacer · bords = durée · Ctrl + molette = zoom · double-clic case libre = nouvelle réservation</span>
@@ -1247,10 +1278,17 @@ function Planning({ me, users, setUsers, onLogout }) {
 }
 
 // ===================== Connexion (profils utilisateurs) =====================
-const UKEY = 'planning-users-v1', SKEY = 'planning-session-v1'
+const UKEY = 'planning-users-v1', SKEY = 'planning-session-v1', EKEY = 'planning-employees5-v1'
 export default function App() {
   const [users, setUsers] = useState(() => {
-    try { const u = JSON.parse(localStorage.getItem(UKEY)); return Array.isArray(u) && u.length ? u : USERS0 } catch { return USERS0 }
+    try {
+      const u = JSON.parse(localStorage.getItem(UKEY))
+      if (!(Array.isArray(u) && u.length)) return USERS0
+      if (localStorage.getItem(EKEY)) return u
+      localStorage.setItem(EKEY, '1')                       // une seule fois : ajoute les 5 employés
+      const have = new Set(u.map((x) => x.id))
+      return [...u, ...EMPLOYEES0.filter((x) => !have.has(x.id) && !u.some((y) => y.code === x.code))]
+    } catch { return USERS0 }
   })
   const [uid, setUid] = useState(() => { try { return sessionStorage.getItem(SKEY) } catch { return null } })
   useEffect(() => { try { localStorage.setItem(UKEY, JSON.stringify(users)) } catch { /* stockage indisponible */ } }, [users])

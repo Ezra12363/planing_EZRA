@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  FLAGS, PAY, STATUS, INVOICE_MODES, tm, tmc, parseHM, durTxt, fmt, ar, tkNo, fctNo, qtyTxt,
+  FLAGS, PAY, STATUS, nationOptions, INVOICE_MODES, tm, tmc, parseHM, durTxt, fmt, ar, tkNo, fctNo, qtyTxt,
   lineFields, lineTTC, totals, syncMain, START, END
 } from '../data'
 import { Doc, PrintPortal } from './Doc'
 import { backdrop } from './backdrop'
+import MoneyInput from './MoneyInput'
 
 const Ico = ({ d, size = 15 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>
@@ -102,6 +103,7 @@ function Ask({ title, children, foot, onClose }) {
 
 export default function BookingModal({ init, isNew, db, onClose, onSave, onDelete, onAddClient }) {
   const [f, setF] = useState(init)
+  const natOpts = nationOptions(db.settings.company.country)   // nationalité du pays d'installation en 1er
   const [err, setErr] = useState('')
   const [doc, setDoc] = useState(null)         // aperçu à l'écran
   const [ask, setAsk] = useState(null)         // choix Sur écran / Sur papier
@@ -111,7 +113,7 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
   const locked = !!f.fct                         // facture émise → lignes verrouillées
   const up = (p) => setF((q) => ({ ...q, ...p }))
   const y = db.settings.year
-  const cnt = db.counters[y] || { tk: 0, fct: 0 }
+  const cnt = { tk: db.counters.tk || 0, fct: db.counters.fct || 0 }
   const t = totals(f.lines)
   const mainTva = db.tva
   const clients = db.clients
@@ -191,7 +193,7 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
             <div className="grid g4">
               <Field label="Client" wide>
                 <select value={nc ? '__new' : f.cl} onChange={(e) => {
-                  if (e.target.value === '__new') setNc({ name: '', tel: '', fl: 'MG' })
+                  if (e.target.value === '__new') setNc({ name: '', tel: '', fl: natOpts.pref[0].k })
                   else { setNc(null); up({ cl: e.target.value }) }
                 }} disabled={locked}>
                   <option value="">— Choisir un client —</option>
@@ -211,7 +213,12 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
                   <Field label="Téléphone"><input value={nc.tel} onChange={(e) => setNc({ ...nc, tel: e.target.value })} placeholder="034 00 000 00" /></Field>
                   <Field label="Nationalité">
                     <select value={nc.fl} onChange={(e) => setNc({ ...nc, fl: e.target.value })}>
-                      {Object.entries(FLAGS).map(([k, v]) => <option key={k} value={k}>{v.lab}</option>)}
+                      <optgroup label="Nationalités préférentielles">
+                        {natOpts.pref.map((x) => <option key={x.k} value={x.k}>{x.lab}</option>)}
+                      </optgroup>
+                      <optgroup label="Toutes les nationalités (A–Z)">
+                        {natOpts.rest.map((x) => <option key={x.k} value={x.k}>{x.lab}</option>)}
+                      </optgroup>
                     </select>
                   </Field>
                   <div className="nca">
@@ -283,8 +290,8 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
                         </select>
                       </td>
                       <td className="r">
-                        <input inputMode="numeric" value={fmt(l.pu)} disabled={locked} aria-label="Prix unitaire TTC"
-                          onChange={(e) => setLine(i, { pu: +String(e.target.value).replace(/\D/g, '') || 0 })} style={{ width: 96, textAlign: 'right' }} />
+                        <MoneyInput value={l.pu} disabled={locked} aria-label="Prix unitaire TTC"
+                          onChange={(v) => setLine(i, { pu: v })} style={{ width: 96, textAlign: 'right' }} />
                       </td>
                       <td className="r">
                         <input type="number" min="0" step="0.25" value={l.qty} disabled={locked || l.main} onChange={(e) => setLine(i, { qty: +e.target.value || 0 })} style={{ width: 64, textAlign: 'right' }} />
@@ -315,9 +322,9 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
               <small className="hint2">{(INVOICE_MODES.find((m) => m.k === f.mode) || {}).t}</small>
             </div>
             <div className="sum">
+              <div className="g"><span>Total TTC</span><b>{ar(t.ttc)}</b></div>
               <div><span>Total HT</span><b>{ar(t.ht)}</b></div>
               {t.by.map((x) => <div key={x.code}><span>TVA {x.code} ({x.rate} %)</span><b>{ar(x.tva)}</b></div>)}
-              <div className="g"><span>Total TTC</span><b>{ar(t.ttc)}</b></div>
             </div>
           </div>
         </div>

@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom'
+import { getCode } from '../currency'
 import {
-  PAY, INVOICE_MODES, dayInfo, tm, fmt, ar, docNo, qtyTxt, lineTTC, lineHT, totals
+  PAY, INVOICE_MODES, dayInfo, tm, fmt, ar, docNo, resNo, qtyTxt, lineTTC, lineHT, totals
 } from '../data'
 
 // Document imprimable : ticket / reçu de paiement ou facture (Détaillé · Simplifié · Réduite)
@@ -27,6 +28,10 @@ export function Doc({ kind, b, db }) {
           <div className="doc-co">{co.name}</div>
           <div className="doc-tag">{co.tag}</div>
           {co.licence ? <div className="doc-tag">{co.licence}</div> : null}
+          {co.address ? <div className="doc-tag">{co.address}</div> : null}
+          {(co.nif || co.stat || co.rcs) ? (
+            <div className="doc-tag">{[co.nif && 'NIF : ' + co.nif, co.stat && 'STAT : ' + co.stat, co.rcs && 'RCS : ' + co.rcs].filter(Boolean).join(' · ')}</div>
+          ) : null}
         </div>
         <div className="doc-ti">
           <b>{title}</b>
@@ -38,13 +43,14 @@ export function Doc({ kind, b, db }) {
 
       {isTicket && (
         <div className="doc-amt">
-          <small>{paid ? 'MONTANT PAYÉ' : 'MONTANT À PAYER'}</small>
+          <small>{(paid ? 'MONTANT PAYÉ' : 'MONTANT À PAYER') + ' · ' + getCode()}</small>
           <b>{ar(t.ttc)}</b>
           <i className={paid ? 'ok' : 'no'}>{paid ? 'PAYÉ' : 'À PAYER'}</i>
         </div>
       )}
 
       <div className="doc-sec">RÉSERVATION</div>
+      {b.no ? <div className="doc-kv"><span>N° réservation</span><b>{resNo(db.settings.resPre, b.noYear || year, b.no)}</b></div> : null}
       <div className="doc-kv"><span>Client</span><b>{c ? c.name : '—'}</b></div>
       <div className="doc-kv"><span>Thérapeute</span><b>{th ? th.name : '—'}</b></div>
       <div className="doc-kv"><span>Séance</span><b>{d.full} · {tm(b.sm)} – {tm(b.sm + b.dm)}</b></div>
@@ -102,9 +108,9 @@ export function Doc({ kind, b, db }) {
             </table>
           )}
           <div className="doc-tot">
+            <div className="g"><span>Total TTC ({getCode()})</span><b>{ar(t.ttc)}</b></div>
             <div><span>Total HT</span><b>{ar(t.ht)}</b></div>
             <div><span>TVA</span><b>{ar(t.tva)}</b></div>
-            <div className="g"><span>Total TTC</span><b>{ar(t.ttc)}</b></div>
           </div>
         </>
       )}
@@ -116,6 +122,15 @@ export function Doc({ kind, b, db }) {
       <div className="doc-kv"><span>Statut</span><b>{paid ? 'Payé' : 'En attente de paiement'}</b></div>
       {isTicket ? null : b.tk ? <div className="doc-kv"><span>N° ticket</span><b>{docNo(db.settings.tkPre, b.tkYear || db.settings.year, b.tk)}</b></div> : null}
 
+      {(co.rib1 || co.rib2 || co.rib3) ? (
+        <>
+          <div className="doc-sec">COORDONNÉES BANCAIRES</div>
+          {co.rib1 ? <div className="doc-kv"><span>RIB N°1 (IBAN Gasy)</span><b>{co.rib1}</b></div> : null}
+          {co.rib2 ? <div className="doc-kv"><span>RIB N°2 (IBAN Vazaha)</span><b>{co.rib2}</b></div> : null}
+          {co.rib3 ? <div className="doc-kv"><span>RIB N°3</span><b>{co.rib3}</b></div> : null}
+        </>
+      ) : null}
+      {db.settings.msg ? <div className="doc-msg">{db.settings.msg}</div> : null}
       <div className="doc-foot">Merci de votre confiance. {co.phone} · {co.email}</div>
     </div>
   )
