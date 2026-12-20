@@ -411,13 +411,9 @@ export const SETTINGS0 = {
   year: 2026, tkPre: 'TK', fctPre: 'FCT', resPre: 'RESA', defMode: 'det', msg: '',
   company: {
     name: 'ZEBUTECH Avant-Garde', licence: 'Bien-Être Soamanga – Besarety', tag: 'Bien-être et massages à domicile',
-<<<<<<< HEAD
     country: 'MG', phone: '+261 (0)34 23 637 27', email: 'zebutech.madagascar@gmail.com',
     address: 'Lot ITK 86Bis – BESARETY – ANTANANARIVO 101', nif: '', stat: '', rcs: '',
     rib1: '', rib2: '', rib3: ''   // RIB N°1 (IBAN Gasy) · RIB N°2 (IBAN Vazaha) · RIB N°3
-=======
-    country: 'MG', phone: '+261 (0)34 23 637 27', email: 'zebutech.madagascar@gmail.com'
->>>>>>> c116fd41cecd95769f066f0bba5d4fdcce717e03
   }
 };
 
@@ -534,11 +530,7 @@ export function seedDb(todayIso, nowMin) {
       if (st === 'done' && !pay) pay = 'cash';
       if (st === 'res' && pay) st = 'pay';
       bks.push({
-<<<<<<< HEAD
         id: newId() + idx + i, no: bks.length + 1, noYear: +todayIso.slice(0, 4), date, th, sm, dm, cl, q: t[4], km: t[5],
-=======
-        id: newId() + idx + i, no: bks.length + 1, date, th, sm, dm, cl, q: t[4], km: t[5],
->>>>>>> c116fd41cecd95769f066f0bba5d4fdcce717e03
         st, pay, payNo: '', txn: '', tk: null, tkYear: null, fct: null, fctYear: null, fctAt: '',
         mode: 'det', lines: [mainLine(t[6], dm)]
       });
@@ -547,10 +539,6 @@ export function seedDb(todayIso, nowMin) {
   return {
     v: 4, bks, clients: CL.map((c) => ({ ...c })), journal: [], th: TH0.map(t => ({ ...t })), catalog: CATALOG0.map(p => ({ ...p, prices: [...p.prices] })),
     tva: TVA0.map(t => ({ ...t })), levels: [...LEVELS0], settings: JSON.parse(JSON.stringify(SETTINGS0)),
-<<<<<<< HEAD
     counters: { tk: 0, fct: 0, res: bks.length }
-=======
-    counters: { res: bks.length }
->>>>>>> c116fd41cecd95769f066f0bba5d4fdcce717e03
   };
 }

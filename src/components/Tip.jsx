@@ -35,11 +35,7 @@ export default function Tip({ t }) {
       {row('Date', t.date)}
       {row('Horaire', t.time + ' (' + t.dur + ')')}
       {row('Thérapeute', t.th)}
-<<<<<<< HEAD
       {t.no ? row('Réservation', t.no) : null}
-=======
-      {t.no ? row('Réservation', '#' + t.no) : null}
->>>>>>> c116fd41cecd95769f066f0bba5d4fdcce717e03
       <hr />
       <div className="tl">
         {t.lines.map((l, i) => (

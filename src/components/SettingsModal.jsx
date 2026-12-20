@@ -1,11 +1,7 @@
 import { useState } from 'react'
 import { backdrop } from './backdrop'
 import { CURRENCIES, getRates, setRate, resetRates, useCurrency } from '../currency'
-<<<<<<< HEAD
 import { INVOICE_MODES, ROLES, ACTS, NATIONS, FLAGS, docNo, resNo, dayInfo, tm } from '../data'
-=======
-import { INVOICE_MODES, ROLES, ACTS, NATIONS, FLAGS, docNo, dayInfo, tm } from '../data'
->>>>>>> c116fd41cecd95769f066f0bba5d4fdcce717e03
 
 function Fld({ label, children }) {
   return <div className="fld"><label>{label}</label>{children}</div>
