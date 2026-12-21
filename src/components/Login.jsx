@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ROLES, SETTINGS0 } from '../data'
+import zebu from '../assets/zebutech.png'
 
 // Écran de connexion : code utilisateur NUMÉRIQUE de 8 chiffres maximum
 export default function Login({ onLogin, users }) {
@@ -14,7 +15,7 @@ export default function Login({ onLogin, users }) {
   return (
     <div className="login">
       <form className="lbox" onSubmit={submit}>
-        <div className="llogo">ZB</div>
+        <img className="llogo" src={zebu} alt="Zebutech" />
         <h1>{co.name}</h1>
         <p className="lsub">{co.licence}</p>
         <label htmlFor="ucode">Code utilisateur</label>

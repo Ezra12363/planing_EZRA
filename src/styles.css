@@ -67,7 +67,7 @@ html,body,#root{height:100%}
 .hcell .hl{position:absolute;left:8px;top:9px}
 .hcell .tk{position:absolute;bottom:0;height:7px;border-left:1px solid #6F9A87;font:500 10px/12px Inter;color:#CFE8DA;padding-left:3px;white-space:nowrap;font-style:normal}
 .hcell .tk.lab{height:20px;border-left-color:#B9D8C8}
-.hcell.cur{background:#2B6B50}
+.hcell.nowh{background:#2B6B50}
 .rows{position:relative;flex:1 0 auto;display:flex;flex-direction:column}
 .layer{position:absolute;top:0;bottom:0;pointer-events:none;z-index:2}
 .row{display:flex;flex:1 0 56px;min-height:56px;border-bottom:1px solid var(--line)}
@@ -921,10 +921,25 @@ details.cat>summary small{color:var(--muted);font-size:11.5px}
 .shop .win{width:min(640px,100%);max-height:80vh;overflow:auto}
 /* ---- texte blanc sur le menu actif ---- */
 .rail .rbtn.on,.rail .rbtn.on .lbl,.rail .rbtn.on svg{color:#fff!important;opacity:1}
-/* ---- logo Zebutech ---- */
-.rail .logo{display:flex;align-items:center;justify-content:center;gap:8px;width:auto;height:auto;background:none;border-radius:0;flex-shrink:0}
-.rail .logo img{width:48px;height:48px;object-fit:contain}
-.rail .logo b{display:none;font-size:20px;color:#0B1457}
-.rail.open .logo{align-self:flex-start}
-.rail.open .logo b{display:inline}
-@media (max-width:760px){.rail .logo{display:none}}
+/* ---- logo Zebutech + nom de l’entreprise ---- */
+.rail .logo{display:flex;align-items:center;justify-content:center;gap:10px;width:44px;height:36px;margin-bottom:10px;background:none;border-radius:0;flex-shrink:0}
+.rail .logo img{width:24px;height:24px;object-fit:contain;flex-shrink:0}
+.rail .logo .ltxt{display:none;min-width:0;text-align:left;line-height:1.25}
+.rail .logo .ltxt b{display:block;font:700 14px 'Space Grotesk',sans-serif;color:#0B1457}
+.rail .logo .ltxt small{display:block;font:500 10.5px Inter,sans-serif;color:var(--muted)}
+.rail.open{flex-basis:250px}
+.rail.open .logo{width:100%;height:auto;min-height:36px;justify-content:flex-start;align-self:stretch;padding:0 10px}
+.rail.open .logo .ltxt{display:block}
+/* ---- bouton du menu latéral : en haut à gauche de l’entête ---- */
+.top .htoggle{width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:10px;background:transparent;color:var(--muted);flex-shrink:0;margin-right:-8px}
+.top .htoggle:hover{background:var(--brandSoft);color:var(--brand)}
+.top .htoggle:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+@media (min-width:761px){.top{padding-left:12px}.top .brand{display:none}}
+@media (max-width:760px){.rail .logo,.top .htoggle{display:none}}
+/* ---- traits verticaux du planning (heures et minutes) ---- */
+.lane .vl{position:absolute;top:0;bottom:0;width:0;border-left:1px solid #E1E8E4;pointer-events:none}
+.lane .vl.half{border-left-color:#CBD6D0}
+.lane .vl.h{border-left-color:#AEBDB5}
+.frow .fcell{align-self:stretch;border-left:1px solid #AEBDB5}
+/* ---- logo sur l’écran de connexion ---- */
+.lbox img.llogo{display:block;width:56px;height:56px;background:none;border-radius:0;object-fit:contain}

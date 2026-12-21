@@ -65,16 +65,17 @@ const STEPS = [1, 5, 10, 15, 30, 60]
 // pas visible des graduations selon le zoom
 const visStep = (pas, ppm, min) => STEPS.find((x) => x >= pas && x % pas === 0 && x * ppm >= min) || 60
 
+// pas des traits : au plus 15 min, même quand le pas de réservation est de 1 h
+const gridStep = (pas, ppm) => Math.min(visStep(pas, ppm, 5), 15)
+
 function HourCell({ label, cur, hw, pas, pm, part }) {
   const ppm = hw / 60
   const ticks = []
-  if (pas < 60) {
-    const vs = visStep(pas, ppm, 5)
-    const ls = STEPS.find((x) => x >= vs && x % vs === 0 && x * ppm >= 32) || 60
-    for (let m = vs; m < 60; m += vs) ticks.push({ m, lab: ls < 60 && m % ls === 0 })
-  }
+  const vs = gridStep(pas, ppm)
+  const ls = STEPS.find((x) => x >= vs && x % vs === 0 && x * ppm >= 32) || 60
+  for (let m = vs; m < 60; m += vs) ticks.push({ m, lab: ls < 60 && m % ls === 0 })
   return (
-    <div className={'hcell ' + (pm ? 'pm' : 'am') + (cur ? ' cur' : '') + (part === 'Après-midi' ? ' noon' : '')} style={{ width: hw }}>
+    <div className={'hcell ' + (pm ? 'pm' : 'am') + (cur ? ' nowh' : '') + (part === 'Après-midi' ? ' noon' : '')} style={{ width: hw }}>
       <span className="hl">{label}</span>
       {part ? <em className={'part ' + (pm ? 'pm' : 'am')}>{part}</em> : null}
       {ticks.map((k) => (
@@ -86,7 +87,7 @@ function HourCell({ label, cur, hw, pas, pm, part }) {
 
 function Planning({ me, users, setUsers, onLogout }) {
   const role = ROLES[me.role]
-  const [railOpen, setRailOpen] = useState(() => { try { return localStorage.getItem('rail-open') === '1' } catch { return false } })
+  const [railOpen, setRailOpen] = useState(() => { try { const v = localStorage.getItem('rail-open'); return v === null ? window.innerWidth > 1179 : v === '1' } catch { return false } })
   const [artOpen, setArtOpen] = useState(false)
   const [page, setPage] = useState(null)          // null = planning
   const toggleRail = () => setRailOpen((v) => { try { localStorage.setItem('rail-open', v ? '0' : '1') } catch { /* ignoré */ } return !v })
@@ -251,13 +252,21 @@ function Planning({ me, users, setUsers, onLogout }) {
   const caDay = shownBks.reduce((a, b) => a + b.amt, 0) + salesShown.reduce((a, x) => a + totals(x.lines).ttc, 0)
   const commDay = shownBks.reduce((a, b) => a + (b.amt * TIERS[tierOf((thOf(b.th) || {}).ca || 0)].rate) / 100, 0)
 
+  // fond de ligne : repère de midi et après-midi
   const laneBg = useMemo(() => {
-    const sub = visStep(s.pas, ppm, 6)
     const noon = (NOON - START * 60) * ppm
-    return 'linear-gradient(90deg,transparent ' + (noon - 1) + 'px,#6F8FD0 ' + (noon - 1) + 'px,#6F8FD0 ' + (noon + 1) + 'px,rgba(96,130,200,.07) ' + (noon + 1) + 'px),' +
-      'repeating-linear-gradient(90deg,#CBD5D0 0 1px,transparent 1px ' + hw + 'px)' +
-      (sub < 60 ? ',repeating-linear-gradient(90deg,#E8EEEB 0 1px,transparent 1px ' + sub * ppm + 'px)' : '')
-  }, [s.pas, hw, ppm])
+    return 'linear-gradient(90deg,transparent ' + (noon - 1) + 'px,#6F8FD0 ' + (noon - 1) + 'px,#6F8FD0 ' + (noon + 1) + 'px,rgba(96,130,200,.07) ' + (noon + 1) + 'px)'
+  }, [ppm])
+
+  // traits verticaux : de vrais éléments, car les dégradés de 1px disparaissent selon le zoom
+  const gridLines = useMemo(() => {
+    const sub = gridStep(s.pas, ppm)
+    const lines = []
+    for (let m = 0; m <= NH * 60; m += sub) {
+      lines.push(<i key={m} className={'vl' + (m % 60 === 0 ? ' h' : m % 30 === 0 ? ' half' : '')} style={{ left: m * ppm }} aria-hidden="true" />)
+    }
+    return lines
+  }, [s.pas, ppm])
 
   const curH = isToday ? Math.floor(clock.min / 60) : -1
   const footCells = Array.from({ length: NH }, (_, i) => {
@@ -807,10 +816,10 @@ function Planning({ me, users, setUsers, onLogout }) {
     <>
       <div className={'app' + (page ? ' paged' : '')}>
         <nav className={'rail' + (railOpen ? ' open' : '')} aria-label="Navigation admin">
-          <div className="logo"><img src={zebu} alt="Zebutech" /><b aria-hidden="true">Zebutech</b></div>
-          <button className="rbtn toggle" aria-label={railOpen ? 'Replier le menu' : 'Déplier le menu'} aria-expanded={railOpen} title={railOpen ? 'Replier le menu' : 'Déplier le menu'} onClick={toggleRail}>
-            <Icon size={22}><path d="M4 6h16M4 12h16M4 18h16" /></Icon>
-          </button>
+          <div className="logo" title={db.settings.company.name}>
+            <img src={zebu} alt={railOpen ? '' : db.settings.company.name} />
+            <span className="ltxt"><b>{db.settings.company.name}</b><small>{db.settings.company.licence}</small></span>
+          </div>
           <button className={'rbtn' + (page || (modal && ['cat', 'set'].includes(modal.type)) ? '' : ' on')} onClick={() => setPage(null)} aria-label="Planning" title="Planning">
             <Icon size={22}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></Icon><span className="lbl">Planning</span>
           </button>
@@ -845,6 +854,9 @@ function Planning({ me, users, setUsers, onLogout }) {
 
         <div className="main">
           <header className="top">
+            <button type="button" className="ibtn htoggle" aria-label={railOpen ? 'Replier le menu' : 'Déplier le menu'} aria-expanded={railOpen} title={railOpen ? 'Replier le menu' : 'Déplier le menu'} onClick={toggleRail}>
+              <Icon size={22}><path d="M4 6h16M4 12h16M4 18h16" /></Icon>
+            </button>
             <div className="brand">{db.settings.company.name}<small>{db.settings.company.licence}</small></div>
             <div className="searchwrap">
               <label className="search">
@@ -1055,6 +1067,7 @@ function Planning({ me, users, setUsers, onLogout }) {
                             {showCA && <div className="c-ca">{fmt(mine.reduce((a, b) => a + b.amt, 0))}<small>{mine.length + ' rés.'}</small></div>}
                           </div>
                           <div className="lane" style={{ width: laneW, backgroundImage: laneBg }} onDoubleClick={(e) => onLaneDbl(e, t)} onPointerDown={onLaneDown} onPointerUp={(e) => onLaneUp(e, t)} onPointerCancel={() => { laneDown.current = null }}>
+                            {gridLines}
                             {!t.ok && (
                               <div className="off">
                                 <Icon sw={2.2}><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></Icon>
