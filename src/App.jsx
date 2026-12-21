@@ -1,16 +1,18 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  FLAGS, PAY, START, END, NH, ZOOM, PAS, STATUS, SORTS, TIERS, LV, ROLES, USERS0, ACTS, hh,
+  FLAGS, PAY, START, END, NH, NOON, ZOOM, PAS, STATUS, SORTS, TIERS, LV, ROLES, USERS0, ACTS, hh,
   fmt, num, ar, pct, tm, tmc, durTxt, docNo, tkNo, resNo, SETTINGS0, EMPLOYEES0, tierOf, levelOf, mgNow, addDays, dayInfo, VIEWS, viewRange, mondayOf, MONTHS,
   totals, syncMain, bookingAmt, lineFields, newId, seedDb, migrateDb, COUNTER_ID, COUNTER_CL
 } from './data'
 import BookingModal from './components/BookingModal'
 import CatalogModal from './components/CatalogModal'
+import BlockModal, { periodOf } from './components/BlockModal'
 import SettingsModal from './components/SettingsModal'
 import Login from './components/Login'
 import Tip from './components/Tip'
 import { CalendarPop, ViewMenu } from './components/Pops'
 import { backdrop } from './components/backdrop'
+import PeriodView, { withAmt } from './components/PeriodView'
 import { CURRENCIES, CUR_FLAGS, setCurrency, useCurrency, refreshRates } from './currency'
 
 const KEY = 'planning-therapeutes-v4'
@@ -58,7 +60,7 @@ const STEPS = [1, 5, 10, 15, 30, 60]
 // pas visible des graduations selon le zoom
 const visStep = (pas, ppm, min) => STEPS.find((x) => x >= pas && x % pas === 0 && x * ppm >= min) || 60
 
-function HourCell({ label, cur, hw, pas }) {
+function HourCell({ label, cur, hw, pas, pm, part }) {
   const ppm = hw / 60
   const ticks = []
   if (pas < 60) {
@@ -67,8 +69,9 @@ function HourCell({ label, cur, hw, pas }) {
     for (let m = vs; m < 60; m += vs) ticks.push({ m, lab: ls < 60 && m % ls === 0 })
   }
   return (
-    <div className={'hcell ' + (cur ? 'cur' : '')} style={{ width: hw }}>
+    <div className={'hcell ' + (pm ? 'pm' : 'am') + (cur ? ' cur' : '') + (part === 'Après-midi' ? ' noon' : '')} style={{ width: hw }}>
       <span className="hl">{label}</span>
+      {part ? <em className={'part ' + (pm ? 'pm' : 'am')}>{part}</em> : null}
       {ticks.map((k) => (
         <i key={k.m} className={'tk' + (k.lab ? ' lab' : '')} style={{ left: k.m * ppm }}>{k.lab ? k.m : ''}</i>
       ))}
@@ -96,7 +99,7 @@ function Planning({ me, users, setUsers, onLogout }) {
   const [clock, setClock] = useState(mgNow)
   const [db, setDb] = useState(() => load() || seedDb(mgNow().iso, mgNow().min))
   const [s, setS] = useState({
-    date: mgNow().iso, view: 'sem', vs: viewRange('sem', mgNow().iso).start, pas: 60, sort: 'az', filter: 'all', panel: 'summary', tab: 'th',
+    date: mgNow().iso, mode: 'jour', view: 'sem', vs: viewRange('sem', mgNow().iso).start, pas: 60, sort: 'az', filter: 'all', panel: 'summary', tab: 'th',
     selTh: null, selCl: null, tip: null, tipR: null
   })
   const [pop, setPop] = useState(null)
@@ -152,9 +155,27 @@ function Planning({ me, users, setUsers, onLogout }) {
   const goDate = (iso) => setS((p) => {
     const r = viewRange(p.view, p.vs)
     const inside = iso >= p.vs && iso < addDays(p.vs, r.n)
-    return { ...p, date: iso, tip: null, vs: inside ? p.vs : viewRange(p.view, iso).start }
+    return { ...p, mode: 'jour', date: iso, tip: null, selBk: null, vs: inside ? p.vs : viewRange(p.view, iso).start }
   })
-  const setView = (v) => { setS((p) => ({ ...p, view: v, vs: viewRange(v, p.date).start })); setPop(null) }
+  // choisir un filtre (ou une semaine / un mois) affiche TOUTE la période dans le planning
+  const showPeriod = (v, iso) => setS((p) => {
+    let d = iso || p.date
+    const r = viewRange(v, d)
+    if (iso && clock.iso >= r.start && clock.iso < addDays(r.start, r.n)) d = clock.iso   // période en cours : on reste sur aujourd'hui
+    return { ...p, mode: 'periode', view: v, date: d, vs: r.start, tip: null, selBk: null }
+  })
+  const setView = (v) => { showPeriod(v); setPop(null) }
+  // ‹ › et « Aujourd'hui » : jour par jour en vue jour, période par période en vue période
+  const shiftPeriod = (dir) => setS((p) => {
+    const r = viewRange(p.view, p.vs)
+    const weeks = ['sem', 'q15', 's21'].includes(p.view)
+    const target = weeks ? addDays(p.vs, dir * Math.floor(r.n / 7) * 7) : dir > 0 ? addDays(p.vs, r.n) : addDays(p.vs, -1)
+    const nr = viewRange(p.view, target)
+    const date = clock.iso >= nr.start && clock.iso < addDays(nr.start, nr.n) ? clock.iso : nr.start
+    return { ...p, vs: nr.start, date }
+  })
+  const step = (dir) => (s.mode === 'periode' ? shiftPeriod(dir) : goDate(addDays(s.date, dir)))
+  const goToday = () => (s.mode === 'periode' ? showPeriod(s.view, clock.iso) : goDate(clock.iso))
   const openPop = (type, e) => {
     const r = e.currentTarget.getBoundingClientRect()
     const w = type === 'cal' ? 312 : 290, h = type === 'cal' ? 380 : 420
@@ -199,21 +220,33 @@ function Planning({ me, users, setUsers, onLogout }) {
     const e = eff(b)
     return { ...e, amt: bookingAmt(e), c: clOf(e.cl), t: thOf(e.th), type: e.lines[0] ? e.lines[0].label : '—', bad: !!(drag && drag.id === b.id && !drag.valid) }
   })
-  const nRes = bkAll.filter((b) => b.st === 'res').length
-  const nPaid = bkAll.filter((b) => b.st === 'pay').length
-  const nArr = bkAll.filter((b) => b.st === 'arr').length
-  const nDone = bkAll.filter((b) => b.st === 'done').length
-  const nUnpaid = bkAll.filter((b) => !b.pay).length
+  const isPer = s.mode === 'periode'
+  const perEnd = addDays(s.vs, rng.n - 1)
+  const perBks = isPer ? withAmt(db.bks.filter((b) => b.date >= s.vs && b.date <= perEnd), (id) => db.clients.find((c) => c.id === id)) : []
+  const shownBks = isPer ? perBks : bkAll        // les compteurs suivent ce qui est affiché
+  const perLabel = 'du ' + dayInfo(s.vs).full + ' au ' + dayInfo(perEnd).full
+  const viewName = (VIEWS.find((v) => v.k === s.view) || VIEWS[0]).l
+  const nRes = shownBks.filter((b) => b.st === 'res').length
+  const nPaid = shownBks.filter((b) => b.st === 'pay').length
+  const nArr = shownBks.filter((b) => b.st === 'arr').length
+  const nDone = shownBks.filter((b) => b.st === 'done').length
+  const nUnpaid = shownBks.filter((b) => !b.pay).length
   // DISPO = thérapeutes OK sans réservation : à l'instant même (aujourd'hui) ou toute la journée (autre jour)
-  const busyNow = new Set(bkAll.filter((b) => !isToday || (b.sm <= clock.min && clock.min < b.sm + b.dm)).map((b) => b.th))
+  const busyNow = new Set([
+    ...bkAll.filter((b) => !isToday || (b.sm <= clock.min && clock.min < b.sm + b.dm)).map((b) => b.th),
+    ...(db.blocks || []).filter((x) => day.iso >= x.from && day.iso <= x.to && (isToday ? x.sm <= clock.min && clock.min < x.em : x.sm <= START * 60 && x.em >= END * 60)).map((x) => x.th)
+  ])
   const nDispo = db.th.filter((t) => t.ok && !busyNow.has(t.id)).length
   const salesDay = (db.sales || []).filter((x) => x.date === day.iso)
-  const caDay = bkAll.reduce((a, b) => a + b.amt, 0) + salesDay.reduce((a, x) => a + totals(x.lines).ttc, 0)
-  const commDay = bkAll.reduce((a, b) => a + (b.amt * TIERS[tierOf(b.t ? b.t.ca : 0)].rate) / 100, 0)
+  const salesShown = isPer ? (db.sales || []).filter((x) => x.date >= s.vs && x.date <= perEnd) : salesDay
+  const caDay = shownBks.reduce((a, b) => a + b.amt, 0) + salesShown.reduce((a, x) => a + totals(x.lines).ttc, 0)
+  const commDay = shownBks.reduce((a, b) => a + (b.amt * TIERS[tierOf((thOf(b.th) || {}).ca || 0)].rate) / 100, 0)
 
   const laneBg = useMemo(() => {
     const sub = visStep(s.pas, ppm, 6)
-    return 'repeating-linear-gradient(90deg,#CBD5D0 0 1px,transparent 1px ' + hw + 'px)' +
+    const noon = (NOON - START * 60) * ppm
+    return 'linear-gradient(90deg,transparent ' + (noon - 1) + 'px,#6F8FD0 ' + (noon - 1) + 'px,#6F8FD0 ' + (noon + 1) + 'px,rgba(96,130,200,.07) ' + (noon + 1) + 'px),' +
+      'repeating-linear-gradient(90deg,#CBD5D0 0 1px,transparent 1px ' + hw + 'px)' +
       (sub < 60 ? ',repeating-linear-gradient(90deg,#E8EEEB 0 1px,transparent 1px ' + sub * ppm + 'px)' : '')
   }, [s.pas, hw, ppm])
 
@@ -298,6 +331,8 @@ function Planning({ me, users, setUsers, onLogout }) {
     const t = db.th.find((x) => x.id === thId)
     if (!t || !t.ok) return 'Cette thérapeute ne travaille pas ce jour.'
     if (sm < START * 60 || sm + dm > END * 60) return 'Hors de la plage horaire (' + tm(START * 60) + ' – ' + tm(END * 60) + ').'
+    const bl = (db.blocks || []).find((x) => x.th === thId && date >= x.from && date <= x.to && sm < x.em && sm + dm > x.sm)
+    if (bl) return 'Thérapeute indisponible (' + periodOf(bl).toLowerCase() + ' ' + tm(bl.sm) + ' – ' + tm(bl.em) + (bl.reason ? ' · ' + bl.reason : '') + ').'
     const k = db.bks.find((o) => o.id !== id && o.date === date && o.th === thId && sm < o.sm + o.dm && sm + dm > o.sm)
     if (k) { const c = clOf(k.cl); return 'Chevauche la réservation de ' + (c ? c.name : '?') + ' (' + tm(k.sm) + ' – ' + tm(k.sm + k.dm) + ').' }
     return ''
@@ -371,9 +406,10 @@ function Planning({ me, users, setUsers, onLogout }) {
   }, [])
   // position initiale : autour de l'heure actuelle (aujourd'hui) ou 08H
   useLayoutEffect(() => {
+    if (s.mode !== 'jour') return
     scrollRef.current.scrollLeft = ((isToday ? Math.max(START * 60, clock.min - 90) : 8 * 60) - START * 60) * ppm
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.date])
+  }, [s.date, s.mode])
 
   // ----- glisser pour défiler le planning (fond) -----
   const panStart = (e) => {
@@ -531,7 +567,23 @@ function Planning({ me, users, setUsers, onLogout }) {
     const t = thSorted.find((x) => x.ok)
     if (!t) return flash('Aucune thérapeute ne travaille.', 'err')
     const sm = isToday ? Math.min((END - 1) * 60, Math.max(START * 60, Math.ceil(clock.min / 60) * 60)) : 9 * 60
+    if (isPer) goDate(s.date)
     openNew(t.id, sm, 60)
+  }
+  // depuis la vue période : ouvrir un jour (heures et minutes), sur la bonne thérapeute / réservation
+  const openDay = (iso, thId, sm) => {
+    goDate(iso)
+    setTimeout(() => {
+      const el = thId && document.getElementById('row-' + thId)
+      if (el) el.scrollIntoView({ block: 'center' })
+      if (sm != null && scrollRef.current) scrollRef.current.scrollLeft = Math.max(0, (sm - START * 60) * ppm - 140)
+    }, 60)
+  }
+  const openBooking = (b) => {
+    openDay(b.date, b.th, b.sm)
+    setS((p) => ({ ...p, panel: 'client', selCl: b.cl }))
+    setHiBk(b.id)
+    setTimeout(() => setHiBk(null), 5000)
   }
   const onLaneDbl = (e, t) => {
     if (e.type === 'dblclick' && Date.now() - lastTouchRef.current < 900) return   // déjà traité au tactile
@@ -612,7 +664,7 @@ function Planning({ me, users, setUsers, onLogout }) {
     setSOpen(false)
     if (r.k === 'th') {
       setS((p) => ({ ...p, panel: 'summary', tab: 'th', selTh: r.id }))
-      setTimeout(() => { const el = document.getElementById('row-' + r.id); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, 60)
+      setTimeout(() => { const el = document.getElementById((isPer ? 'prow-' : 'row-') + r.id); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, 60)
     } else if (r.k === 'cl') {
       setS((p) => ({ ...p, panel: 'client', selCl: r.id, tip: null }))
     } else {
@@ -717,7 +769,7 @@ function Planning({ me, users, setUsers, onLogout }) {
   }
   const selectTh = (id) => {
     setS((p) => ({ ...p, panel: 'summary', tab: 'th', selTh: p.selTh === id ? null : id }))
-    if (s.selTh !== id) setTimeout(() => { const el = document.getElementById('row-' + id); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, 30)
+    if (s.selTh !== id) setTimeout(() => { const el = document.getElementById((isPer ? 'prow-' : 'row-') + id); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, 30)
   }
   const toggleOk = (id) => {
     const t = thOf(id)
@@ -807,7 +859,7 @@ function Planning({ me, users, setUsers, onLogout }) {
               <div className="kpi"><b>{nArr}</b><span>Arrivées</span></div>
               <div className="kpi"><b>{nDone}</b><span>Parties</span></div>
               <div className="kpi"><b>{nUnpaid}</b><span>À payer</span></div>
-              {canCA && <div className="kpi"><b>{ar(caDay)}</b><span>CA du jour</span></div>}
+              {canCA && <div className="kpi"><b>{ar(caDay)}</b><span>{isPer ? 'CA période' : 'CA du jour'}</span></div>}
             </div>
             <div className="clock">{dayInfo(clock.iso).long}<b>{tmc(clock.min)}</b></div>
             <div className="curbar" role="group" aria-label="Devise d'affichage">
@@ -826,30 +878,35 @@ function Planning({ me, users, setUsers, onLogout }) {
           </header>
 
           <div className="content">
-            <section className="plan" aria-label="Planning" data-opt={optOpen ? '1' : '0'}>
+            <section className="plan" aria-label="Planning" data-opt={optOpen ? '1' : '0'} data-mode={s.mode}>
               <div className="tools">
                 <h1>
                   Planning des thérapeutes
                   <small>
-                    {day.dow} {day.dm}/{day.iso.slice(2, 4)} · {nTh} thérapeutes
+                    {isPer ? viewName + ' · ' + perLabel : day.dow + ' ' + day.dm + '/' + day.iso.slice(2, 4)} · {nTh} thérapeutes
                     <span className="wk ok" title="OK : thérapeutes qui travaillent ce jour"><i />{nOk} OK</span>
                     <span className="wk no" title="OUT : thérapeutes qui ne travaillent pas ce jour"><i />{nOff} OUT</span>
-                    <span className="wk dp" title={isToday ? 'DISPO : thérapeutes OK libres en ce moment' : 'DISPO : thérapeutes OK sans réservation ce jour'}><i />{nDispo} DISPO</span>
+                    <span className="wk dp day-only" title={isToday ? 'DISPO : thérapeutes OK libres en ce moment' : 'DISPO : thérapeutes OK sans réservation ce jour'}><i />{nDispo} DISPO</span>
                   </small>
                 </h1>
                 <div className="grp">
-                  <button className="ibtn" onClick={() => goDate(addDays(s.date, -1))} aria-label="Jour précédent">
+                  <button className="ibtn" onClick={() => step(-1)} aria-label={isPer ? 'Période précédente' : 'Jour précédent'}>
                     <Icon sw={2.4}><path d="M15 5l-7 7 7 7" /></Icon>
                   </button>
-                  <button className="ibtn" onClick={() => goDate(clock.iso)}>Aujourd'hui</button>
+                  <button className="ibtn" onClick={goToday}>Aujourd'hui</button>
                   <button className={'ibtn' + (pop && pop.type === 'cal' ? ' act' : '')} aria-label="Choisir une date dans le calendrier" aria-haspopup="dialog" aria-expanded={!!(pop && pop.type === 'cal')} title="Calendrier" onClick={(e) => openPop('cal', e)}>
                     <Icon><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></Icon>
                   </button>
-                  <button className="ibtn" onClick={() => goDate(addDays(s.date, 1))} aria-label="Jour suivant">
+                  <button className="ibtn" onClick={() => step(1)} aria-label={isPer ? 'Période suivante' : 'Jour suivant'}>
                     <Icon sw={2.4}><path d="M9 5l7 7-7 7" /></Icon>
                   </button>
                 </div>
-                <div className="grp opt-item">
+                {!isPer && (
+                  <button className="ibtn backper" onClick={() => showPeriod(s.view)} title="Revenir à toute la période">
+                    <Icon size={14} sw={2.6}><path d="M15 5l-7 7 7 7" /></Icon>Voir : {viewName}
+                  </button>
+                )}
+                <div className="grp opt-item day-only">
                   <span className="lbl">Pas</span>
                   <div className="seg">
                     {PAS.map((p) => (
@@ -857,7 +914,7 @@ function Planning({ me, users, setUsers, onLogout }) {
                     ))}
                   </div>
                 </div>
-                <div className="grp zoom opt-item">
+                <div className="grp zoom opt-item day-only">
                   <span className="lbl">Zoom</span>
                   <button className="ibtn" onClick={() => applyZoom(zoom / 1.25)} aria-label="Réduire l'échelle du temps">−</button>
                   <input type="range" min={ZOOM.min} max={ZOOM.max} step="1" value={zoom} onChange={(e) => applyZoom(+e.target.value)} aria-label="Curseur de zoom : heures et minutes" />
@@ -889,7 +946,7 @@ function Planning({ me, users, setUsers, onLogout }) {
                 {days.map((dd) => {
                   const n = countBy[dd.iso] || 0
                   return (
-                    <button key={dd.iso} className={'day ' + (dd.iso === s.date ? 'on' : dd.iso === clock.iso ? 'now' : dd.we ? 'we' : '')} onClick={() => goDate(dd.iso)} aria-pressed={dd.iso === s.date}>
+                    <button key={dd.iso} className={'day ' + (dd.iso === s.date && !isPer ? 'on' : dd.iso === clock.iso ? 'now' : '') + (dd.we ? ' we' : '')} onClick={() => goDate(dd.iso)} aria-pressed={dd.iso === s.date && !isPer}>
                       <b>{dd.dow + ' ' + dd.dm}</b>
                       <span>{n + ' réservation' + (n > 1 ? 's' : '')}</span>
                     </button>
@@ -918,20 +975,28 @@ function Planning({ me, users, setUsers, onLogout }) {
                 <span className="lg"><span className="pay at">AT</span>Airtel Money</span>
                 <span className="lg"><span className="pay vs">VISA</span>Carte</span>
                 <span className="lg"><span className="pay ca">ESP</span>Espèces</span>
-                <span className="hint">
+                <span className="hint day-only">
                   <Icon><rect x="6" y="2.5" width="12" height="19" rx="6" /><path d="M12 7v4" /></Icon>
                   <span className="h-mouse">Glisser = déplacer · bords = durée · Ctrl + molette = zoom · double-clic case libre = nouvelle réservation</span>
                   <span className="h-touch">Appui long puis glisser = déplacer · bords = durée · pincer = zoom · double-tap case libre = nouvelle réservation</span>
                 </span>
               </div>
 
+              {isPer && (
+                <PeriodView
+                  view={s.view} start={s.vs} n={rng.n} ths={thSorted} bks={perBks} blocks={db.blocks || []} filter={s.filter} today={clock.iso} selTh={s.selTh}
+                  nameW={NW} caW={CAW} showCA={showCA} canCA={canCA}
+                  onDay={openDay} onBooking={openBooking} onRange={showPeriod} onTh={selectTh}
+                />
+              )}
+
               <div
-                className="scroller" ref={scrollRef}
+                className="scroller jour" ref={scrollRef}
                 onMouseDown={panStart} onMouseMove={panMove} onMouseUp={panEnd} onMouseLeave={panEnd}
                 onPointerDown={(e) => { if (e.pointerType === 'touch') lastTouchRef.current = Date.now() }}
                 tabIndex={0} role="region" aria-label="Planning défilant, thérapeutes par heure"
               >
-                <div className="sheet" style={{ width: sheetW, '--left': LEFT + 'px', '--nw': NW + 'px', '--okw': OKW + 'px', '--caw': CAW + 'px' }}>
+                <div className={'sheet' + (day.we ? ' we' : '')} style={{ width: sheetW, '--left': LEFT + 'px', '--nw': NW + 'px', '--okw': OKW + 'px', '--caw': CAW + 'px' }}>
                   <div className="hrow">
                     <div className="left">
                       <div className="hl-name">Thérapeute</div>
@@ -940,7 +1005,7 @@ function Planning({ me, users, setUsers, onLogout }) {
                     </div>
                     <div className="hours">
                       {Array.from({ length: NH }, (_, i) => (
-                        <HourCell key={i} label={tm((START + i) * 60).replace('H00', 'H')} cur={START + i === curH} hw={hw} pas={s.pas} />
+                        <HourCell key={i} label={tm((START + i) * 60).replace('H00', 'H')} cur={START + i === curH} hw={hw} pas={s.pas} pm={START + i >= 12} part={START + i === START ? 'Matin' : START + i === 12 ? 'Après-midi' : ''} />
                       ))}
                     </div>
                   </div>
@@ -968,6 +1033,13 @@ function Planning({ me, users, setUsers, onLogout }) {
                                 Ne travaille pas aujourd'hui
                               </div>
                             )}
+                            {(db.blocks || []).filter((x) => x.th === t.id && day.iso >= x.from && day.iso <= x.to).map((x) => (
+                              [['am', x.sm, Math.min(x.em, NOON)], ['pm', Math.max(x.sm, NOON), x.em]].filter(([, a, z]) => z > a).map(([k, a, z], i) => (
+                                <div key={x.id + k} className={'blkd ' + k} style={{ left: (a - START * 60) * ppm, width: (z - a) * ppm }} title={'Indisponible · ' + (k === 'am' ? 'matin' : 'après-midi') + ' ' + tm(x.sm) + ' – ' + tm(x.em) + (x.reason ? ' · ' + x.reason : '')}>
+                                  <span>{i === 0 || k === 'pm' ? 'Indisponible' + (x.reason ? ' · ' + x.reason : '') : ''}</span>
+                                </div>
+                              ))
+                            ))}
                           </div>
                         </div>
                       )
@@ -1102,16 +1174,16 @@ function Planning({ me, users, setUsers, onLogout }) {
                       <div className="bar"><i style={{ width: th.pct + '%' }} /><u style={{ left: '40%' }} /><u style={{ left: '80%' }} /></div>
                       <p className="note">{th.nextMsg}</p>
                       <div style={{ display: 'flex', gap: 8 }}>
-                        <button className="btn pr" style={{ flex: 1 }} onClick={() => { const el = document.getElementById('row-' + th.t.id); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }) }}>Voir son planning</button>
+                        <button className="btn pr" style={{ flex: 1 }} onClick={() => { const el = document.getElementById((isPer ? 'prow-' : 'row-') + th.t.id); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }) }}>Voir son planning</button>
                         <button className="btn" style={{ flex: 1 }} onClick={() => toggleOk(th.t.id)}>{th.t.ok ? 'Marquer absente' : 'Marquer présente'}</button>
                       </div>
                     </div>
                   )}
 
                   <div className="stat3">
-                    <div className="stat"><b>{num(caDay)}</b><span>CA du jour</span></div>
-                    <div className="stat"><b>{num(commDay)}</b><span>Commission du jour</span></div>
-                    <div className="stat"><b>{bkAll.length}</b><span>Réservations</span></div>
+                    <div className="stat"><b>{num(caDay)}</b><span>{isPer ? 'CA période' : 'CA du jour'}</span></div>
+                    <div className="stat"><b>{num(commDay)}</b><span>{isPer ? 'Commission période' : 'Commission du jour'}</span></div>
+                    <div className="stat"><b>{shownBks.length}</b><span>Réservations</span></div>
                   </div>
                   <div className="stat3 ctr">
                     <div className="stat ok" title="Thérapeutes qui travaillent ce jour"><b>{nOk}</b><span>OK</span></div>
@@ -1264,6 +1336,7 @@ function Planning({ me, users, setUsers, onLogout }) {
           sales={salesDay} onPickSale={(x) => openCounter(x)} onNewSale={() => openCounter()}
           onClose={() => setModal(null)} onSave={saveSale} onAddClient={addClient} onDelete={deleteSale} />
       )}
+      {modal && modal.type === 'blk' && <BlockModal db={db} setDb={setDb} today={clock.iso} date={s.date} onClose={() => setModal(null)} />}
       {modal && modal.type === 'cat' && <CatalogModal db={db} setDb={setDb} onClose={() => setModal(null)} />}
       {modal && modal.type === 'set' && <SettingsModal db={db} setDb={setDb} users={users} setUsers={setUsers} me={me} onClose={() => setModal(null)} onReset={resetDemo} />}
       {modal && modal.type === 'del' && (() => {
@@ -1393,7 +1466,7 @@ function Planning({ me, users, setUsers, onLogout }) {
           onPick={(iso) => { goDate(iso); setPop(null) }} onClose={() => setPop(null)} />
       )}
       {pop && pop.type === 'view' && (
-        <ViewMenu pop={pop} view={s.view} onPick={setView} onCatalog={() => { setPop(null); setModal({ type: 'cat' }) }} onClose={() => setPop(null)} />
+        <ViewMenu pop={pop} view={s.view} onPick={setView} onCatalog={() => { setPop(null); setModal({ type: 'cat' }) }} onBlock={() => { setPop(null); setModal({ type: 'blk' }) }} onClose={() => setPop(null)} />
       )}
 
       {toast && <div className={'toast ' + toast.kind} role="status" key={toast.k}>{toast.msg}</div>}

@@ -285,7 +285,7 @@ export const CL = [
 ];
 
 // ===================== Planning =====================
-export const START = 6, END = 22, NH = END - START;      // plage horaire affichée : 06H → 22H
+export const START = 6, END = 22, NH = END - START, NOON = 12 * 60;      // plage horaire affichée : 06H → 22H
 export const ZOOM = { min: 48, max: 480, def: 132 };      // pixels par heure
 export const PAS = [
   { k: 60, l: '1 h' }, { k: 15, l: '15 min' }, { k: 5, l: '5 min' }, { k: 1, l: '1 min' }
@@ -663,7 +663,7 @@ const OLD_MC = { '706100': 'MASSAGE', '707100': 'PRODUITS DE BEAUTE', '706200': 
 export function migrateDb(o) {
   const d = catalogDefaults()
   const fresh = !o.families
-  const out = { ...o, sales: o.sales || [] }
+  const out = { ...o, sales: o.sales || [], blocks: o.blocks || [] }
   if (fresh) {
     out.groups = d.groups; out.types = d.types; out.mcs = d.mcs; out.families = d.families; out.tva = d.tva
     if (!o.levels || o.levels.join('|') === 'Public|Fidélité|Partenaire') out.levels = d.levels

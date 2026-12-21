@@ -43,7 +43,7 @@ export function CalendarPop({ pop, calM, setCalM, date, today, countBy, onPick, 
 }
 
 // Menu « période affichée » (semaine, quinzaine, 3 semaines, mois, trimestre, semestre, année)
-export function ViewMenu({ pop, view, onPick, onCatalog, onClose }) {
+export function ViewMenu({ pop, view, onPick, onCatalog, onBlock, onClose }) {
   return (
     <>
       <div className="popbk" onClick={onClose} />
@@ -62,6 +62,11 @@ export function ViewMenu({ pop, view, onPick, onCatalog, onClose }) {
         <button type="button" role="menuitem" className="vi tarif" onClick={onCatalog}>
           <Ic><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></Ic>
           <span><b>Vue Tarif</b><small>Produits, codes et niveaux de prix</small></span>
+          <Ic size={15} sw={2.4}><path d="M9 5l7 7-7 7" /></Ic>
+        </button>
+        <button type="button" role="menuitem" className="vi block" onClick={onBlock}>
+          <Ic><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></Ic>
+          <span><b>Blocage thérapeute</b><small>Dates et heures où elle ne travaille pas</small></span>
           <Ic size={15} sw={2.4}><path d="M9 5l7 7-7 7" /></Ic>
         </button>
       </div>
