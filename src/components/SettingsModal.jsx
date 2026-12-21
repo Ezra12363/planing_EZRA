@@ -1,15 +1,36 @@
 import { useState } from 'react'
 import { backdrop } from './backdrop'
-import { CURRENCIES, getRates, setRate, resetRates, useCurrency } from '../currency'
-import { INVOICE_MODES, ROLES, ACTS, NATIONS, FLAGS, docNo, resNo, dayInfo, tm } from '../data'
+import { CURRENCIES, getRates, getMeta, setRate, resetRates, setAutoRates, refreshRates, rateDateTxt, useCurrency } from '../currency'
+import { INVOICE_MODES, ROLES, ACTS, FLAGS, countryOptions, docNo, resNo, dayInfo, tm } from '../data'
+import { ibanClean, ibanFormat, ibanValid, ibanPlaceholder, IBAN_LEN } from '../iban'
 
 function Fld({ label, children }) {
   return <div className="fld"><label>{label}</label>{children}</div>
 }
 
+// Champ IBAN alphanumérique : MGXX – XXXX – XXXX – XXXX – XXXX – XXXX – XXX (Madagascar) · FRXX – … (France)
+function IbanFld({ label, cc, value, onChange }) {
+  const clean = ibanClean(value), shown = ibanFormat(value)
+  const want = IBAN_LEN[clean.slice(0, 2)] || IBAN_LEN[cc] || 0
+  const ch = (e) => {
+    let c = ibanClean(e.target.value)
+    if (c === clean && e.target.value.length < shown.length) c = clean.slice(0, -1)    // retour arrière sur un séparateur
+    onChange(c)
+  }
+  const st = clean.length <= 4 ? '' : (want && clean.length < want) ? clean.length + ' / ' + want + ' caractères' : (!want && clean.length < 15) ? '' : ibanValid(clean) ? '✓ IBAN valide' : '⚠ Clé de contrôle incorrecte : vérifiez la saisie'
+  return (
+    <Fld label={label}>
+      <input value={shown} onChange={ch} placeholder={ibanPlaceholder(cc)} spellCheck="false" autoCapitalize="characters" autoComplete="off" style={{ fontVariantNumeric: 'tabular-nums', letterSpacing: '.02em' }} />
+      {st ? <small className={'hint2' + (st.startsWith('⚠') ? ' bad' : st.startsWith('✓') ? ' good' : '')}>{st}</small> : null}
+    </Fld>
+  )
+}
+
 export default function SettingsModal({ db, setDb, users, setUsers, me, onClose, onReset }) {
   useCurrency()
   const rates = getRates()
+  const meta = getMeta()
+  const cty = countryOptions()
   const st = db.settings
   const set = (o) => setDb((p) => ({ ...p, settings: { ...p.settings, ...o } }))
   const co = (o) => setDb((p) => ({ ...p, settings: { ...p.settings, company: { ...p.settings.company, ...o } } }))
@@ -59,19 +80,39 @@ export default function SettingsModal({ db, setDb, users, setUsers, me, onClose,
                 {INVOICE_MODES.map((m) => <option key={m.k} value={m.k}>{m.l} — {m.t}</option>)}
               </select>
             </Fld>
+            <Fld label="Format Réduite : libellé de la quantité">
+              <select value={st.redQty || 'LIBRE'} onChange={(e) => set({ redQty: e.target.value })}>
+                <option value="LIBRE">LIBRE</option><option value="Dans une liste">Dans une liste</option>
+              </select>
+            </Fld>
+            <p className="note">Détaillé et Simplifié : lignes regroupées par code main courante, dans l'ordre du tableau des codes MC (jamais par ordre de saisie ni alphabétique).</p>
           </section>
 
           <section className="msec">
             <h3>Devises : taux de change</h3>
+            <label className="chk">
+              <input type="checkbox" checked={!!meta.auto} onChange={(e) => { setAutoRates(e.target.checked); setRk((k) => k + 1) }} />
+              Suivre automatiquement le taux du jour
+            </label>
             <div className="grid g2">
               {CURRENCIES.filter((c) => c.code !== 'MGA').map((c) => (
-                <Fld key={c.code + rk} label={'1 ' + c.code + ' = … MGA'}>
+                <Fld key={c.code + rk} label={'1 ' + c.code + ' = … MGA' + (meta.manual[c.code] ? ' · modifié à la main' : meta.auto ? ' · auto' : '')}>
                   <input type="number" inputMode="decimal" min="0" step="any" defaultValue={rates[c.code]} onChange={(e) => setRate(c.code, +e.target.value)} />
                 </Fld>
               ))}
             </div>
-            <p className="note">Taux indicatifs à mettre à jour. Les données restent enregistrées en MGA ; seule la devise choisie en haut de l'écran change l'affichage.</p>
-            <button className="btn" type="button" onClick={() => { resetRates(); setRk((k) => k + 1) }}>Rétablir les taux par défaut</button>
+            <p className="note">
+              Taux du {rateDateTxt()}{meta.status === 'ok' ? ' (mis à jour automatiquement)' : meta.status === 'offline' ? ' · mise à jour automatique impossible (hors connexion) : derniers taux conservés' : ''}.
+              Les taux se modifient toujours à la main ; une devise modifiée à la main n'est plus écrasée par le taux du jour. Les données restent enregistrées en MGA ; seule la devise choisie en haut de l'écran change l'affichage.
+              Sur le ticket et la facture en devise : « Valeur Devise de {st.rateSrc || 'BFMadagascar'} du {rateDateTxt()} » et le montant en lettres.
+            </p>
+            <div className="grid g2">
+              <Fld label="Source imprimée du taux"><input value={st.rateSrc || ''} onChange={(e) => set({ rateSrc: e.target.value })} placeholder="BFMadagascar" /></Fld>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+              <button className="btn" type="button" onClick={async () => { await refreshRates(true); setRk((k) => k + 1) }}>Actualiser maintenant</button>
+              <button className="btn" type="button" onClick={() => { resetRates(); setRk((k) => k + 1) }}>Rétablir les taux par défaut</button>
+            </div>
           </section>
 
           <section className="msec">
@@ -82,7 +123,12 @@ export default function SettingsModal({ db, setDb, users, setUsers, me, onClose,
               <Fld label="Activité"><input value={st.company.tag} onChange={(e) => co({ tag: e.target.value })} /></Fld>
               <Fld label="Pays d'installation du logiciel">
                 <select value={st.company.country || 'MG'} onChange={(e) => co({ country: e.target.value })}>
-                  {[...NATIONS].sort((x, y) => x.n.localeCompare(y.n, 'fr')).map((x) => <option key={x.k} value={x.k}>{x.n}</option>)}
+                  <optgroup label="Pays principaux">
+                    {cty.first.map((x) => <option key={x.k} value={x.k}>{x.n}</option>)}
+                  </optgroup>
+                  <optgroup label="Autres pays (A–Z)">
+                    {cty.rest.map((x) => <option key={x.k} value={x.k}>{x.n}</option>)}
+                  </optgroup>
                 </select>
                 <small className="hint2">Sa nationalité ({FLAGS[st.company.country || 'MG'].lab}) passe toujours en premier dans la liste des nationalités.</small>
               </Fld>
@@ -98,9 +144,9 @@ export default function SettingsModal({ db, setDb, users, setUsers, me, onClose,
               <Fld label="RCS"><input value={st.company.rcs || ''} onChange={(e) => co({ rcs: e.target.value })} /></Fld>
             </div>
             <div className="grid g1" style={{ marginTop: 8 }}>
-              <Fld label="RIB N°1 (IBAN Gasy)"><input value={st.company.rib1 || ''} onChange={(e) => co({ rib1: e.target.value })} /></Fld>
-              <Fld label="RIB N°2 (IBAN Vazaha)"><input value={st.company.rib2 || ''} onChange={(e) => co({ rib2: e.target.value })} /></Fld>
-              <Fld label="RIB N°3 (IBAN…)"><input value={st.company.rib3 || ''} onChange={(e) => co({ rib3: e.target.value })} /></Fld>
+              <IbanFld label="RIB N°1 (IBAN Gasy)" cc="MG" value={st.company.rib1} onChange={(v) => co({ rib1: v })} />
+              <IbanFld label="RIB N°2 (IBAN Vazaha)" cc="FR" value={st.company.rib2} onChange={(v) => co({ rib2: v })} />
+              <IbanFld label="RIB N°3 (IBAN…)" cc="XX" value={st.company.rib3} onChange={(v) => co({ rib3: v })} />
               <Fld label="Message sur facture et ticket">
                 <textarea rows={2} value={st.msg || ''} onChange={(e) => set({ msg: e.target.value })} placeholder="Joyeux NOËL, BONNE ANNÉE 2027, PÂQUES…" />
               </Fld>
@@ -147,7 +193,7 @@ export default function SettingsModal({ db, setDb, users, setUsers, me, onClose,
 
           <section className="msec">
             <h3>Données</h3>
-            <button className="btn danger" onClick={onReset}>Réinitialiser les données de démonstration</button>
+            {ROLES[me.role].admin ? <button className="btn danger" onClick={onReset}>Réinitialiser les données de démonstration</button> : <p className="note">Réservé au Superviseur.</p>}
             <p className="note" style={{ marginTop: 6 }}>Remet les réservations, les produits et les numéros à zéro.</p>
           </section>
         </div>

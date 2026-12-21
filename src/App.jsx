@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   FLAGS, PAY, START, END, NH, ZOOM, PAS, STATUS, SORTS, TIERS, LV, ROLES, USERS0, ACTS, hh,
   fmt, num, ar, pct, tm, tmc, durTxt, docNo, tkNo, resNo, SETTINGS0, EMPLOYEES0, tierOf, levelOf, mgNow, addDays, dayInfo, VIEWS, viewRange, mondayOf, MONTHS,
-  totals, syncMain, bookingAmt, lineFields, newId, seedDb
+  totals, syncMain, bookingAmt, lineFields, newId, seedDb, migrateDb, COUNTER_ID, COUNTER_CL
 } from './data'
 import BookingModal from './components/BookingModal'
 import CatalogModal from './components/CatalogModal'
@@ -11,7 +11,7 @@ import Login from './components/Login'
 import Tip from './components/Tip'
 import { CalendarPop, ViewMenu } from './components/Pops'
 import { backdrop } from './components/backdrop'
-import { CURRENCIES, CUR_FLAGS, setCurrency, useCurrency } from './currency'
+import { CURRENCIES, CUR_FLAGS, setCurrency, useCurrency, refreshRates } from './currency'
 
 const KEY = 'planning-therapeutes-v4'
 // Numérotation CONTINUE : le compteur ne repart jamais à zéro, seule l'année change (2026 → 2027)
@@ -35,9 +35,10 @@ const withResNos = (o) => {
   const settings = { ...SETTINGS0, ...o.settings, company: { ...SETTINGS0.company, ...(o.settings || {}).company } }
   return { ...o, counters: c, settings, bks: o.bks.map((x) => ({ ...x, no: x.no || nos.get(x.id), noYear: x.noYear || +String(x.date).slice(0, 4) })) }
 }
-const load = () => { try { const o = JSON.parse(localStorage.getItem(KEY)); return o && o.v === 4 ? withResNos(o) : null } catch { return null } }
+const load = () => { try { const o = JSON.parse(localStorage.getItem(KEY)); return o && o.v === 4 ? migrateDb(withResNos(o)) : null } catch { return null } }
 const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)) } catch { /* stockage indisponible */ } }
 
+const norm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const parseTime = (v) => { const [h, m] = String(v).split(':').map(Number); return (h || 0) * 60 + (m || 0) }
 const Field2 = ({ label, children }) => <div className="fld"><label>{label}</label>{children}</div>
 
@@ -105,6 +106,10 @@ function Planning({ me, users, setUsers, onLogout }) {
   const [drag, setDrag] = useState(null)
   const [modal, setModal] = useState(null)
   const [toast, setToast] = useState(null)
+  const [sq, setSq] = useState('')             // recherche : client, thérapeute, quartier, n° de réservation / ticket
+  const [sOpen, setSOpen] = useState(false)
+  const [sHi, setSHi] = useState(0)
+  const [hiBk, setHiBk] = useState(null)       // réservation trouvée (clignote quelques secondes)
   const dragRef = useRef(null)
   const panRef = useRef(null)
   const scrollRef = useRef(null)
@@ -118,6 +123,7 @@ function Planning({ me, users, setUsers, onLogout }) {
   const laneDown = useRef(null)
 
   useEffect(() => save(db), [db])
+  useEffect(() => { refreshRates() }, [])        // taux de change du jour (si le mode automatique est actif)
   useEffect(() => { const i = setInterval(() => setClock(mgNow()), 20000); return () => clearInterval(i) }, [])
   useEffect(() => {
     if (!toast) return
@@ -198,7 +204,11 @@ function Planning({ me, users, setUsers, onLogout }) {
   const nArr = bkAll.filter((b) => b.st === 'arr').length
   const nDone = bkAll.filter((b) => b.st === 'done').length
   const nUnpaid = bkAll.filter((b) => !b.pay).length
-  const caDay = bkAll.reduce((a, b) => a + b.amt, 0)
+  // DISPO = thérapeutes OK sans réservation : à l'instant même (aujourd'hui) ou toute la journée (autre jour)
+  const busyNow = new Set(bkAll.filter((b) => !isToday || (b.sm <= clock.min && clock.min < b.sm + b.dm)).map((b) => b.th))
+  const nDispo = db.th.filter((t) => t.ok && !busyNow.has(t.id)).length
+  const salesDay = (db.sales || []).filter((x) => x.date === day.iso)
+  const caDay = bkAll.reduce((a, b) => a + b.amt, 0) + salesDay.reduce((a, x) => a + totals(x.lines).ttc, 0)
   const commDay = bkAll.reduce((a, b) => a + (b.amt * TIERS[tierOf(b.t ? b.t.ca : 0)].rate) / 100, 0)
 
   const laneBg = useMemo(() => {
@@ -219,7 +229,8 @@ function Planning({ me, users, setUsers, onLogout }) {
   // ----- classements / fiches -----
   const rankTh = db.th.filter((t) => t.ok).sort((a, b) => b.ca - a.ca)
   const clView = (c) => { const lv = levelOf(c.ca); return { lvCls: LV[lv].c, lvName: LV[lv].n, caTxt: num(c.ca), stamps: c.visits % 10 } }
-  const rankCl = db.clients.slice().sort((a, b) => b.ca - a.ca).slice(0, 7)
+  const rankCl = db.clients.filter((c) => c.id !== COUNTER_ID).sort((a, b) => b.ca - a.ca).slice(0, 7)
+  const counterCl = db.clients.find((c) => c.id === COUNTER_ID) || COUNTER_CL
 
   let cl = null
   if (s.selCl) {
@@ -293,7 +304,7 @@ function Planning({ me, users, setUsers, onLogout }) {
   }
   const mkMain = (dm) => {
     const pr = db.catalog.find((x) => x.unit === 'h') || db.catalog[0]
-    return { ...lineFields(pr, 0, db.tva), lvl: 0, qty: Math.round((dm / 60) * 100) / 100, disc: 0, main: true }
+    return { ...lineFields(pr, 0, db), lvl: 0, qty: Math.round((dm / 60) * 100) / 100, disc: 0, main: true }
   }
   const patchBk = (id, fn) => setDb((p) => ({ ...p, bks: p.bks.map((x) => (x.id === id ? fn(x) : x)) }))
 
@@ -424,8 +435,7 @@ function Planning({ me, users, setUsers, onLogout }) {
     let { sm, dm, th: tid } = g.orig
     if (g.mode === 'move') {
       sm = Math.max(lo, Math.min(hi - dm, Math.round((m - g.grab) / step) * step))
-      const r = rowsRef.current.getBoundingClientRect()
-      tid = thSorted[Math.max(0, Math.min(nTh - 1, Math.floor((e.clientY - r.top) / (r.height / nTh))))].id
+      // la réservation reste sur la ligne de SON thérapeute : déplacement horizontal (heure) uniquement
     } else if (g.mode === 'r') {
       dm = Math.max(step, Math.min(hi, Math.round(m / step) * step) - sm)
     } else {
@@ -436,8 +446,6 @@ function Planning({ me, users, setUsers, onLogout }) {
     const sc = scrollRef.current, R = sc.getBoundingClientRect()
     if (e.clientX > R.right - 48) sc.scrollLeft += 16
     else if (e.clientX < R.left + (LEFT + 48) * uiScale()) sc.scrollLeft -= 16
-    if (e.clientY > R.bottom - 70) sc.scrollTop += 12
-    else if (e.clientY < R.top + 90) sc.scrollTop -= 12
     const err = canPlace(g.id, tid, sm, dm, g.date)
     g.last = { sm, dm, th: tid, err }
     setDrag((pv) => (pv && pv.sm === sm && pv.dm === dm && pv.th === tid && pv.x === e.clientX && pv.y === e.clientY
@@ -580,6 +588,84 @@ function Planning({ me, users, setUsers, onLogout }) {
     const nx = NEXT_ST[b.st]
     if (nx) { patchBk(b.id, (x) => ({ ...x, st: nx })); flash(STATUS[nx].n + ' : ' + (b.c ? b.c.name : '')) }
   }
+  // ----- RECHERCHE (client · thérapeute · quartier · n° de réservation / ticket / facture) -----
+  const found = useMemo(() => {
+    const q = norm(sq).trim()
+    if (!q) return []
+    const out = []
+    db.th.filter((t) => norm(t.name + ' ' + t.zone + ' ' + t.tel).includes(q)).slice(0, 5)
+      .forEach((t) => out.push({ k: 'th', id: t.id, a: t.name, b: t.age + ' ans · ' + (t.ok ? 'OK' : 'OUT') + ' · ' + t.zone }))
+    db.clients.filter((c) => norm(c.name + ' ' + c.tel).includes(q)).slice(0, 5)
+      .forEach((c) => out.push({ k: 'cl', id: c.id, a: c.name, b: c.tel }))
+    const cm = new Map(db.clients.map((c) => [c.id, c])), tm2 = new Map(db.th.map((t) => [t.id, t]))
+    db.bks.filter((b) => {
+      const c = cm.get(b.cl), t = tm2.get(b.th)
+      const no = (b.no ? resNo(db.settings.resPre, b.noYear || db.settings.year, b.no) : '') + ' ' + (b.tk ? docNo(db.settings.tkPre, b.tkYear || db.settings.year, b.tk) : '') + ' ' + (b.fct ? docNo(db.settings.fctPre, b.fctYear || db.settings.year, b.fct) : '')
+      return norm([c && c.name, t && t.name, b.q, no].join(' ')).includes(q)
+    }).sort((a, b) => (a.date === s.date ? 0 : 1) - (b.date === s.date ? 0 : 1) || a.date.localeCompare(b.date) || a.sm - b.sm)
+      .slice(0, 8)
+      .forEach((b) => out.push({ k: 'bk', id: b.id, b, a: (cm.get(b.cl) || {}).name || '?', b2: dayInfo(b.date).dm + ' · ' + tm(b.sm) + ' · ' + ((tm2.get(b.th) || {}).name || '?') + (b.q ? ' · ' + b.q : '') }))
+    return out
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sq, db.bks, db.clients, db.th, s.date])
+  const pickFound = (r) => {
+    setSOpen(false)
+    if (r.k === 'th') {
+      setS((p) => ({ ...p, panel: 'summary', tab: 'th', selTh: r.id }))
+      setTimeout(() => { const el = document.getElementById('row-' + r.id); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, 60)
+    } else if (r.k === 'cl') {
+      setS((p) => ({ ...p, panel: 'client', selCl: r.id, tip: null }))
+    } else {
+      goDate(r.b.date)
+      setS((p) => ({ ...p, panel: 'client', selCl: r.b.cl, tip: null }))
+      setHiBk(r.b.id)
+      setTimeout(() => {
+        const el = document.getElementById('row-' + r.b.th)
+        if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        if (scrollRef.current) scrollRef.current.scrollTo({ left: Math.max(0, (r.b.sm - START * 60) * ppm - 140), behavior: 'smooth' })
+      }, 120)
+      setTimeout(() => setHiBk(null), 5000)
+    }
+  }
+  const searchKey = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setSOpen(true); setSHi((h) => Math.min(found.length - 1, h + 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setSHi((h) => Math.max(0, h - 1)) }
+    else if (e.key === 'Enter') { e.preventDefault(); if (found[sHi]) pickFound(found[sHi]) }
+    else if (e.key === 'Escape') { setSOpen(false); if (!sq) e.currentTarget.blur(); else setSq('') }
+  }
+
+  // ----- VENTE COMPTOIR DIRECT : facturation sans réservation -----
+  const newSale = () => ({
+    id: newId(), counter: true, date: clock.iso, sm: clock.min, dm: 0, th: '', cl: COUNTER_ID, q: '', km: '', st: 'pay', pay: 'cash', payNo: '', txn: '',
+    tk: null, tkYear: null, fct: null, fctYear: null, fctAt: '', mode: db.settings.defMode, lines: []
+  })
+  const openCounter = (sale) => setModal({ type: 'cd', init: sale ? { ...sale, lines: sale.lines.map((l) => ({ ...l })) } : newSale() })
+  const saveSale = (f, issue, keep) => {
+    if (!f.lines.length) return { err: 'Ajoutez au moins une ligne.' }
+    if (!f.cl) return { err: 'Choisissez un client.' }
+    const y = db.settings.year
+    const c = { tk: db.counters.tk || 0, fct: db.counters.fct || 0 }
+    const b = { ...f, counter: true, st: f.pay ? 'pay' : 'res' }
+    const noTk = !b.tk, noFct = issue && !b.fct
+    if (noTk) { c.tk += 1; b.tk = c.tk; b.tkYear = y }
+    if (noFct) { c.fct += 1; b.fct = c.fct; b.fctYear = y; b.fctAt = clock.txt }
+    setDb((p) => ({
+      ...p, counters: { ...p.counters, tk: c.tk, fct: c.fct },
+      sales: (p.sales || []).some((x) => x.id === b.id) ? p.sales.map((x) => (x.id === b.id ? b : x)) : [...(p.sales || []), b]
+    }))
+    if (!keep) setModal(null)
+    flash((noFct ? 'Facture émise · ' + docNo(db.settings.fctPre, y, b.fct) : 'Vente comptoir enregistrée') + (noTk ? ' · ' + tkNo(y, b.tk) : ''))
+    return { err: '', b }
+  }
+  const deleteSale = (id) => {
+    const b = (db.sales || []).find((x) => x.id === id)
+    if (!b) return setModal(null)
+    if (b.fct) return flash('Facture ' + docNo(db.settings.fctPre, b.fctYear, b.fct) + ' déjà émise : suppression impossible.', 'err')
+    if (!window.confirm('Supprimer cette vente comptoir ?')) return
+    setDb((p) => ({ ...p, sales: p.sales.filter((x) => x.id !== id) }))
+    setModal(null)
+    flash('Vente comptoir supprimée.')
+  }
   const addClient = (c) => {
     const id = 'c' + Date.now().toString(36)
     setDb((p) => ({ ...p, clients: [...p.clients, { id, visits: 0, ca: 0, fav: 'cash', ...c }] }))
@@ -677,7 +763,7 @@ function Planning({ me, users, setUsers, onLogout }) {
           {role.cat && <button className="rbtn" aria-label="Produits et tarifs" title="Produits et tarifs (codes MC, famille, TVA, niveaux de prix)" onClick={() => setModal({ type: 'cat' })}>
             <Icon size={22}><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" /><circle cx="7.5" cy="7.5" r="1.3" /></Icon>
           </button>}
-          {role.admin && <button className="rbtn" aria-label="Réglages" title="Réglages (numérotation, entreprise)" onClick={() => setModal({ type: 'set' })}>
+          {role.ca && <button className="rbtn bottom" aria-label="Réglages" title="Réglages : numérotation, facture, devises, entreprise, utilisateurs" onClick={() => setModal({ type: 'set' })}>
             <Icon size={22}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></Icon>
           </button>}
         </nav>
@@ -685,10 +771,36 @@ function Planning({ me, users, setUsers, onLogout }) {
         <div className="main">
           <header className="top">
             <div className="brand">{db.settings.company.name}<small>{db.settings.company.licence}</small></div>
-            <label className="search">
-              <Icon sw={2.2}><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></Icon>
-              <input type="search" placeholder="Rechercher client, thérapeute, quartier" aria-label="Rechercher" />
-            </label>
+            <div className="searchwrap">
+              <label className="search">
+                <Icon sw={2.2}><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></Icon>
+                <input
+                  type="search" placeholder="Rechercher client, thérapeute, quartier" aria-label="Rechercher" autoComplete="off" value={sq}
+                  role="combobox" aria-expanded={sOpen && !!sq} aria-controls="search-res"
+                  onChange={(e) => { setSq(e.target.value); setSHi(0); setSOpen(true) }}
+                  onFocus={() => setSOpen(true)} onBlur={() => setTimeout(() => setSOpen(false), 160)} onKeyDown={searchKey}
+                />
+              </label>
+              {sOpen && sq.trim() && (
+                <div className="sres" id="search-res" role="listbox" onMouseDown={(e) => e.preventDefault()}>
+                  {found.length === 0 && <div className="ssn">Aucun résultat pour « {sq} »</div>}
+                  {['th', 'cl', 'bk'].map((k) => {
+                    const rows = found.map((r, i) => ({ r, i })).filter((x) => x.r.k === k)
+                    if (!rows.length) return null
+                    return (
+                      <div key={k}>
+                        <div className="sgh">{k === 'th' ? 'Thérapeutes' : k === 'cl' ? 'Clients' : 'Réservations'}</div>
+                        {rows.map(({ r, i }) => (
+                          <button type="button" role="option" aria-selected={i === sHi} key={k + r.id} className={i === sHi ? 'on' : ''} onMouseEnter={() => setSHi(i)} onClick={() => pickFound(r)}>
+                            <b>{r.a}</b><small>{r.k === 'bk' ? r.b2 : r.b}</small>
+                          </button>
+                        ))}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
             <div className="kpis">
               <div className="kpi"><b>{nRes}</b><span>Réservées</span></div>
               <div className="kpi"><b>{nPaid}</b><span>Payées</span></div>
@@ -720,8 +832,9 @@ function Planning({ me, users, setUsers, onLogout }) {
                   Planning des thérapeutes
                   <small>
                     {day.dow} {day.dm}/{day.iso.slice(2, 4)} · {nTh} thérapeutes
-                    <span className="wk ok" title="Thérapeutes qui travaillent ce jour"><i />{nOk} travaille{nOk > 1 ? 'nt' : ''}</span>
-                    <span className="wk no" title="Thérapeutes qui ne travaillent pas ce jour"><i />{nOff} ne travaille{nOff > 1 ? 'nt' : ''} pas</span>
+                    <span className="wk ok" title="OK : thérapeutes qui travaillent ce jour"><i />{nOk} OK</span>
+                    <span className="wk no" title="OUT : thérapeutes qui ne travaillent pas ce jour"><i />{nOff} OUT</span>
+                    <span className="wk dp" title={isToday ? 'DISPO : thérapeutes OK libres en ce moment' : 'DISPO : thérapeutes OK sans réservation ce jour'}><i />{nDispo} DISPO</span>
                   </small>
                 </h1>
                 <div className="grp">
@@ -759,6 +872,7 @@ function Planning({ me, users, setUsers, onLogout }) {
                     ))}
                   </div>
                 </div>
+                <button className="btn blue" onClick={() => openCounter()} title="Vente Comptoir Direct : facturation sans réservation">Vente comptoir</button>
                 <button className="btn pr" onClick={newBtn}>+ Réservation</button>
                 <button className="ibtn optbtn" aria-expanded={optOpen} onClick={() => setOptOpen((o) => !o)}>
                   Options <Icon size={14} sw={2.6}>{optOpen ? <path d="M6 15l6-6 6 6" /> : <path d="M6 9l6 6 6-6" />}</Icon>
@@ -821,7 +935,7 @@ function Planning({ me, users, setUsers, onLogout }) {
                   <div className="hrow">
                     <div className="left">
                       <div className="hl-name">Thérapeute</div>
-                      <div className="hl-ok" title={nOk + ' travaillent · ' + nOff + ' ne travaillent pas'}>OK</div>
+                      <div className="hl-ok" title={nOk + ' OK · ' + nOff + ' OUT · ' + nDispo + ' DISPO'}>OK</div>
                       {showCA && <div className="hl-ca">CA jour</div>}
                     </div>
                     <div className="hours">
@@ -868,7 +982,7 @@ function Planning({ me, users, setUsers, onLogout }) {
                         return (
                           <div
                             key={b.id} role="button" tabIndex={0} data-booking="1"
-                            className={'blk ' + b.st + (s.filter !== 'all' && s.filter !== b.st ? ' dim' : '') + (dragging ? ' drg' : '') + (s.selBk === b.id && s.selBy === 'touch' ? ' sel' : '') + (b.bad ? ' bad' : '') + (w < 110 ? ' nar' : '') + (w < 56 ? ' tiny' : '')}
+                            className={'blk ' + b.st + (s.filter !== 'all' && s.filter !== b.st ? ' dim' : '') + (dragging ? ' drg' : '') + (s.selBk === b.id && s.selBy === 'touch' ? ' sel' : '') + (b.bad ? ' bad' : '') + (hiBk === b.id ? ' found' : '') + (w < 110 ? ' nar' : '') + (w < 56 ? ' tiny' : '')}
                             style={{
                               left: (b.sm - START * 60) * ppm + 2, width: Math.max(6, w - 4),
                               top: 'calc(' + rowIdx[b.th] + ' * 100% / ' + nTh + ' + 3px)', height: 'calc(100% / ' + nTh + ' - 6px)'
@@ -999,9 +1113,10 @@ function Planning({ me, users, setUsers, onLogout }) {
                     <div className="stat"><b>{num(commDay)}</b><span>Commission du jour</span></div>
                     <div className="stat"><b>{bkAll.length}</b><span>Réservations</span></div>
                   </div>
-                  <div className="stat3 two">
-                    <div className="stat ok"><b>{nOk}</b><span>Miasa · travaillent</span></div>
-                    <div className="stat no"><b>{nOff}</b><span>Tsy miasa · ne travaillent pas</span></div>
+                  <div className="stat3 ctr">
+                    <div className="stat ok" title="Thérapeutes qui travaillent ce jour"><b>{nOk}</b><span>OK</span></div>
+                    <div className="stat no" title="Thérapeutes qui ne travaillent pas ce jour"><b>{nOff}</b><span>OUT</span></div>
+                    <div className="stat dp" title={isToday ? 'Thérapeutes OK libres en ce moment' : 'Thérapeutes OK sans réservation ce jour'}><b>{nDispo}</b><span>DISPO</span></div>
                   </div>
                   <div className="tabs" role="tablist">
                     <button className={on(s.tab === 'th')} onClick={set({ tab: 'th' })} role="tab" aria-selected={s.tab === 'th'}>Par thérapeute</button>
@@ -1045,6 +1160,10 @@ function Planning({ me, users, setUsers, onLogout }) {
                   {s.tab === 'cl' && (
                     <>
                       <p className="note">CA cumulé depuis l'inscription. Le niveau de la carte de fidélité suit ce cumul.</p>
+                      <button className="li cdl" onClick={() => openCounter()}>
+                        <span className="r1"><span className="rk">★</span><span className="nm">{counterCl.name}</span><span className="chip t2">Vente directe</span></span>
+                        <span className="note">Facturation sans réservation · {salesDay.length} vente{salesDay.length > 1 ? 's' : ''} aujourd'hui</span>
+                      </button>
                       {rankCl.map((c, i) => {
                         const v = clView(c)
                         return (
@@ -1139,6 +1258,11 @@ function Planning({ me, users, setUsers, onLogout }) {
 
       {modal && modal.type === 'bk' && (
         <BookingModal init={modal.init} isNew={modal.isNew} db={db} onClose={() => setModal(null)} onSave={saveBooking} onAddClient={addClient} onDelete={(id) => askCancel(id, modal)} />
+      )}
+      {modal && modal.type === 'cd' && (
+        <BookingModal key={modal.init.id} counter init={modal.init} isNew={!(db.sales || []).some((x) => x.id === modal.init.id)} db={db}
+          sales={salesDay} onPickSale={(x) => openCounter(x)} onNewSale={() => openCounter()}
+          onClose={() => setModal(null)} onSave={saveSale} onAddClient={addClient} onDelete={deleteSale} />
       )}
       {modal && modal.type === 'cat' && <CatalogModal db={db} setDb={setDb} onClose={() => setModal(null)} />}
       {modal && modal.type === 'set' && <SettingsModal db={db} setDb={setDb} users={users} setUsers={setUsers} me={me} onClose={() => setModal(null)} onReset={resetDemo} />}

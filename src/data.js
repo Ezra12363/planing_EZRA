@@ -222,6 +222,12 @@ const BG = Object.assign({
   YT:'linear-gradient(90deg,#0055A4 0 33.3%,#fff 33.3% 66.6%,#EF4135 66.6%)'
 }, { US: CUR_FLAGS.US, CH: CUR_FLAGS.CH, JP: CUR_FLAGS.JP })
 export const FLAGS = Object.fromEntries(NATIONS.map((x) => [x.k, { n: x.n, lab: x.lab, bg: BG[x.k] || NEUTRAL }]))
+// Pays d'installation du logiciel (Réglages) : ces pays passent d'abord, dans cet ordre, puis tous les autres de A à Z
+export const COUNTRY_FIRST = ['MG', 'FR', 'CH', 'GB', 'US', 'CA', 'DE', 'CN', 'ES', 'IT', 'BE', 'NO']
+export const countryOptions = () => ({
+  first: COUNTRY_FIRST.map((k) => NATIONS.find((x) => x.k === k)).filter(Boolean),
+  rest: NATIONS.filter((x) => !COUNTRY_FIRST.includes(x.k)).sort((a, b) => a.n.localeCompare(b.n, 'fr'))
+})
 // nationalités préférentielles (les 10 premières de la liste) — celle du pays d'installation passe toujours en 1er
 export const PREF_NAT = ['MG', 'FR', 'MU', 'KM', 'CN', 'IN', 'ZA', 'TH', 'VN', 'IT']
 export const nationOptions = (country) => {
@@ -262,6 +268,9 @@ export const TH0 = TH_RAW.map((r, i) => ({
   langs: i % 5 === 3 && r[3] === 'MG' ? [...LANG_FL.MG, 'Anglais'] : LANG_FL[r[3]],
   spec: [SPECS[i % 9], SPECS[(i * 4 + 3) % 9]], zone: ZONES[(i * 3) % 10]
 }));
+// Vente Comptoir Direct : facturation sans réservation — toujours 1er de la liste des clients
+export const COUNTER_ID = 'cd';
+export const COUNTER_CL = { id: COUNTER_ID, name: 'Client Comptoir Direct', fl: 'MG', tel: '—', visits: 0, ca: 0, fav: 'cash', counter: true };
 export const CL = [
   {id:'c1',name:'Rakoto Hery',fl:'MG',tel:'034 12 345 67',visits:18,ca:1980000,fav:'mvola'},
   {id:'c2',name:'Dupont Marie',fl:'FR',tel:'+33 6 12 34 56 78',visits:9,ca:1260000,fav:'visa'},
@@ -382,26 +391,108 @@ export function dayInfo(iso) {
 }
 
 // ===================== Catalogue (Préparation des produits à la vente) =====================
-export const LEVELS0 = ['Public', 'Fidélité', 'Partenaire'];       // plusieurs niveaux de prix
+// Hiérarchie : CODE DE REGROUPEMENT  ←  CODE MAIN COURANTE (MC)  ←  CODE FAMILLE  ←  PRODUIT (simple ou PACK)
+// L'ordre des tableaux = N° d'ordre (il commande l'ordre d'impression des lignes : MC par MC).
+export const LEVELS0 = ['Public', 'VIP', 'De gros'];       // 3 niveaux de prix TTC (on peut en ajouter)
 export const TVA0 = [
-  { code: 'T20', rate: 20, label: 'TVA normale 20 %' },
-  { code: 'T00', rate: 0,  label: 'Exonéré 0 %' }
+  { code: 'TVA 20%', rate: 20, label: '20%' },
+  { code: 'TVA 10%', rate: 10, label: '10%' },
+  { code: 'TVA 7%',  rate: 7,  label: '7%' },
+  { code: 'TVA 5,5%', rate: 5.5, label: '5,5%' },
+  { code: 'TVA 0%',  rate: 0,  label: '0%' }
 ];
-const svc = (id, code, label, fam = 'MAS') => ({ id, code, label, mc: '706100', fam, tva: 'T20', unit: 'h', prices: [100000, 90000, 80000] });
+export const GROUPS0 = [
+  { code: 'SPA', label: 'Spa' }, { code: 'PRODUITS DE BEAUTE', label: 'Produits de Beauté' }, { code: 'ANNEXE', label: 'Annexe' },
+  { code: 'HEBERGEMENT', label: 'Hébergement' }, { code: 'BOISSONS', label: 'Boissons' }
+];
+export const TYPES0 = ['LIQUIDE', 'SOLIDE', 'LIQUIDE & SOLIDE', 'SPA (BIEN-ETRE)', 'HEBERGEMENT', 'DIVERS', 'TAXES'];
+export const MCS0 = [
+  { code: 'MASSAGE', label: 'Massage', group: 'SPA' },
+  { code: 'SOINS', label: 'Soins', group: 'SPA' },
+  { code: 'PRODUITS DE BEAUTE', label: 'Produits de Beauté', group: 'PRODUITS DE BEAUTE' },
+  { code: 'SAVONS', label: 'Savons', group: 'PRODUITS DE BEAUTE' },
+  { code: 'MATERIEL', label: 'Matériel', group: 'ANNEXE' },
+  { code: 'BOISSONS', label: 'Boissons', group: 'BOISSONS' },
+  { code: 'DEPLACEMENT', label: 'Déplacement', group: 'SPA' }
+];
+export const FAMILIES0 = [
+  { code: 'MASSAGE', label: 'Massage', mc: 'MASSAGE', tva: 'TVA 20%', type: 'SPA (BIEN-ETRE)' },
+  { code: 'SOINS', label: 'Soins', mc: 'SOINS', tva: 'TVA 20%', type: 'SPA (BIEN-ETRE)' },
+  { code: 'BOISSONS SOFT', label: 'Boissons Soft', mc: 'BOISSONS', tva: 'TVA 20%', type: 'LIQUIDE' },
+  { code: 'BOISSONS ALCOOL', label: 'Boissons alcool', mc: 'BOISSONS', tva: 'TVA 20%', type: 'LIQUIDE' },
+  { code: 'PRODUITS BEAUTE', label: 'Produit de Beauté', mc: 'PRODUITS DE BEAUTE', tva: 'TVA 20%', type: 'LIQUIDE & SOLIDE' },
+  { code: 'SAVONS', label: 'Savons', mc: 'SAVONS', tva: 'TVA 20%', type: 'SOLIDE' },
+  { code: 'MATERIEL ONGLERIE', label: 'Matériel Onglerie', mc: 'MATERIEL', tva: 'TVA 20%', type: 'DIVERS' },
+  { code: 'DEPLACEMENT', label: 'Déplacement', mc: 'DEPLACEMENT', tva: 'TVA 20%', type: 'DIVERS' }
+];
+// Produit de vente simple : fam = code famille ; unit : 'h' (heure) ou 'u' (unité) ; prices = [Public, VIP, De gros] TTC
+const svc = (id, code, label, fam = 'MASSAGE') => ({ id, code, label, fam, unit: 'h', prices: [100000, 90000, 80000] });
+const prd = (id, code, label, fam, prices) => ({ id, code, label, fam, unit: 'u', prices });
 export const CATALOG0 = [
   svc('p1', 'SRV-REL', 'Massage relaxant'),
   svc('p2', 'SRV-THE', 'Massage thérapeutique'),
-  svc('p3', 'SRV-REF', 'Réflexologie', 'SOI'),
-  svc('p4', 'SRV-PIE', 'Pierres chaudes', 'SOI'),
+  svc('p3', 'SRV-REF', 'Réflexologie', 'SOINS'),
+  svc('p4', 'SRV-PIE', 'Pierres chaudes', 'SOINS'),
   svc('p5', 'SRV-SUE', 'Massage suédois'),
   svc('p6', 'SRV-DEE', 'Deep tissue'),
   svc('p7', 'SRV-SPO', 'Massage sportif'),
   svc('p8', 'SRV-PRE', 'Massage prénatal'),
   svc('p9', 'SRV-CAL', 'Massage Californien'),
-  { id: 'p10', code: 'PRD-HUI', label: 'Huile de massage bio', mc: '707100', fam: 'PRD', tva: 'T20', unit: 'u', prices: [15000, 13500, 12000] },
-  { id: 'p11', code: 'PRD-BOU', label: 'Bougie parfumée', mc: '707100', fam: 'PRD', tva: 'T20', unit: 'u', prices: [12000, 10800, 9600] },
-  { id: 'p12', code: 'DEP-SUP', label: 'Supplément déplacement', mc: '706200', fam: 'DEP', tva: 'T20', unit: 'u', prices: [10000, 10000, 5000] }
+  prd('p10', 'PRD-HUI', 'Huile de massage bio', 'PRODUITS BEAUTE', [15000, 13500, 12000]),
+  prd('p11', 'PRD-BOU', 'Bougie parfumée', 'PRODUITS BEAUTE', [12000, 10800, 9600]),
+  prd('p12', 'DEP-SUP', 'Supplément déplacement', 'DEPLACEMENT', [10000, 10000, 5000]),
+  prd('s1', 'MASS-DOS', 'Massage du Dos', 'MASSAGE', [100000, 90000, 70000]),
+  prd('s2', 'MASS-PIED', 'Massage des Pieds', 'MASSAGE', [110000, 90000, 80000]),
+  prd('s3', 'MASS-TETE', 'Massage de la Tête', 'MASSAGE', [70000, 50000, 40000]),
+  prd('s4', 'ONGLERIE', 'Onglerie', 'SOINS', [6000, 4000, 4000]),
+  prd('s5', 'JUSDEFRUITS', 'Jus de Fruits', 'BOISSONS SOFT', [10000, 8000, 8000]),
+  prd('s6', 'COCA COLA', 'Coca Cola', 'BOISSONS SOFT', [9000, 7000, 7000]),
+  prd('s7', 'BEX', 'Bex', 'BOISSONS ALCOOL', [8000, 5000, 4500]),
+  prd('s8', 'CUTEX', 'Cutex', 'PRODUITS BEAUTE', [15000, 12000, 10000]),
+  prd('s9', 'BROSSE', 'Brosse à Cheveux (F)', 'PRODUITS BEAUTE', [25000, 22000, 15000]),
+  // PRODUIT PACK (composé / menu / forfait tout compris) — le prix du pack est le SEUL prix imprimé sur le ticket et la facture
+  //  mode 'diff' : ventilation PAR DIFFÉRENCE (la différence retombe toujours sur la ligne N°1)
+  //  mode 'pct'  : ventilation PAR % (le total des % doit faire 100 %)
+  { id: 'k1', kind: 'pack', code: 'PACK-1', label: 'Pack N°1 (Pieds + Onglerie + Jus)', unit: 'u', mode: 'diff', prices: [109000, 99000, 89000],
+    items: [{ pid: 's2', qty: 1, pu: 0, pct: 0 }, { pid: 's4', qty: 1, pu: 6000, pct: 0 }, { pid: 's5', qty: 1, pu: 10000, pct: 0 }] },
+  { id: 'k2', kind: 'pack', code: 'PACK-2', label: 'Pack N°2 (ventilé en %)', unit: 'u', mode: 'pct', prices: [109000, 99000, 89000],
+    items: [{ pid: 's2', qty: 1, pu: 0, pct: 80 }, { pid: 's4', qty: 1, pu: 0, pct: 5 }, { pid: 's5', qty: 1, pu: 0, pct: 15 }] }
 ];
+export const catalogDefaults = () => ({
+  groups: GROUPS0.map((x) => ({ ...x })), types: [...TYPES0], mcs: MCS0.map((x) => ({ ...x })), families: FAMILIES0.map((x) => ({ ...x })),
+  tva: TVA0.map((x) => ({ ...x })), levels: [...LEVELS0],
+  catalog: CATALOG0.map((p) => ({ ...p, prices: [...p.prices], ...(p.items ? { items: p.items.map((i) => ({ ...i })) } : {}) }))
+});
+// Ordre d'impression : MC par MC (N° d'ordre du tableau des MC), puis ordre de saisie à l'intérieur d'un même MC. JAMAIS alphabétique.
+export function groupByMc(lines, mcs) {
+  const idx = (c) => { const i = mcs.findIndex((m) => m.code === c); return i < 0 ? 9999 : i }
+  const g = []
+  lines.forEach((l, i) => {
+    const code = l.mc || '—'
+    let x = g.find((y) => y.mc === code)
+    if (!x) { const m = mcs.find((m) => m.code === code); x = { mc: code, label: m ? m.label : code, ord: idx(code), items: [], ttc: 0 }; g.push(x) }
+    x.items.push({ l, i }); x.ttc += lineTTC(l)
+  })
+  return g.sort((a, b) => a.ord - b.ord)
+}
+// ----- PACK : ventilation du prix du pack sur ses composants (pour la TVA et les codes MC) -----
+export function packParts(pk, lvl, db) {
+  const price = pk.prices[lvl] ?? pk.prices[0] ?? 0
+  const rows = (pk.items || []).map((it) => ({ it, p: db.catalog.find((x) => x.id === it.pid) })).filter((r) => r.p && r.p.kind !== 'pack')
+  if (!rows.length) return []
+  let sh
+  if (pk.mode === 'pct') {
+    sh = rows.map((r) => Math.round((price * (+r.it.pct || 0)) / 100))
+    sh[0] += price - sh.reduce((a, b) => a + b, 0)
+  } else {
+    sh = rows.map((r, i) => (i === 0 ? 0 : Math.round((+r.it.qty || 1) * (+r.it.pu || 0))))
+    sh[0] = price - sh.reduce((a, b) => a + b, 0)       // la différence retombe sur la ligne N°1
+  }
+  return rows.map((r, i) => {
+    const f = db.families.find((x) => x.code === r.p.fam) || {}
+    return { code: r.p.code, label: r.p.label, mc: f.mc || '', fam: r.p.fam, tva: f.tva || '', rate: tvaRate(db.tva, f.tva), w: sh[i] }
+  })
+}
 export const INVOICE_MODES = [
   { k: 'det',  l: 'Détaillé',  t: 'Toutes les lignes avec codes, remises, TVA et récapitulatif TVA' },
   { k: 'simp', l: 'Simplifié', t: 'Désignation, quantité, prix et total TTC' },
@@ -409,11 +500,13 @@ export const INVOICE_MODES = [
 ];
 export const SETTINGS0 = {
   year: 2026, tkPre: 'TK', fctPre: 'FCT', resPre: 'RESA', defMode: 'det', msg: '',
+  redQty: 'LIBRE',            // format Réduite : libellé de la colonne Qté (« LIBRE » ou « Dans une liste »)
+  rateSrc: 'BFMadagascar',    // source imprimée sous « Valeur Devise de … du jj mm aa »
   company: {
     name: 'ZEBUTECH Avant-Garde', licence: 'Bien-Être Soamanga – Besarety', tag: 'Bien-être et massages à domicile',
     country: 'MG', phone: '+261 (0)34 23 637 27', email: 'zebutech.madagascar@gmail.com',
     address: 'Lot ITK 86Bis – BESARETY – ANTANANARIVO 101', nif: '', stat: '', rcs: '',
-    rib1: '', rib2: '', rib3: ''   // RIB N°1 (IBAN Gasy) · RIB N°2 (IBAN Vazaha) · RIB N°3
+    rib1: 'MG', rib2: 'FR', rib3: ''   // RIB N°1 (IBAN Gasy) · RIB N°2 (IBAN Vazaha) · RIB N°3
   }
 };
 
@@ -448,21 +541,40 @@ export const hh = m => Math.floor(m / 60) + 'h' + (m % 60 ? p2(m % 60) : '');   
 
 // ===================== Facturation =====================
 export const tvaRate = (tva, code) => (tva.find(t => t.code === code) || { rate: 0 }).rate;
-export const lineFields = (pr, lvl, tva) => ({
-  pid: pr.id, code: pr.code, label: pr.label, mc: pr.mc, fam: pr.fam, tva: pr.tva,
-  rate: tvaRate(tva, pr.tva), pu: pr.prices[lvl] ?? pr.prices[0], unit: pr.unit
-});
+// ligne de facture à partir d'un produit : MC, TVA et type viennent de la FAMILLE ; un PACK garde sa ventilation (parts)
+export const lineFields = (pr, lvl, db) => {
+  if (pr.kind === 'pack') {
+    const parts = packParts(pr, lvl, db), f0 = parts[0] || {}
+    return { pid: pr.id, code: pr.code, label: pr.label, mc: f0.mc || '', fam: 'PACK', tva: f0.tva || '', rate: f0.rate || 0, pu: pr.prices[lvl] ?? pr.prices[0], unit: pr.unit, pack: true, parts }
+  }
+  const f = db.families.find((x) => x.code === pr.fam) || {}
+  return { pid: pr.id, code: pr.code, label: pr.label, mc: f.mc || '', fam: pr.fam, tva: f.tva || '', rate: tvaRate(db.tva, f.tva), pu: pr.prices[lvl] ?? pr.prices[0], unit: pr.unit, pack: false, parts: null }
+};
 export const lineTTC = l => Math.round((l.qty || 0) * (l.pu || 0) * (1 - (l.disc || 0) / 100));
-export const lineHT = l => Math.round(lineTTC(l) / (1 + (l.rate || 0) / 100));
+// éclatement d'une ligne par taux de TVA (un pack est ventilé sur ses composants au prorata)
+export function lineSplit(l) {
+  const t = lineTTC(l)
+  if (l.parts && l.parts.length) {
+    const sw = l.parts.reduce((a, p) => a + (p.w || 0), 0) || 1
+    let left = t
+    return l.parts.map((p, i) => {
+      const share = i === l.parts.length - 1 ? left : Math.round((t * (p.w || 0)) / sw)
+      left -= share
+      return { tva: p.tva || '—', rate: p.rate || 0, ttc: share, ht: Math.round(share / (1 + (p.rate || 0) / 100)) }
+    })
+  }
+  return [{ tva: l.tva || '—', rate: l.rate || 0, ttc: t, ht: Math.round(t / (1 + (l.rate || 0) / 100)) }]
+}
+export const lineHT = l => lineSplit(l).reduce((a, x) => a + x.ht, 0);
 export function totals(lines) {
   let ttc = 0, ht = 0;
   const by = {};
   for (const l of lines) {
-    const t = lineTTC(l), h = lineHT(l);
-    ttc += t; ht += h;
-    const k = l.tva || '—';
-    by[k] = by[k] || { code: k, rate: l.rate || 0, ht: 0, tva: 0, ttc: 0 };
-    by[k].ht += h; by[k].tva += t - h; by[k].ttc += t;
+    for (const x of lineSplit(l)) {
+      ttc += x.ttc; ht += x.ht;
+      by[x.tva] = by[x.tva] || { code: x.tva, rate: x.rate, ht: 0, tva: 0, ttc: 0 };
+      by[x.tva].ht += x.ht; by[x.tva].tva += x.ttc - x.ht; by[x.tva].ttc += x.ttc;
+    }
   }
   return { ttc, ht, tva: ttc - ht, by: Object.values(by) };
 }
@@ -509,9 +621,10 @@ const OKIDS = TH0.filter(t => t.ok).map(t => t.id);
 
 export const newId = () => 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
+const DB0 = catalogDefaults();
 export function mainLine(label, dm, lvl = 0) {
   const pr = CATALOG0.find(p => p.label === label) || CATALOG0[0];
-  return { ...lineFields(pr, lvl, TVA0), lvl, qty: Math.round((dm / 60) * 100) / 100, disc: 0, main: true };
+  return { ...lineFields(pr, lvl, DB0), lvl, qty: Math.round((dm / 60) * 100) / 100, disc: 0, main: true };
 }
 
 export function seedDb(todayIso, nowMin) {
@@ -537,8 +650,45 @@ export function seedDb(todayIso, nowMin) {
     });
   }
   return {
-    v: 4, bks, clients: CL.map((c) => ({ ...c })), journal: [], th: TH0.map(t => ({ ...t })), catalog: CATALOG0.map(p => ({ ...p, prices: [...p.prices] })),
-    tva: TVA0.map(t => ({ ...t })), levels: [...LEVELS0], settings: JSON.parse(JSON.stringify(SETTINGS0)),
+    v: 4, bks, sales: [], clients: [COUNTER_CL, ...CL].map((c) => ({ ...c })), journal: [], th: TH0.map(t => ({ ...t })), ...catalogDefaults(),
+    settings: JSON.parse(JSON.stringify(SETTINGS0)),
     counters: { tk: 0, fct: 0, res: bks.length }
   };
+}
+
+// ===================== Migration des anciennes données (localStorage) =====================
+const OLD_TVA = { T20: 'TVA 20%', T00: 'TVA 0%' }
+const OLD_FAM = { MAS: 'MASSAGE', SOI: 'SOINS', PRD: 'PRODUITS BEAUTE', DEP: 'DEPLACEMENT' }
+const OLD_MC = { '706100': 'MASSAGE', '707100': 'PRODUITS DE BEAUTE', '706200': 'DEPLACEMENT' }
+export function migrateDb(o) {
+  const d = catalogDefaults()
+  const fresh = !o.families
+  const out = { ...o, sales: o.sales || [] }
+  if (fresh) {
+    out.groups = d.groups; out.types = d.types; out.mcs = d.mcs; out.families = d.families; out.tva = d.tva
+    if (!o.levels || o.levels.join('|') === 'Public|Fidélité|Partenaire') out.levels = d.levels
+    const old = (o.catalog || []).map((p) => {
+      const { mc, tva, ...rest } = p
+      return { ...rest, fam: OLD_FAM[p.fam] || (d.families.some((f) => f.code === p.fam) ? p.fam : 'MASSAGE') }
+    })
+    const have = new Set(old.map((p) => p.code))
+    out.catalog = [...old, ...d.catalog.filter((p) => !have.has(p.code) && !old.some((q) => q.id === p.id))]
+  }
+  const cat = out.catalog || []
+  const famOf = (c) => out.families.find((f) => f.code === c) || {}
+  const fixLine = (l) => {
+    const pr = cat.find((x) => x.id === l.pid)
+    const fam = pr && pr.kind !== 'pack' ? famOf(pr.fam) : null
+    const tva = OLD_TVA[l.tva] || l.tva
+    const mc = out.mcs.some((m) => m.code === l.mc) ? l.mc : (fam && fam.mc) || OLD_MC[l.mc] || l.mc
+    return { ...l, tva: fam && !out.tva.some((t) => t.code === tva) ? fam.tva : tva, mc, fam: OLD_FAM[l.fam] || (fam ? fam.code : l.fam), pack: !!l.pack, parts: l.parts || null }
+  }
+  if (fresh || (o.bks || []).some((b) => b.lines.some((l) => OLD_TVA[l.tva]))) {
+    out.bks = (o.bks || []).map((b) => ({ ...b, lines: b.lines.map(fixLine) }))
+  }
+  // le Client Comptoir Direct est toujours le 1er de la liste
+  const cl = (o.clients || []).filter((c) => c.id !== COUNTER_ID)
+  const cur = (o.clients || []).find((c) => c.id === COUNTER_ID)
+  out.clients = [{ ...COUNTER_CL, ...(cur || {}), counter: true }, ...cl]
+  return out
 }

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   FLAGS, PAY, STATUS, nationOptions, INVOICE_MODES, tm, tmc, parseHM, durTxt, fmt, ar, tkNo, fctNo, qtyTxt,
-  lineFields, lineTTC, totals, syncMain, START, END
+  lineFields, lineTTC, totals, syncMain, packParts, COUNTER_ID, START, END
 } from '../data'
+import { CURRENCIES, CUR_FLAGS, setCurrency, useCurrency, moneyIn } from '../currency'
 import { Doc, PrintPortal } from './Doc'
 import { backdrop } from './backdrop'
 import MoneyInput from './MoneyInput'
@@ -60,7 +61,7 @@ function SearchSelect({ label, items, disabled, onPick }) {
           {res.length === 0 && <div className="ssn">Aucun résultat pour « {q} »</div>}
           {res.map((p, i) => (
             <button type="button" key={p.id} className={i === hi ? 'on' : ''} onMouseEnter={() => setHi(i)} onClick={() => pick(p)}>
-              <span>{p.label}</span><small>{p.code}</small>
+              <span>{p.label}</span><small>{p.kind === 'pack' ? 'PACK · ' : ''}{p.code}</small>
             </button>
           ))}
         </div>
@@ -101,7 +102,8 @@ function Ask({ title, children, foot, onClose }) {
   )
 }
 
-export default function BookingModal({ init, isNew, db, onClose, onSave, onDelete, onAddClient }) {
+export default function BookingModal({ init, isNew, db, onClose, onSave, onDelete, onAddClient, counter, sales, onPickSale, onNewSale }) {
+  const curCode = useCurrency()
   const [f, setF] = useState(init)
   const natOpts = nationOptions(db.settings.company.country)   // nationalité du pays d'installation en 1er
   const [err, setErr] = useState('')
@@ -115,7 +117,6 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
   const y = db.settings.year
   const cnt = { tk: db.counters.tk || 0, fct: db.counters.fct || 0 }
   const t = totals(f.lines)
-  const mainTva = db.tva
   const clients = db.clients
 
   useEffect(() => {
@@ -127,15 +128,15 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
   const setLine = (i, p) => setF((q) => ({ ...q, lines: q.lines.map((l, j) => (j === i ? { ...l, ...p } : l)) }))
   const pickProd = (i, pid) => {
     const pr = db.catalog.find((x) => x.id === pid)
-    if (pr) setLine(i, lineFields(pr, f.lines[i].lvl ?? 0, mainTva))
+    if (pr) setLine(i, lineFields(pr, f.lines[i].lvl ?? 0, db))
   }
   const setLvl = (i, lvl) => {
     const pr = db.catalog.find((x) => x.id === f.lines[i].pid)
-    setLine(i, { lvl, ...(pr ? { pu: pr.prices[lvl] ?? f.lines[i].pu } : {}) })
+    setLine(i, { lvl, ...(pr ? { pu: pr.prices[lvl] ?? f.lines[i].pu, ...(pr.kind === 'pack' ? { parts: packParts(pr, lvl, db) } : {}) } : {}) })
   }
   const addLine = () => {
-    const pr = db.catalog.find((x) => x.unit === 'u') || db.catalog[0]
-    setF((q) => ({ ...q, lines: [...q.lines, { ...lineFields(pr, 0, mainTva), lvl: 0, qty: 1, disc: 0 }] }))
+    const pr = db.catalog.find((x) => x.unit === 'u' && x.kind !== 'pack') || db.catalog[0]
+    setF((q) => ({ ...q, lines: [...q.lines, { ...lineFields(pr, 0, db), lvl: 0, qty: 1, disc: 0 }] }))
   }
   const delLine = (i) => setF((q) => ({ ...q, lines: q.lines.filter((_, j) => j !== i) }))
   const setDur = (dm) => setF((q) => ({ ...q, dm, lines: q.fct ? q.lines : syncMain(q.lines, dm) }))
@@ -174,10 +175,10 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
 
   return (
     <div className="mback" {...backdrop(() => onClose())}>
-      <div className="modal bkm" role="dialog" aria-label={isNew ? 'Nouvelle réservation' : 'Modifier la réservation'}>
+      <div className="modal bkm" role="dialog" aria-label={counter ? 'Vente comptoir direct' : isNew ? 'Nouvelle réservation' : 'Modifier la réservation'}>
         <div className="mh">
           <h2>
-            {isNew ? 'Nouvelle réservation' : 'Modifier la réservation'}
+            {counter ? 'Vente comptoir direct' : isNew ? 'Nouvelle réservation' : 'Modifier la réservation'}
             <small>
               {tkTxt}{f.tk ? '' : ' (attribué à l’enregistrement)'}
               {' · '}
@@ -188,7 +189,32 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
         </div>
 
         <div className="mb bkb">
-          <section className="msec">
+          {counter && (
+            <section className="msec cdsec">
+              <h3>Vente comptoir direct · facturation sans réservation</h3>
+              <div className="grid g4">
+                <Field label="Client" wide>
+                  <select value={f.cl} onChange={(e) => up({ cl: e.target.value })} disabled={locked}>
+                    {clients.map((c) => <option key={c.id} value={c.id}>{c.id === COUNTER_ID ? '★ ' : ''}{c.name}{c.id === COUNTER_ID ? '' : ' · ' + c.tel}</option>)}
+                  </select>
+                </Field>
+                <Field label="Date"><input value={f.date.split('-').reverse().join('/')} readOnly /></Field>
+                <Field label="Heure"><input value={tm(f.sm)} readOnly /></Field>
+              </div>
+              {(sales && sales.length > 0) && (
+                <div className="cdl2">
+                  <small>Ventes du jour :</small>
+                  {sales.map((x) => (
+                    <button type="button" key={x.id} className={'chp' + (x.id === f.id ? ' on' : '')} onClick={() => onPickSale(x)}>
+                      {x.tk ? 'TK ' + String(x.tk).padStart(6, '0') : 'brouillon'} · {ar(totals(x.lines).ttc)}
+                    </button>
+                  ))}
+                  {!isNew && <button type="button" className="chp new" onClick={onNewSale}>+ Nouvelle vente</button>}
+                </div>
+              )}
+            </section>
+          )}
+          {!counter && <section className="msec">
             <h3>Réservation</h3>
             <div className="grid g4">
               <Field label="Client" wide>
@@ -248,7 +274,7 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
                 ))}
               </div>
             </div>
-          </section>
+          </section>}
 
           <section className="msec">
             <h3>Paiement</h3>
@@ -278,11 +304,13 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
                   </tr>
                 </thead>
                 <tbody>
+                  {f.lines.length === 0 && <tr><td colSpan={7} className="emp">Aucune ligne : cliquez sur « + Ajouter une ligne », puis choisissez le produit.</td></tr>}
                   {f.lines.map((l, i) => (
                     <tr key={i}>
                       <td>
                         <SearchSelect label={l.label} items={db.catalog} disabled={locked} onPick={(pid) => pickProd(i, pid)} />
                         {l.main && <small className="hint2">Ligne principale : la quantité suit la durée</small>}
+                        {l.pack && <small className="hint2">Pack / forfait tout compris : seul le prix du pack est imprimé</small>}
                       </td>
                       <td>
                         <select value={l.lvl ?? 0} disabled={locked} onChange={(e) => setLvl(i, +e.target.value)}>
@@ -324,13 +352,13 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
             <div className="sum">
               <div className="g"><span>Total TTC</span><b>{ar(t.ttc)}</b></div>
               <div><span>Total HT</span><b>{ar(t.ht)}</b></div>
-              {t.by.map((x) => <div key={x.code}><span>TVA {x.code} ({x.rate} %)</span><b>{ar(x.tva)}</b></div>)}
+              {t.by.map((x) => <div key={x.code}><span>{x.code.toUpperCase().includes('TVA') ? x.code : 'TVA ' + x.code}</span><b>{ar(x.tva)}</b></div>)}
             </div>
           </div>
         </div>
 
         <div className="mf">
-          {!isNew && <button type="button" className="btn danger" onClick={() => onDelete(f.id)}>Annuler la réservation</button>}
+          {!isNew && <button type="button" className="btn danger" onClick={() => onDelete(f.id)}>{counter ? 'Supprimer la vente' : 'Annuler la réservation'}</button>}
           <span style={{ flex: 1 }} />
           <button type="button" className="btn" onClick={() => askPrint('ticket')}>Imprimer « Ticket »</button>
           <button type="button" className="btn" onClick={() => askPrint('facture')}>Imprimer « Facture »</button>
@@ -354,7 +382,25 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
             <button className="btn" onClick={() => { setDoc(ask.kind); setAsk(null) }}>Sur écran</button>
             <button className="btn pr" autoFocus onClick={() => { setPaper(ask.kind); setAsk(null) }}>Sur papier</button>
           </>}>
-          <p>Choix : <b>Sur écran</b> ou <b>Sur papier</b> ?</p>
+          <div className="pk">
+            <label>Type d’impression</label>
+            <div className="seg">
+              {INVOICE_MODES.map((m) => (
+                <button key={m.k} type="button" title={m.t} className={f.mode === m.k ? 'on' : ''} onClick={() => up({ mode: m.k })}>{m.l}</button>
+              ))}
+            </div>
+            <label>Devises disponibles</label>
+            <div className="pkc">
+              {CURRENCIES.map((c) => (
+                <button key={c.code} type="button" className={'pkb' + (curCode === c.code ? ' on' : '')} onClick={() => setCurrency(c.code)}>
+                  <span className="flag sm" style={{ background: CUR_FLAGS[c.flag] }} />
+                  <b>{c.lab}</b><small>{c.code}</small>
+                  <em>{moneyIn(t.ttc, c.code)}</em>
+                </button>
+              ))}
+            </div>
+            <small className="hint2">Les taux se modifient à la main dans Réglages ; ils suivent le taux du jour tant qu’ils ne sont pas modifiés.</small>
+          </div>
           {ask.kind === 'facture' && f.fct ? <p className="note">{fctNo(f.fctYear, f.fct)}</p> : null}
         </Ask>
       )}
