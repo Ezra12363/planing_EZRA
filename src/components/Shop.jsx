@@ -1,0 +1,173 @@
+// Menu « Articles » : Vente (catégorie → sous-catégorie → produit), Produits (image / couleur, stock), Catégories.
+// Les catégories servent à retrouver les produits : elles ne figurent pas sur la facture.
+import { useState } from 'react'
+import { ar, newId, lineFields } from '../data'
+
+const sub = (n) => ({ id: n, name: n })
+const cat = (name, color, subs) => ({ id: name, name, color, img: '', subs: subs.map(sub) })
+const CATS0 = [
+  cat('BIÈRE', '#B58A2A', ['BIÈRE BOUTEILLE', 'BIÈRE PRESSION']),
+  cat('COCKTAILS', '#8A4FA0', ['COCKTAILS ALCOOLS', 'COCKTAILS SOFT']),
+  cat('VIANDES', '#C9524A', ['ZÉBU', 'PORC', 'POULET', 'CANARD', 'MOUTON']),
+  cat('POISSONS', '#2A8C99', ['POISSON LAC', 'POISSON MER'])
+]
+const COLORS = ['#247447', '#1B4A37', '#2A8C99', '#3F6FB0', '#8A4FA0', '#C9524A', '#D9772B', '#B58A2A', '#55655D']
+const NONE = { id: '', name: 'Sans catégorie', color: '#55655D', subs: [] }
+
+// Qv = quantités vendues (séances + ventes comptoir), composants des packs compris
+function sold(db) {
+  const q = {}
+  const add = (id, n) => { q[id] = (q[id] || 0) + n }
+  ;[...db.bks, ...(db.sales || [])].forEach((b) => b.lines.forEach((l) => {
+    add(l.pid, +l.qty || 0)
+    const p = db.catalog.find((x) => x.id === l.pid)
+    if (p && p.kind === 'pack') (p.items || []).forEach((i) => add(i.pid, (+l.qty || 0) * (+i.qty || 1)))
+  }))
+  return q
+}
+function beep() {
+  try {
+    const a = new AudioContext()
+    ;[0, 0.18].forEach((t) => {
+      const o = a.createOscillator(), g = a.createGain()
+      o.frequency.value = 880; g.gain.value = 0.15
+      o.connect(g); g.connect(a.destination); o.start(a.currentTime + t); o.stop(a.currentTime + t + 0.1)
+    })
+    setTimeout(() => a.close(), 600)
+  } catch { /* son indisponible */ }
+}
+// image réduite à 240 px pour tenir dans le stockage du navigateur
+function readImg(file, done) {
+  if (!file) return
+  const img = new Image(), url = URL.createObjectURL(file)
+  img.onload = () => {
+    const k = Math.min(1, 240 / Math.max(img.width, img.height))
+    const c = document.createElement('canvas')
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+    done(c.toDataURL('image/webp', 0.8)); URL.revokeObjectURL(url)
+  }
+  img.src = url
+}
+function Visual({ v, onChange }) {
+  return (
+    <div className="vis">
+      <span className="thumb" style={{ background: v.img ? '#fff' : v.color || '#247447' }}>{v.img ? <img src={v.img} alt="" /> : null}</span>
+      {COLORS.map((c) => <button key={c} type="button" className={'sw' + (!v.img && v.color === c ? ' on' : '')} style={{ background: c }} aria-label={'Couleur ' + c} onClick={() => onChange({ color: c, img: '' })} />)}
+      <label className="btn">Image<input type="file" accept="image/*" hidden onChange={(e) => { readImg(e.target.files[0], (img) => onChange({ img })); e.target.value = '' }} /></label>
+    </div>
+  )
+}
+const Tile = ({ v, note, onClick }) => (
+  <button type="button" className="tile" style={{ background: v.color || '#247447' }} onClick={onClick}>
+    {v.img ? <img src={v.img} alt="" /> : null}<span><b>{v.name}</b><small>{note}</small></span>
+  </button>
+)
+
+export default function Shop({ page, db, setDb, canEdit, canSell, onBill }) {
+  const [cid, setCid] = useState(null)
+  const [sid, setSid] = useState(null)
+  const [cart, setCart] = useState({})
+  const [nw, setNw] = useState({ label: '', price: '', fam: '' })
+  const cats = db.cats || CATS0
+  const qv = sold(db)
+  const setCats = (fn) => setDb((p) => ({ ...p, cats: fn(p.cats || CATS0) }))
+  const setCat = (id, o) => setCats((l) => l.map((c) => (c.id === id ? { ...c, ...o } : c)))
+  const setProd = (id, o) => setDb((p) => ({ ...p, catalog: p.catalog.map((x) => (x.id === id ? { ...x, ...o } : x)) }))
+  const qs = (p) => (p.stockIn == null ? null : p.stockIn - (qv[p.id] || 0))
+  const low = (p, n = 0) => qs(p) != null && qs(p) - n <= (p.alert || 0)
+  const catOf = (p) => (cats.some((c) => c.id === p.cat) ? p.cat : '')
+
+  if (page === 'cats') return (
+    <main className="shop">
+      <h2>Catégories et sous-catégories</h2>
+      {cats.map((c, i) => (
+        <section className="card" key={c.id}>
+          <div className="row"><b>{String(i + 1).padStart(2, '0')}</b><input aria-label="Nom de la catégorie" value={c.name} onChange={(e) => setCat(c.id, { name: e.target.value })} />
+            <button className="btn" disabled={db.catalog.some((p) => p.cat === c.id)} title="Possible si aucun produit n’y est classé" onClick={() => setCats((l) => l.filter((x) => x.id !== c.id))}>Supprimer</button></div>
+          <Visual v={c} onChange={(o) => setCat(c.id, o)} />
+          {c.subs.map((s, j) => (
+            <div className="row indent" key={s.id}><b>{String(j + 1).padStart(2, '0')}</b><input aria-label="Nom de la sous-catégorie" value={s.name} onChange={(e) => setCat(c.id, { subs: c.subs.map((x) => (x.id === s.id ? { ...x, name: e.target.value } : x)) })} />
+              <button className="btn" disabled={db.catalog.some((p) => p.cat === c.id && p.sub === s.id)} onClick={() => setCat(c.id, { subs: c.subs.filter((x) => x.id !== s.id) })}>Retirer</button></div>
+          ))}
+          <button className="btn indent" onClick={() => setCat(c.id, { subs: [...c.subs, { id: newId(), name: '' }] })}>+ Sous-catégorie</button>
+        </section>
+      ))}
+      <button className="btn blue" onClick={() => setCats((l) => [...l, { id: newId(), name: '', color: '#247447', img: '', subs: [] }])}>+ Catégorie</button>
+    </main>
+  )
+
+  if (page === 'prods') {
+    const fam = nw.fam || (db.families[0] || {}).code
+    const add = () => {
+      if (!nw.label.trim()) return
+      const id = newId()
+      setDb((p) => ({ ...p, catalog: [...p.catalog, { id, code: id.slice(-6).toUpperCase(), label: nw.label.trim(), fam, unit: 'U', prices: p.levels.map(() => +nw.price || 0) }] }))
+      setNw({ label: '', price: '', fam })
+    }
+    return (
+      <main className="shop">
+        <h2>Produits de vente</h2>
+        <div className="card row">
+          <input placeholder="Nom du produit" value={nw.label} onChange={(e) => setNw({ ...nw, label: e.target.value })} />
+          <input type="number" min="0" placeholder="Prix" value={nw.price} onChange={(e) => setNw({ ...nw, price: e.target.value })} />
+          <select aria-label="Famille (comptabilité)" value={fam} onChange={(e) => setNw({ ...nw, fam: e.target.value })}>{db.families.map((f) => <option key={f.code} value={f.code}>{f.label || f.code}</option>)}</select>
+          <button className="btn blue" onClick={add}>Ajouter le produit</button>
+        </div>
+        {db.catalog.map((p) => {
+          const c = cats.find((x) => x.id === p.cat)
+          return (
+            <section className="card" key={p.id}>
+              <div className="row">
+                <b className="grow">{p.label}</b>
+                <label>Catégorie<select value={catOf(p)} onChange={(e) => setProd(p.id, { cat: e.target.value, sub: '' })}><option value="">Aucune</option>{cats.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+                <label>Sous-catégorie<select value={p.sub || ''} disabled={!c} onChange={(e) => setProd(p.id, { sub: e.target.value })}><option value="">Aucune</option>{c && c.subs.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+                <label>Stock (Qs)<input type="number" value={qs(p) ?? ''} placeholder="Non suivi" onChange={(e) => setProd(p.id, { stockIn: e.target.value === '' ? null : +e.target.value + (qv[p.id] || 0) })} /></label>
+                <label>Alerte (Qa)<input type="number" min="0" value={p.alert ?? ''} onChange={(e) => setProd(p.id, { alert: +e.target.value })} /></label>
+              </div>
+              <Visual v={p} onChange={(o) => setProd(p.id, o)} />
+            </section>
+          )
+        })}
+      </main>
+    )
+  }
+
+  const all = [...cats, ...(db.catalog.some((p) => !catOf(p)) ? [NONE] : [])]
+  const cur = all.find((c) => c.id === cid)
+  const list = cur ? db.catalog.filter((p) => catOf(p) === cur.id && (!sid || p.sub === sid)) : []
+  const lines = db.catalog.filter((p) => cart[p.id])
+  const pick = (p) => {
+    const n = (cart[p.id] || 0) + 1
+    setCart({ ...cart, [p.id]: n })
+    if (low(p, n)) beep()
+  }
+  return (
+    <main className="shop">
+      <div className="row">
+        <button className="btn" disabled={!cur} onClick={() => { setCid(null); setSid(null) }}>Menu</button>
+        <h2 className="grow">{cur ? cur.name : 'Vente'}</h2>
+      </div>
+      {cur && cur.subs.length > 0 && <div className="row">{[{ id: null, name: 'Tout' }, ...cur.subs].map((s) => <button key={s.id || 'all'} className={'btn' + (sid === s.id ? ' blue' : '')} onClick={() => setSid(s.id)}>{s.name}</button>)}</div>}
+      <div className="vente">
+        <div className="tiles">
+          {!cur && all.map((c) => <Tile key={c.id} v={c} note={db.catalog.filter((p) => catOf(p) === c.id).length + ' produits'} onClick={() => { setCid(c.id); setSid(null) }} />)}
+          {list.map((p) => (
+            <button type="button" key={p.id} className={'prod' + (low(p, cart[p.id]) ? ' low' : '')} onClick={() => pick(p)}>
+              <span className="thumb" style={{ background: p.img ? '#fff' : p.color || '#247447' }}>{p.img ? <img src={p.img} alt="" /> : null}</span>
+              <b>{ar(p.prices[0])}</b><span>{p.label}</span>
+              {qs(p) != null && <small>Qv {(qv[p.id] || 0) + (cart[p.id] || 0)} · Qs {qs(p) - (cart[p.id] || 0)} · Qa {p.alert || 0}</small>}
+            </button>
+          ))}
+          {cur && !list.length && <p>Aucun produit ici. Classez-en un dans Articles › Produits.</p>}
+        </div>
+        <aside className="card ticket">
+          <h3>Ticket en cours</h3>
+          {lines.map((p) => <div className="row" key={p.id}><span className="grow">{p.label} × {cart[p.id]}</span><b>{ar(p.prices[0] * cart[p.id])}</b><button className="btn" aria-label={'Retirer un ' + p.label} onClick={() => setCart({ ...cart, [p.id]: cart[p.id] - 1 })}>−</button></div>)}
+          <div className="row"><span className="grow">Total</span><b>{ar(lines.reduce((a, p) => a + p.prices[0] * cart[p.id], 0))}</b></div>
+          {canSell && <button className="btn blue" disabled={!lines.length} onClick={() => onBill(lines.map((p) => ({ ...lineFields(p, 0, db), lvl: 0, qty: cart[p.id], disc: 0 })), () => setCart({}))}>Encaisser</button>}
+        </aside>
+      </div>
+    </main>
+  )
+}
