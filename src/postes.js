@@ -1,6 +1,6 @@
 // Établissements, postes et utilisateurs de démonstration du menu de démarrage
 export const ETABS = { spa: 'SPA', hotel: 'HOTEL', hr: 'HOTEL RESTAURANT', hotelspa: 'HOTEL + SPA', hrs: 'HOTEL RESTAURANT + SPA' }
-export const POSTES = { resp: 'Responsables', recep: 'Réceptionnistes', mass: 'Masseurs / Masseuses', coif: 'Coiffeurs / Coiffeuses', serv: 'Serveurs', stag: 'Stagiaires', menage: 'Femmes de ménage', zebu: 'ZEBUTECH' }
+export const POSTES = { resp: 'Responsables', recep: 'Réceptionnistes', mass: 'Masseurs / Masseuses', coif: 'Coiffeurs / Coiffeuses', serv: 'Serveurs', stag: 'Stagiaires', menage: 'Agents de surface', zebu: 'ZEBUTECH' }
 export const MENU = {
   spa: ['resp', 'mass', 'coif', 'zebu'],
   hotel: ['resp', 'recep', 'stag', 'menage', 'zebu'],
