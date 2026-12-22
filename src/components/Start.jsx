@@ -4,6 +4,7 @@ import { MENU, POSTES, posteOf, getEtab } from '../postes'
 import zebu from '../assets/zebutech.png'
 import ICONS from '../assets/icons'
 import Login from './Login'
+import Waves from './Waves'
 import '../start.css'
 
 export default function Start({ users, onLogin }) {
@@ -23,6 +24,7 @@ export default function Start({ users, onLogin }) {
   const now = new Date().toLocaleString('fr-FR', { timeZone: 'Indian/Antananarivo', dateStyle: 'full', timeStyle: 'short' })
   return (
     <div className="start">
+      <Waves />
       <header className="st-head">
         <img src={zebu} alt="Zebutech" />
         <div><h1>{co.name}</h1><p>{[co.nif && 'NIF : ' + co.nif, co.stat && 'STAT : ' + co.stat, co.rcs && 'RCS : ' + co.rcs, co.tel, co.email, co.address].filter(Boolean).map((v) => <span key={v}>{v}</span>)}</p></div>

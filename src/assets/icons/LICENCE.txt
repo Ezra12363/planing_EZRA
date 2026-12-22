@@ -1,2 +1,4 @@
 Fluent Emoji (flat), (c) Microsoft Corporation, licence MIT.
 https://github.com/microsoft/fluentui-emoji
+
+serv.svg : dessin original (serveur internet), ne fait pas partie de Fluent Emoji.
