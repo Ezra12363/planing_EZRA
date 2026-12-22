@@ -1,9 +1,9 @@
 import React from 'react'
-import { settle, createPortal } from 'react-dom'
+import { createPortal } from 'react-dom'
 import { getCode, getRates, moneyIn, rateDateTxt } from '../currency'
 import { amountInWords } from '../words'
 import { ibanFormat } from '../iban'
-import {
+import { settle,
   PAY, INVOICE_MODES, dayInfo, tm, fmt, ar, docNo, resNo, qtyTxt, lineTTC, totals, groupByMc
 } from '../data'
 
