@@ -26,3 +26,26 @@
 .c-STD{background:#f5ee5a}.c-FAM{background:#9df06a}.c-APPT{background:#9cc7f5}
 .rs-veil{position:fixed;inset:0;z-index:60}.rs-menu{position:fixed;display:grid;gap:6px;padding:12px;background:#fff;color:#111;border-radius:8px;box-shadow:0 4px 20px #0004}
 .gcards.lines{display:flex;flex-direction:column;gap:6px}.lines .gcard{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:16px}.lines .gcard>.row:first-child{width:300px}.lines .gcard>small{flex:1}
+
+/* Actions des listes : icônes sans bordure, fond blanc */
+.gcards.lines .btn.gic,.gcards.lines .btn.gic:hover{border:0;box-shadow:none;background:#fff}
+.gcards.lines .btn.blue.gic{color:#000}
+.lines .gcard>.row:last-child{margin-left:auto}
+.lines .gcard .grow{min-width:0;overflow-wrap:anywhere}
+
+/* Téléphones (Android) : chaque ligne s'empile, grandes zones tactiles */
+@media (max-width:700px){
+  .lines .gcard{gap:8px;padding:12px}
+  .lines .gcard>.row:first-child{width:100%}
+  .lines .gcard>small{flex:1 1 100%}
+  .lines .gcard>.row:last-child{width:100%;margin-left:0;justify-content:flex-end}
+  .gcards.lines .btn.gic{width:44px;height:44px;display:grid;place-items:center;padding:0}
+  .shop>.row{flex-wrap:wrap;gap:8px}
+  .shop input[type=search],.shop>label select{width:100%;box-sizing:border-box}
+  .start{padding:12px}
+  .st-head time{width:100%}
+  .st-cats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .st-list{gap:8px;padding:12px}.st-list button{width:calc(50% - 4px)}
+  .work>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .st-keys{grid-template-columns:repeat(3,minmax(0,80px))}
+}
