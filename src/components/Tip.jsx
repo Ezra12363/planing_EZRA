@@ -26,7 +26,7 @@ export default function Tip({ t }) {
 
   const row = (k, v) => <div className="rw"><span>{k}</span><b>{v}</b></div>
   return (
-    <div ref={ref} className={'tip ' + t.st} role="tooltip" style={{ left: pos ? pos.left : 0, top: pos ? pos.top : 0, visibility: pos ? 'visible' : 'hidden' }}>
+    <div ref={ref} className={'tip k-' + t.st} role="tooltip" style={{ left: pos ? pos.left : 0, top: pos ? pos.top : 0, visibility: pos ? 'visible' : 'hidden' }}>
       <div className="tn">
         <span className="flag" style={{ background: FLAGS[t.c.fl].bg }} />{t.c.name}
         <em className={'tst ' + t.st}>{t.stn}</em>

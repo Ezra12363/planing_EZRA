@@ -840,11 +840,6 @@ function Planning({ me, users, setUsers, onLogout }) {
                     <Icon sw={2.4}><path d="M9 5l7 7-7 7" /></Icon>
                   </button>
                 </div>
-                {!isPer && (
-                  <button className="ibtn backper" onClick={() => showPeriod(s.view)} title="Revenir à toute la période">
-                    <Icon size={14} sw={2.6}><path d="M15 5l-7 7 7 7" /></Icon>Voir : {viewName}
-                  </button>
-                )}
                 <div className="grp opt-item day-only">
                   <span className="lbl">Pas</span>
                   <div className="seg">
