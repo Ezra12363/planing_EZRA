@@ -837,7 +837,7 @@ function Planning({ me, users, setUsers, onLogout }) {
             clock={clock} curCode={curCode} onLogout={onLogout} onPlanning={() => setPage(null)} />
 
           {SHOP.includes(page) && <Shop say={flash} page={page} db={db} setDb={setDb} canEdit={role.cat} canSell={canCA} onBill={(lines, done) => { billed.current = done; setModal({ type: 'cd', init: { ...newSale(), lines } }) }} />}
-          {page === 'home' && <main className="shop"><Work me={me} go={setPage} /></main>}
+          {page === 'home' && <main className="shop work-page"><Work me={me} go={setPage} /></main>}
           {['hotel', 'resto'].includes(page) && <Resa key={page} kind={page} say={flash} />}
           {page === 'dash' && <Home db={db} setDb={setDb} me={me} users={users} setUsers={setUsers} clock={clock} canCA={canCA} go={setPage} say={flash} />}
           {['clients', 'th', 'users'].includes(page) && <Gestion say={flash} key={page} page={page} db={db} setDb={setDb} users={users} setUsers={setUsers} me={me} canCA={canCA} />}
