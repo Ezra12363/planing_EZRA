@@ -1,3 +1,4 @@
+import Phone, { telTxt } from './components/Phone'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { settle,
   FLAGS, PAY, START, END, NH, NOON, ZOOM, PAS, STATUS, SORTS, TIERS, LV, ROLES, USERS0, ACTS, hh,
@@ -14,6 +15,8 @@ import Tip from './components/Tip'
 import Icon from './components/Icon'
 import Header from './components/Header'
 import Sidebar, { SHOP } from './components/Sidebar'
+import { fillDb, fillUsers } from './demoFill'
+import Portal from './components/Portal'
 import Home from './components/Home'
 import Gestion from './components/Gestion'
 import Shop from './components/Shop'
@@ -86,7 +89,8 @@ function Planning({ me, users, setUsers, onLogout }) {
   const [railOpen, setRailOpen] = useState(() => { try { const v = localStorage.getItem('rail-open'); return v === null ? window.innerWidth > 1179 : v === '1' } catch { return false } })
   const [artOpen, setArtOpen] = useState(false)
   const [drawer, setDrawer] = useState(false)       // téléphone : tiroir du menu
-  const [page, setPage] = useState('home')          // null = planning
+  const [page, setPage] = useState('home')
+          // null = planning
   const toggleRail = () => setRailOpen((v) => { try { localStorage.setItem('rail-open', v ? '0' : '1') } catch { /* ignoré */ } return !v })
   const canCA = role.ca
   // ----- adaptation à l'écran (téléphone / tablette) -----
@@ -146,6 +150,12 @@ function Planning({ me, users, setUsers, onLogout }) {
     return () => window.removeEventListener('keydown', k)
   }, [])
 
+  // une seule fois : complète les fiches avec des données de démonstration
+  useEffect(() => {
+    if (db.filled) return
+    setDb(fillDb)
+    setUsers(fillUsers)
+  }, [db.filled])
   const flash = (msg, kind = 'ok') => {
     setToast({ msg, kind, k: Date.now() })
     if (kind !== 'err') setDb((p) => ({ ...p, notifs: [{ id: Date.now() + Math.random().toString(36), t: msg, by: me.name, read: false }, ...(p.notifs || [])].slice(0, 60) }))
@@ -661,7 +671,7 @@ function Planning({ me, users, setUsers, onLogout }) {
     db.th.filter((t) => norm(t.name + ' ' + t.zone + ' ' + t.tel).includes(q)).slice(0, 5)
       .forEach((t) => out.push({ k: 'th', id: t.id, a: t.name, b: t.age + ' ans · ' + (t.ok ? 'OK' : 'OUT') + ' · ' + t.zone }))
     db.clients.filter((c) => norm(c.name + ' ' + c.tel).includes(q)).slice(0, 5)
-      .forEach((c) => out.push({ k: 'cl', id: c.id, a: c.name, b: c.tel }))
+      .forEach((c) => out.push({ k: 'cl', id: c.id, a: c.name, b: telTxt(c.tel) }))
     const cm = new Map(db.clients.map((c) => [c.id, c])), tm2 = new Map(db.th.map((t) => [t.id, t]))
     db.bks.filter((b) => {
       const c = cm.get(b.cl), t = tm2.get(b.th)
@@ -1106,7 +1116,7 @@ function Planning({ me, users, setUsers, onLogout }) {
                         <div className="stat"><b>{pct(th.tr.rate)}</b><span>Commission actuelle</span></div>
                       </div>
                       <div className="pdet">
-                        <div><span>Téléphone</span><b>{th.t.tel}</b></div>
+                        <div><span>Téléphone</span><b><Phone tel={th.t.tel} /></b></div>
                         <div><span>Ancienneté</span><b>Depuis {th.t.since} · {Math.max(0, +clock.iso.slice(0, 4) - th.t.since)} ans</b></div>
                         <div><span>Note moyenne</span><b>★ {String(th.t.rate).replace('.', ',')} / 5</b></div>
                         <div><span>Langues</span><b>{th.t.langs.join(', ')}</b></div>
@@ -1202,7 +1212,7 @@ function Planning({ me, users, setUsers, onLogout }) {
                   <BackBtn />
                   <div className="pf">
                     <span className="flag lg" style={flagStyle(cl.c.fl)} title={FLAGS[cl.c.fl].n} />
-                    <div><h2>{cl.c.name}</h2><small>{cl.nat} · {cl.c.tel}</small></div>
+                    <div><h2>{cl.c.name}</h2><small>{cl.nat} · <Phone tel={cl.c.tel} /></small></div>
                   </div>
                   <div className="stat3">
                     <div className="stat"><b>{cl.caTxt}</b><span>CA cumulé</span></div>
@@ -1432,13 +1442,19 @@ export default function App() {
   useEffect(() => { try { localStorage.setItem(UKEY, JSON.stringify(users)) } catch { /* stockage indisponible */ } }, [users])
   const me = users.find((u) => u.id === uid)
   const login = (code) => {
-    const u = users.find((x) => x.code === code && !x.off)
+    let u = users.find((x) => x.code === code && !x.off)
+    if (!u) {
+      const d = load(), c = d && d.clients.find((x) => x.code === code), t = d && d.th.find((x) => x.code === code)
+      if (c) u = { id: 'c:' + c.id }
+      else if (t) u = { id: 't:' + t.id }
+    }
     if (!u) return false
     try { sessionStorage.setItem(SKEY, u.id) } catch { /* ignoré */ }
     setUid(u.id)
     return true
   }
   const logout = () => { try { sessionStorage.removeItem(SKEY) } catch { /* ignoré */ } setUid(null) }
+  if (uid && /^[ct]:/.test(uid)) return <Portal db={load()} who={uid} onLogout={logout} />
   if (!me) return <Login onLogin={login} users={users} />
   return <Planning key={me.id} me={me} users={users} setUsers={setUsers} onLogout={logout} />
 }

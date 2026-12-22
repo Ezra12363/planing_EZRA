@@ -1,3 +1,4 @@
+import { PhoneInput, telTxt } from './Phone'
 import { useEffect, useRef, useState } from 'react'
 import {
   FLAGS, PAY, STATUS, nationOptions, INVOICE_MODES, tm, tmc, parseHM, durTxt, fmt, ar, tkNo, fctNo, qtyTxt,
@@ -162,7 +163,7 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
   }
   const createClient = () => {
     if (!nc.name.trim()) return setErr('Indiquez le nom du nouveau client.')
-    if (!nc.tel.trim()) return setErr('Indiquez le téléphone du nouveau client.')
+    if (!nc.tel.trim() || /^\+\d+\s*$/.test(nc.tel)) return setErr('Indiquez le téléphone du nouveau client.')
     const id = onAddClient({ name: nc.name.trim(), tel: nc.tel.trim(), fl: nc.fl })
     up({ cl: id })
     setNc(null)
@@ -195,7 +196,7 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
               <div className="grid g4">
                 <Field label="Client" wide>
                   <select value={f.cl} onChange={(e) => up({ cl: e.target.value })} disabled={locked}>
-                    {clients.map((c) => <option key={c.id} value={c.id}>{c.id === COUNTER_ID ? '★ ' : ''}{c.name}{c.id === COUNTER_ID ? '' : ' · ' + c.tel}</option>)}
+                    {clients.map((c) => <option key={c.id} value={c.id}>{c.id === COUNTER_ID ? '★ ' : ''}{c.name}{c.id === COUNTER_ID ? '' : ' · ' + telTxt(c.tel)}</option>)}
                   </select>
                 </Field>
                 <Field label="Date"><input value={f.date.split('-').reverse().join('/')} readOnly /></Field>
@@ -224,7 +225,7 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
                 }} disabled={locked}>
                   <option value="">— Choisir un client —</option>
                   <option value="__new">+ Créer un nouveau client…</option>
-                  {clients.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.tel}</option>)}
+                  {clients.map((c) => <option key={c.id} value={c.id}>{c.name} · {telTxt(c.tel)}</option>)}
                 </select>
               </Field>
               <Field label="Thérapeute" wide>
@@ -236,7 +237,7 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
                 <div className="newcl">
                   <b>Nouveau client</b>
                   <Field label="Nom et prénom"><input autoFocus value={nc.name} onChange={(e) => setNc({ ...nc, name: e.target.value })} placeholder="Rakoto Jean" /></Field>
-                  <Field label="Téléphone"><input value={nc.tel} onChange={(e) => setNc({ ...nc, tel: e.target.value })} placeholder="034 00 000 00" /></Field>
+                  <div className="fld"><label>Téléphone</label><PhoneInput value={nc.tel} fl={nc.fl} onChange={(tel) => setNc((p) => ({ ...p, tel }))} /></div>
                   <Field label="Nationalité">
                     <select value={nc.fl} onChange={(e) => setNc({ ...nc, fl: e.target.value })}>
                       <optgroup label="Nationalités préférentielles">

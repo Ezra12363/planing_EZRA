@@ -947,3 +947,34 @@ details.cat>summary small{color:var(--muted);font-size:11.5px}
 .gst{font:700 11px Inter;font-style:normal;border-radius:999px;padding:2px 9px;background:#CBEBD9;color:#0E3822}
 .gst.gst-out{background:#F8D9D6;color:#6B1F1A}
 form.win{display:flex;flex-direction:column;gap:8px;max-height:90vh;overflow:auto}
+
+.tel{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+
+.gcard .gic{width:40px;height:36px;padding:0;display:grid;place-items:center}
+.gcard .gred{color:#C62828}.gcard .ggreen{color:#247447}
+.telin{display:flex;gap:6px;align-items:flex-start}
+.telin input{flex:1;min-width:0}
+.pick{position:relative}
+.pick summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;white-space:nowrap}
+.pick>div{position:absolute;z-index:5;top:100%;left:0;width:240px;max-height:220px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);display:flex;flex-direction:column}
+.pick>div button{display:flex;align-items:center;gap:8px;padding:7px 10px;border:0;background:none;text-align:left;cursor:pointer;flex-shrink:0}
+.pick>div button:hover{background:#EAF6EF}
+
+.shop form.gform{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;align-content:start;width:min(820px,100%)}
+.gform>h3,.gform>.err,.gform>.row,.gform>small{grid-column:1/-1}
+.shop .gform input:not([type=file]),.shop .gform select{width:100%;max-width:none;height:38px;box-sizing:border-box}
+.gform .fld{display:flex;flex-direction:column;gap:4px;min-width:0;color:var(--muted)}
+.gform .pick summary{height:38px;box-sizing:border-box}
+.gform .telin input{width:0!important;flex:1}
+.portal{max-width:760px;margin:0 auto;width:100%;min-height:100vh;box-sizing:border-box}
+.portal .win .doc{color:#111}
+
+.shop form.gform{grid-template-columns:1fr;width:min(640px,100%)}
+/* modale ajout / modification : plus haute, en-tête avec Fermer toujours visible */
+.shop form.gform{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);padding-top:0}
+.gform>.ghead{position:sticky;top:0;z-index:6;background:#fff;padding:10px 0 6px}
+.veil:has(.gform){padding:8px}
+
+/* ajout / modification : les champs s'arrêtent au milieu, la partie droite reste blanche */
+.shop form.gform>.fld{width:50%;justify-self:start}
+@media (max-width:640px){.shop form.gform>.fld{width:100%}}

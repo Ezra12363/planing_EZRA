@@ -221,7 +221,7 @@ const BG = Object.assign({
   RE:'linear-gradient(90deg,#0055A4 0 33.3%,#fff 33.3% 66.6%,#EF4135 66.6%)',
   YT:'linear-gradient(90deg,#0055A4 0 33.3%,#fff 33.3% 66.6%,#EF4135 66.6%)'
 }, { US: CUR_FLAGS.US, CH: CUR_FLAGS.CH, JP: CUR_FLAGS.JP })
-export const FLAGS = Object.fromEntries(NATIONS.map((x) => [x.k, { n: x.n, lab: x.lab, bg: BG[x.k] || NEUTRAL }]))
+export const FLAGS = Object.fromEntries(NATIONS.map((x) => [x.k, { n: x.n, lab: x.lab, bg: 'center / cover no-repeat url(https://flagcdn.com/w40/' + x.k.toLowerCase() + '.png), ' + (BG[x.k] || NEUTRAL) }]))
 // Pays d'installation du logiciel (Réglages) : ces pays passent d'abord, dans cet ordre, puis tous les autres de A à Z
 export const COUNTRY_FIRST = ['MG', 'FR', 'CH', 'GB', 'US', 'CA', 'DE', 'CN', 'ES', 'IT', 'BE', 'NO']
 export const countryOptions = () => ({

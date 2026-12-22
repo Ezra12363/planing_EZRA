@@ -1,3 +1,4 @@
+import Phone from './Phone'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { FLAGS, fmt, ar, qtyTxt, lineTTC, PAY } from '../data'
 
@@ -31,7 +32,7 @@ export default function Tip({ t }) {
         <span className="flag" style={{ background: FLAGS[t.c.fl].bg }} />{t.c.name}
         <em className={'tst ' + t.st}>{t.stn}</em>
       </div>
-      {row('Téléphone', t.c.tel)}
+      {row('Téléphone', <Phone tel={t.c.tel} />)}
       {row('Nationalité', FLAGS[t.c.fl].lab)}
       {row('Position', t.q + (t.km ? ' · ' + t.km : ''))}
       {row('Date', t.date)}

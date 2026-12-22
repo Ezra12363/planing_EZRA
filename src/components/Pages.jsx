@@ -1,4 +1,5 @@
 // Fenêtres : Fichier clients, Thérapeutes, Paiements, Fidélité et primes
+import Phone from './Phone'
 import { useState } from 'react'
 import { ar, tm, PAY, COUNTER_ID, bookingAmt, levelOf } from '../data'
 
@@ -10,7 +11,7 @@ const sum = (l) => l.reduce((a, b) => a + bookingAmt(b), 0)
 function Table({ head, rows, onPick }) {
   const [q, setQ] = useState('')
   const [n, setN] = useState(50)
-  const list = rows.filter((r) => r.c.join(' ').toLowerCase().includes(q.toLowerCase()))
+  const list = rows.filter((r) => r.c.map((v) => v?.props?.tel ?? v).join(' ').toLowerCase().includes(q.toLowerCase()))
   return (
     <section className="card">
       <div className="row"><input type="search" placeholder="Filtrer la liste" aria-label="Filtrer la liste" value={q} onChange={(e) => setQ(e.target.value)} /><span>{list.length} lignes</span></div>
@@ -34,11 +35,11 @@ export default function Pages({ page, db, canCA }) {
   if (page === 'clients') {
     title = 'Fichier clients'
     body = <Table onPick={setSel} head={['Client', 'Téléphone', 'Visites', ...hide(['CA', 'Paiement préféré'])]}
-      rows={clients.map((c) => ({ id: c.id, c: [c.name, c.tel, c.visits, ...hide([ar(c.ca), mode(c.fav)])] }))} />
+      rows={clients.map((c) => ({ id: c.id, c: [c.name, <Phone tel={c.tel} />, c.visits, ...hide([ar(c.ca), mode(c.fav)])] }))} />
   } else if (page === 'th') {
     title = 'Thérapeutes'
     body = <Table onPick={setSel} head={['Thérapeute', 'Téléphone', 'Spécialités', 'Quartier', 'Note', 'Séances', ...hide(['CA'])]}
-      rows={db.th.map((t) => ({ id: t.id, c: [t.name, t.tel, (t.spec || []).join(', '), t.zone, t.rate, db.bks.filter((b) => b.th === t.id).length, ...hide([ar(t.ca)])] }))} />
+      rows={db.th.map((t) => ({ id: t.id, c: [t.name, <Phone tel={t.tel} />, (t.spec || []).join(', '), t.zone, t.rate, db.bks.filter((b) => b.th === t.id).length, ...hide([ar(t.ca)])] }))} />
   } else if (page === 'pay') {
     title = 'Paiements'
     const paid = all.filter((b) => b.pay && b.st !== 'res').sort((a, b) => (b.date + String(1e5 + b.sm)).localeCompare(a.date + String(1e5 + a.sm)))
@@ -68,7 +69,7 @@ export default function Pages({ page, db, canCA }) {
         <div className="veil" onClick={() => setSel(null)}>
           <div className="card win" role="dialog" aria-label={who.name} onClick={(e) => e.stopPropagation()}>
             <div className="row"><h3 className="grow">{who.name}</h3><button className="btn" onClick={() => setSel(null)}>Fermer</button></div>
-            <p>{who.tel}</p>
+            <p><Phone tel={who.tel} /></p>
             <div className="scroll"><table className="grid"><tbody>
               {hist.map((b) => <tr key={b.id}><td>{day(b.date)}</td><td>{tm(b.sm)}</td><td>{b.lines.map((l) => l.label).join(', ')}</td>{canCA && <td>{ar(bookingAmt(b))}</td>}</tr>)}
               {!hist.length && <tr><td>Aucun historique pour le moment.</td></tr>}
