@@ -1,4 +1,6 @@
 // Gestion : Fichier clients, Thérapeutes, Utilisateurs (droits selon le rôle)
+import { POSTES } from '../postes'
+import '../start.css'
 import Phone, { Pick, PhoneInput } from './Phone'
 import Icon from './Icon'
 import { useState } from 'react'
@@ -19,6 +21,8 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
   const [form, setForm] = useState(null)
   const [view, setView] = useState(null)
   const [err, setErr] = useState('')
+  const [sort, setSort] = useState('name')
+  const [ask, setAsk] = useState(null) // { run, on, label, step, pwd, bad }
   const r = me.role, sup = r === 'sup', boss = sup || r === 'resp'
   const isU = page === 'users', isT = page === 'th'
   if (isU && !boss) return <main className="shop"><p>Accès réservé au Superviseur et au Responsable.</p></main>
@@ -32,12 +36,13 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
     : [['all', 'Tous'], ...LV.map((l, i) => [String(i), l])]
   const inTab = (x, k) => k === 'all' || (isU ? x.role === k : isT ? x.ok === (k === 'ok') : levelOf(x.ca) === +k)
   const shown = list.filter((x) => inTab(x, tab) && [x.name, x.tel, x.zone, x.email].join(' ').toLowerCase().includes(q.toLowerCase()))
+    .sort((a, b) => (sort === 'ca' ? (b.ca || 0) - (a.ca || 0) : String((sort === 'fl' ? (FLAGS[a.fl] || {}).lab : a[sort]) || '').localeCompare(String((sort === 'fl' ? (FLAGS[b.fl] || {}).lab : b[sort]) || ''), 'fr')))
 
   // [clé, libellé, type ou liste de choix]
   const fields = isU
-    ? [['last', 'Nom'], ['first', 'Prénom'], ['role', 'Rôle', roles], ['fl', 'Nationalité', NAT()], ['sex', 'Sexe', SEX], ['tel', 'Téléphone'], ['email', 'E-mail', 'email'], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['address', 'Adresse'], ['cin', 'N° CIN'], ['code', 'Code (1 à 8 chiffres)', 'password'], ['photo', 'Photo de profil', 'img']]
+    ? [['last', 'Nom'], ['first', 'Prénom'], ['role', 'Rôle', roles], ['poste', 'Poste (menu de démarrage)', Object.entries(POSTES)], ['fl', 'Nationalité', NAT()], ['sex', 'Sexe', SEX], ['tel', 'Téléphone'], ['email', 'E-mail', 'email'], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['address', 'Adresse'], ['cin', 'N° CIN'], ['code', 'Code (1 à 8 chiffres)', 'password'], ['photo', 'Photo de profil', 'img']]
     : isT ? [['last', 'Nom'], ['first', 'Prénom'], ['tel', 'Téléphone'], ['fl', 'Nationalité', NAT()], ['email', 'E-mail', 'email'], ['sex', 'Sexe', SEX], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['address', 'Adresse'], ['zone', 'Quartier'], ['spec', 'Spécialités (séparées par des virgules)'], ['bio', 'Biographie'], ['exp', 'Années d’expérience', 'number'], ['radius', 'Rayon de service (km)', 'number'], ['price', 'Tarif de base', 'number'], ['cin', 'N° CIN'], ['verif', 'Vérification', [['approved', 'Approuvé'], ['pending', 'En attente'], ['rejected', 'Rejeté']]], ['photo', 'Photo de profil', 'img'], ['cinDoc', 'Document CIN', 'img'], ['certif', 'Certificat professionnel', 'img'], ['code', 'Code de connexion (1 à 8 chiffres)', 'password']]
-    : [['last', 'Nom'], ['first', 'Prénom'], ['tel', 'Téléphone'], ['email', 'E-mail', 'email'], ['sex', 'Sexe', SEX], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['fl', 'Nationalité', NAT()], ['address', 'Adresse'], ['cin', 'N° CIN / passeport'], ['notes', 'Remarques et préférences'], ['photo', 'Photo', 'img'], ['code', 'Code de connexion (1 à 8 chiffres)', 'password']]
+    : [['last', 'Nom'], ['first', 'Prénom'], ['zone', 'Ville / quartier'], ['tel', 'Téléphone'], ['email', 'E-mail', 'email'], ['sex', 'Sexe', SEX], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['fl', 'Nationalité', NAT()], ['address', 'Adresse'], ['cin', 'N° CIN / passeport'], ['notes', 'Remarques et préférences'], ['photo', 'Photo', 'img'], ['code', 'Code de connexion (1 à 8 chiffres)', 'password']]
 
   // anciennes fiches : on sépare le nom et le prénom
   const names = (x) => {
@@ -83,7 +88,10 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
   const hist = form && form.id && !isU ? [...db.bks, ...(db.sales || [])].filter((b) => (isT ? b.th : b.cl) === form.id).sort((a, b) => b.date.localeCompare(a.date)) : []
   const canDel = form && form.id && sup && form.id !== me.id && !hist.length
   const del = () => { if (!err.startsWith('Confirmer')) return setErr('Confirmer : cliquez encore sur Supprimer.'); write((l) => l.filter((x) => x.id !== form.id)); say('Suppression effectuée : ' + form.name); setForm(null) }
-  const toggle = (x) => { say(((isT ? x.ok : !x.off) ? 'Désactivé : ' : 'Activé : ') + x.name); write((l) => l.map((y) => (y.id === x.id ? (isT ? { ...y, ok: !y.ok } : { ...y, off: !y.off }) : y))) }
+  const confirm = (on, label, run) => setAsk({ on, label, run, step: 1, pwd: '', bad: false })
+  const doToggle = (x) => { say(((isT ? x.ok : !x.off) ? 'Désactivé : ' : 'Activé : ') + x.name); write((l) => l.map((y) => (y.id === x.id ? (isT ? { ...y, ok: !y.ok } : { ...y, off: !y.off }) : y))) }
+
+  const toggle = (x) => confirm(isT ? !x.ok : !!x.off, x.name, () => doToggle(x))
 
   const upload = (k, file) => {
     if (!file) return
@@ -105,8 +113,16 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
         {canAdd && <button className="btn blue" onClick={() => open()}>+ Ajouter</button>}</div>
       <div className="row">{tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' blue' : '')} onClick={() => setTab(k)}>{l} ({list.filter((x) => inTab(x, k)).length})</button>)}</div>
       <input type="search" placeholder="Rechercher (nom, téléphone…)" aria-label="Rechercher" value={q} onChange={(e) => setQ(e.target.value)} />
-      {boss && (isT || isU) && <div className="row"><button className="btn" onClick={() => bulk(true)}>Activer la liste affichée</button><button className="btn" onClick={() => bulk(false)}>Désactiver la liste affichée</button></div>}
-      <div className="gcards">
+      {boss && (isT || isU) && <div className="row"><button className="btn" onClick={() => confirm(true, 'la liste affichée', () => bulk(true))}>Activer la liste affichée</button><button className="btn" onClick={() => confirm(false, 'la liste affichée', () => bulk(false))}>Désactiver la liste affichée</button></div>}
+      <label>Trier par <select value={sort} onChange={(e) => setSort(e.target.value)}><option value="name">Ordre alphabétique</option><option value="fl">Nationalité</option><option value="zone">Ville</option>{canCA && !isU && <option value="ca">Chiffre d’affaires</option>}</select></label>
+      {ask && <div className="veil"><form className="card win" onSubmit={(e) => { e.preventDefault(); if (ask.pwd !== me.code) return setAsk({ ...ask, pwd: '', bad: true }); ask.run(); setAsk(null) }}>
+        <h3>Voulez-vous {ask.on ? 'activer' : 'désactiver'} {ask.label} ?</h3>
+        {ask.step === 1 ? <div className="row"><button type="button" className="btn ggreen" onClick={() => setAsk({ ...ask, step: 2 })}>Oui</button><button type="button" className="btn gred" onClick={() => setAsk(null)}>Non</button></div>
+          : <><input type="password" inputMode="numeric" autoFocus placeholder="Votre mot de passe" value={ask.pwd} onChange={(e) => setAsk({ ...ask, pwd: e.target.value, bad: false })} />
+            {ask.bad && <div className="err" role="alert">Mot de passe incorrect.</div>}
+            <div className="row"><button className="btn blue">Valider</button><button type="button" className="btn" onClick={() => setAsk(null)}>Annuler</button></div></>}
+      </form></div>}
+      <div className="gcards lines">
         {shown.map((x) => (
           <article className="card gcard" key={x.id}>
             <div className="row"><span className="gav">{x.photo ? <img src={x.photo} alt="" style={{ borderRadius: '50%' }} /> : (x.name || '?')[0]}</span>
@@ -121,7 +137,7 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
               <button className="btn gic" title="Voir" aria-label="Voir" onClick={() => setView(names(x))}><Icon size={18}><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></Icon></button>
               {mayEdit(x) && <button className="btn blue gic" onClick={() => open(x)} title="Modifier" aria-label="Modifier"><Icon size={18}><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" /></Icon></button>}
               {mayEdit(x) && <>
-              {(isT || (isU && x.id !== me.id)) && <button className={'btn gic' + ((isT ? x.ok : !x.off) ? ' gred' : ' ggreen')} title={(isT ? x.ok : !x.off) ? 'Désactiver' : 'Activer'} aria-label={(isT ? x.ok : !x.off) ? 'Désactiver' : 'Activer'} onClick={() => toggle(x)}><Icon size={18}><path d="M12 3v9M6.5 7a8 8 0 1 0 11 0" /></Icon></button>}
+              {boss && (isT || (isU && x.id !== me.id)) && <button className={'btn gic' + ((isT ? x.ok : !x.off) ? ' gred' : ' ggreen')} title={(isT ? x.ok : !x.off) ? 'Désactiver' : 'Activer'} aria-label={(isT ? x.ok : !x.off) ? 'Désactiver' : 'Activer'} onClick={() => toggle(x)}><Icon size={18}><path d="M12 3v9M6.5 7a8 8 0 1 0 11 0" /></Icon></button>}
               </>}
             </div>
           </article>

@@ -10,7 +10,10 @@ import CatalogModal from './components/CatalogModal'
 import BlockModal, { periodOf } from './components/BlockModal'
 import SettingsModal from './components/SettingsModal'
 import { withAges } from './age'
-import Login from './components/Login'
+import Start from './components/Start'
+import Work from './components/Work'
+import Resa from './components/Resa'
+import { STAFF } from './postes'
 import zebu from './assets/zebutech.png'
 import Tip from './components/Tip'
 import Icon from './components/Icon'
@@ -834,9 +837,11 @@ function Planning({ me, users, setUsers, onLogout }) {
             clock={clock} curCode={curCode} onLogout={onLogout} onPlanning={() => setPage(null)} />
 
           {SHOP.includes(page) && <Shop say={flash} page={page} db={db} setDb={setDb} canEdit={role.cat} canSell={canCA} onBill={(lines, done) => { billed.current = done; setModal({ type: 'cd', init: { ...newSale(), lines } }) }} />}
-          {page === 'home' && <Home db={db} setDb={setDb} me={me} users={users} setUsers={setUsers} clock={clock} canCA={canCA} go={setPage} say={flash} />}
+          {page === 'home' && <main className="shop"><Work me={me} go={setPage} /></main>}
+          {['hotel', 'resto'].includes(page) && <Resa key={page} kind={page} say={flash} />}
+          {page === 'dash' && <Home db={db} setDb={setDb} me={me} users={users} setUsers={setUsers} clock={clock} canCA={canCA} go={setPage} say={flash} />}
           {['clients', 'th', 'users'].includes(page) && <Gestion say={flash} key={page} page={page} db={db} setDb={setDb} users={users} setUsers={setUsers} me={me} canCA={canCA} />}
-          {page && !SHOP.includes(page) && !['home', 'clients', 'th', 'users'].includes(page) && <Pages key={page} page={page} db={db} canCA={canCA} />}
+          {page && !SHOP.includes(page) && !['home', 'dash', 'hotel', 'resto', 'clients', 'th', 'users'].includes(page) && <Pages key={page} page={page} db={db} canCA={canCA} />}
 
           <div className="content">
             <section className="plan" aria-label="Planning" data-opt={optOpen ? '1' : '0'} data-mode={s.mode}>
@@ -1444,6 +1449,7 @@ export default function App() {
   })()))
   const [uid, setUid] = useState(() => { try { return sessionStorage.getItem(SKEY) } catch { return null } })
   useEffect(() => { try { localStorage.setItem(UKEY, JSON.stringify(users)) } catch { /* stockage indisponible */ } }, [users])
+  useEffect(() => { setUsers((l) => { const n = STAFF.filter((x) => !l.some((u) => u.id === x.id || u.code === x.code)); return n.length ? [...l, ...n] : l }) }, [])
   const me = users.find((u) => u.id === uid)
   const login = (code) => {
     let u = users.find((x) => x.code === code && !x.off)
@@ -1459,6 +1465,6 @@ export default function App() {
   }
   const logout = () => { try { sessionStorage.removeItem(SKEY) } catch { /* ignoré */ } setUid(null) }
   if (uid && /^[ct]:/.test(uid)) return <Portal db={load()} who={uid} onLogout={logout} />
-  if (!me) return <Login onLogin={login} users={users} />
+  if (!me) return <Start onLogin={login} users={users} />
   return <Planning key={me.id} me={me} users={users} setUsers={setUsers} onLogout={logout} />
 }
