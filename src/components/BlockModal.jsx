@@ -9,7 +9,7 @@ const hhmm = (m) => p2(Math.floor(m / 60)) + ':' + p2(m % 60)
 const toMin = (v) => { const [h, m] = String(v).split(':').map(Number); return (h || 0) * 60 + (m || 0) }
 export const periodOf = (b) => (b.sm <= START * 60 && b.em >= END * 60 ? 'Journée' : b.em <= NOON ? 'Matin' : b.sm >= NOON ? 'Après-midi' : 'Matin + après-midi')
 
-export default function BlockModal({ db, setDb, today, date, onClose }) {
+export default function BlockModal({ say, db, setDb, today, date, onClose }) {
   const [f, setF] = useState({ th: (db.th[0] || {}).id || '', from: date || today, to: date || today, sm: START * 60, em: END * 60, reason: '' })
   const [err, setErr] = useState('')
   const up = (p) => { setF((q) => ({ ...q, ...p })); setErr('') }
@@ -25,10 +25,11 @@ export default function BlockModal({ db, setDb, today, date, onClose }) {
     if (f.sm < START * 60 || f.em > END * 60) return setErr('Plage autorisée : ' + tm(START * 60) + ' – ' + tm(END * 60) + '.')
     const k = db.bks.find((o) => o.th === f.th && o.date >= f.from && o.date <= f.to && f.sm < o.sm + o.dm && f.em > o.sm)
     if (k) return setErr('Une réservation existe déjà le ' + dayInfo(k.date).full + ' (' + tm(k.sm) + ' – ' + tm(k.sm + k.dm) + ') : déplacez-la d’abord.')
+    say('Indisponibilité enregistrée.')
     setDb((p) => ({ ...p, blocks: [...(p.blocks || []), { id: newId(), th: f.th, from: f.from, to: f.to, sm: f.sm, em: f.em, reason: f.reason.trim() }] }))
     setF((q) => ({ ...q, reason: '' }))
   }
-  const del = (id) => setDb((p) => ({ ...p, blocks: (p.blocks || []).filter((x) => x.id !== id) }))
+  const del = (id) => { say('Indisponibilité supprimée.'); setDb((p) => ({ ...p, blocks: (p.blocks || []).filter((x) => x.id !== id) })) }
 
   return (
     <div className="mback" {...backdrop(() => onClose())}>

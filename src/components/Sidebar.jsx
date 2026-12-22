@@ -109,9 +109,11 @@ export default function Sidebar({
           </div>
 
           <div className="sb-list">
+            <Item label="Accueil" icon={<path d="M3 11l9-8 9 8M5 10v10h14V10" />} on={page === 'home'} onClick={go(() => setPage('home'))} />
             <Item label="Planning" icon={P.plan} on={onPlan} onClick={go(() => setPage(null))} />
             <Item label="Fichier clients" icon={P.clients} on={page === 'clients'} onClick={go(() => setPage('clients'))} />
             <Item label="Thérapeutes" icon={P.th} on={page === 'th'} onClick={go(() => setPage('th'))} />
+            {role.ca && <Item label="Utilisateurs" icon={P.clients} on={page === 'users'} onClick={go(() => setPage('users'))} />}
             {role.ca && <Item label="Paiements" icon={P.pay} on={page === 'pay'} onClick={go(() => setPage('pay'))} />}
             {role.ca && <Item label="Fidélité et primes" icon={P.fid} on={page === 'fid'} onClick={go(() => setPage('fid'))} />}
             {role.cat && <Item label="Produits et tarifs" icon={P.cat} on={modalType === 'cat'} title="Produits et tarifs (codes MC, famille, TVA, niveaux de prix)" onClick={go(() => setModal({ type: 'cat' }))} />}

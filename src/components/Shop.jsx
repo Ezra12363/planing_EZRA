@@ -63,7 +63,7 @@ const Tile = ({ v, note, onClick }) => (
   </button>
 )
 
-export default function Shop({ page, db, setDb, canEdit, canSell, onBill }) {
+export default function Shop({ page, db, setDb, canEdit, canSell, onBill, say }) {
   const [cid, setCid] = useState(null)
   const [sid, setSid] = useState(null)
   const [cart, setCart] = useState({})
@@ -83,16 +83,16 @@ export default function Shop({ page, db, setDb, canEdit, canSell, onBill }) {
       {cats.map((c, i) => (
         <section className="card" key={c.id}>
           <div className="row"><b>{String(i + 1).padStart(2, '0')}</b><input aria-label="Nom de la catégorie" value={c.name} onChange={(e) => setCat(c.id, { name: e.target.value })} />
-            <button className="btn" disabled={db.catalog.some((p) => p.cat === c.id)} title="Possible si aucun produit n’y est classé" onClick={() => setCats((l) => l.filter((x) => x.id !== c.id))}>Supprimer</button></div>
+            <button className="btn" disabled={db.catalog.some((p) => p.cat === c.id)} title="Possible si aucun produit n’y est classé" onClick={() => { setCats((l) => l.filter((x) => x.id !== c.id)); say('Catégorie supprimée : ' + c.name) }}>Supprimer</button></div>
           <Visual v={c} onChange={(o) => setCat(c.id, o)} />
           {c.subs.map((s, j) => (
             <div className="row indent" key={s.id}><b>{String(j + 1).padStart(2, '0')}</b><input aria-label="Nom de la sous-catégorie" value={s.name} onChange={(e) => setCat(c.id, { subs: c.subs.map((x) => (x.id === s.id ? { ...x, name: e.target.value } : x)) })} />
-              <button className="btn" disabled={db.catalog.some((p) => p.cat === c.id && p.sub === s.id)} onClick={() => setCat(c.id, { subs: c.subs.filter((x) => x.id !== s.id) })}>Retirer</button></div>
+              <button className="btn" disabled={db.catalog.some((p) => p.cat === c.id && p.sub === s.id)} onClick={() => { setCat(c.id, { subs: c.subs.filter((x) => x.id !== s.id) }); say('Sous-catégorie retirée.') }}>Retirer</button></div>
           ))}
-          <button className="btn indent" onClick={() => setCat(c.id, { subs: [...c.subs, { id: newId(), name: '' }] })}>+ Sous-catégorie</button>
+          <button className="btn indent" onClick={() => { setCat(c.id, { subs: [...c.subs, { id: newId(), name: '' }] }); say('Sous-catégorie ajoutée.') }}>+ Sous-catégorie</button>
         </section>
       ))}
-      <button className="btn blue" onClick={() => setCats((l) => [...l, { id: newId(), name: '', color: '#247447', img: '', subs: [] }])}>+ Catégorie</button>
+      <button className="btn blue" onClick={() => { setCats((l) => [...l, { id: newId(), name: '', color: '#247447', img: '', subs: [] }]); say('Catégorie ajoutée.') }}>+ Catégorie</button>
     </main>
   )
 
@@ -103,6 +103,7 @@ export default function Shop({ page, db, setDb, canEdit, canSell, onBill }) {
       const id = newId()
       setDb((p) => ({ ...p, catalog: [...p.catalog, { id, code: id.slice(-6).toUpperCase(), label: nw.label.trim(), fam, unit: 'U', prices: p.levels.map(() => +nw.price || 0) }] }))
       setNw({ label: '', price: '', fam })
+      say('Produit ajouté : ' + nw.label.trim())
     }
     return (
       <main className="shop">
@@ -140,6 +141,7 @@ export default function Shop({ page, db, setDb, canEdit, canSell, onBill }) {
     const n = (cart[p.id] || 0) + 1
     setCart({ ...cart, [p.id]: n })
     if (low(p, n)) beep()
+    say(p.label + ' ajouté au ticket (× ' + n + ')')
   }
   return (
     <main className="shop">
@@ -162,7 +164,7 @@ export default function Shop({ page, db, setDb, canEdit, canSell, onBill }) {
         </div>
         <aside className="card ticket">
           <h3>Ticket en cours</h3>
-          {lines.map((p) => <div className="row" key={p.id}><span className="grow">{p.label} × {cart[p.id]}</span><b>{ar(p.prices[0] * cart[p.id])}</b><button className="btn" aria-label={'Retirer un ' + p.label} onClick={() => setCart({ ...cart, [p.id]: cart[p.id] - 1 })}>−</button></div>)}
+          {lines.map((p) => <div className="row" key={p.id}><span className="grow">{p.label} × {cart[p.id]}</span><b>{ar(p.prices[0] * cart[p.id])}</b><button className="btn" aria-label={'Retirer un ' + p.label} onClick={() => { setCart({ ...cart, [p.id]: cart[p.id] - 1 }); say(p.label + ' retiré du ticket') }}>−</button></div>)}
           <div className="row"><span className="grow">Total</span><b>{ar(lines.reduce((a, p) => a + p.prices[0] * cart[p.id], 0))}</b></div>
           {canSell && <button className="btn blue" disabled={!lines.length} onClick={() => onBill(lines.map((p) => ({ ...lineFields(p, 0, db), lvl: 0, qty: cart[p.id], disc: 0 })), () => setCart({}))}>Encaisser</button>}
         </aside>

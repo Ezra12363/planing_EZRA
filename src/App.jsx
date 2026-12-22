@@ -14,6 +14,8 @@ import Tip from './components/Tip'
 import Icon from './components/Icon'
 import Header from './components/Header'
 import Sidebar, { SHOP } from './components/Sidebar'
+import Home from './components/Home'
+import Gestion from './components/Gestion'
 import Shop from './components/Shop'
 import Pages from './components/Pages'
 import { withDemo } from './demo'
@@ -84,7 +86,7 @@ function Planning({ me, users, setUsers, onLogout }) {
   const [railOpen, setRailOpen] = useState(() => { try { const v = localStorage.getItem('rail-open'); return v === null ? window.innerWidth > 1179 : v === '1' } catch { return false } })
   const [artOpen, setArtOpen] = useState(false)
   const [drawer, setDrawer] = useState(false)       // téléphone : tiroir du menu
-  const [page, setPage] = useState(null)          // null = planning
+  const [page, setPage] = useState('home')          // null = planning
   const toggleRail = () => setRailOpen((v) => { try { localStorage.setItem('rail-open', v ? '0' : '1') } catch { /* ignoré */ } return !v })
   const canCA = role.ca
   // ----- adaptation à l'écran (téléphone / tablette) -----
@@ -144,7 +146,10 @@ function Planning({ me, users, setUsers, onLogout }) {
     return () => window.removeEventListener('keydown', k)
   }, [])
 
-  const flash = (msg, kind = 'ok') => setToast({ msg, kind, k: Date.now() })
+  const flash = (msg, kind = 'ok') => {
+    setToast({ msg, kind, k: Date.now() })
+    if (kind !== 'err') setDb((p) => ({ ...p, notifs: [{ id: Date.now() + Math.random().toString(36), t: msg, by: me.name, read: false }, ...(p.notifs || [])].slice(0, 60) }))
+  }
   const set = (o) => () => setS((p) => ({ ...p, ...o }))
 
   // ----- jours (heure de Madagascar) -----
@@ -814,8 +819,10 @@ function Planning({ me, users, setUsers, onLogout }) {
             stats={{ nRes, nPaid, nArr, nDone, nUnpaid, ca: caDay, isPer, showCA: canCA }}
             clock={clock} curCode={curCode} onLogout={onLogout} onPlanning={() => setPage(null)} />
 
-          {SHOP.includes(page) && <Shop page={page} db={db} setDb={setDb} canEdit={role.cat} canSell={canCA} onBill={(lines, done) => { billed.current = done; setModal({ type: 'cd', init: { ...newSale(), lines } }) }} />}
-          {page && !SHOP.includes(page) && <Pages key={page} page={page} db={db} canCA={canCA} />}
+          {SHOP.includes(page) && <Shop say={flash} page={page} db={db} setDb={setDb} canEdit={role.cat} canSell={canCA} onBill={(lines, done) => { billed.current = done; setModal({ type: 'cd', init: { ...newSale(), lines } }) }} />}
+          {page === 'home' && <Home db={db} setDb={setDb} me={me} users={users} setUsers={setUsers} clock={clock} canCA={canCA} go={setPage} say={flash} />}
+          {['clients', 'th', 'users'].includes(page) && <Gestion say={flash} key={page} page={page} db={db} setDb={setDb} users={users} setUsers={setUsers} me={me} canCA={canCA} />}
+          {page && !SHOP.includes(page) && !['home', 'clients', 'th', 'users'].includes(page) && <Pages key={page} page={page} db={db} canCA={canCA} />}
 
           <div className="content">
             <section className="plan" aria-label="Planning" data-opt={optOpen ? '1' : '0'} data-mode={s.mode}>
@@ -1270,9 +1277,9 @@ function Planning({ me, users, setUsers, onLogout }) {
           sales={salesDay} onPickSale={(x) => openCounter(x)} onNewSale={() => openCounter()}
           onClose={() => { billed.current = null; setModal(null) }} onSave={saveSale} onAddClient={addClient} onDelete={deleteSale} />
       )}
-      {modal && modal.type === 'blk' && <BlockModal db={db} setDb={setDb} today={clock.iso} date={s.date} onClose={() => setModal(null)} />}
-      {modal && modal.type === 'cat' && <CatalogModal db={db} setDb={setDb} onClose={() => setModal(null)} />}
-      {modal && modal.type === 'set' && <SettingsModal db={db} setDb={setDb} users={users} setUsers={setUsers} me={me} onClose={() => setModal(null)} onReset={resetDemo} />}
+      {modal && modal.type === 'blk' && <BlockModal say={flash} db={db} setDb={setDb} today={clock.iso} date={s.date} onClose={() => setModal(null)} />}
+      {modal && modal.type === 'cat' && <CatalogModal db={db} setDb={setDb} onClose={() => { setModal(null); flash('Produits et tarifs enregistrés.') }} />}
+      {modal && modal.type === 'set' && <SettingsModal db={db} setDb={setDb} users={users} setUsers={setUsers} me={me} onClose={() => { setModal(null); flash('Réglages enregistrés.') }} onReset={resetDemo} />}
       {modal && modal.type === 'del' && (() => {
         const b = db.bks.find((x) => x.id === modal.id)
         const c = b && clOf(b.cl)
@@ -1425,7 +1432,7 @@ export default function App() {
   useEffect(() => { try { localStorage.setItem(UKEY, JSON.stringify(users)) } catch { /* stockage indisponible */ } }, [users])
   const me = users.find((u) => u.id === uid)
   const login = (code) => {
-    const u = users.find((x) => x.code === code)
+    const u = users.find((x) => x.code === code && !x.off)
     if (!u) return false
     try { sessionStorage.setItem(SKEY, u.id) } catch { /* ignoré */ }
     setUid(u.id)

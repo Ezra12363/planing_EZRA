@@ -39,18 +39,6 @@ export default function SettingsModal({ db, setDb, users, setUsers, me, onClose,
   const [shown, setShown] = useState({})
   const [uerr, setUerr] = useState('')
   const [rk, setRk] = useState(0)
-  const upU = (id, o) => { setUerr(''); setUsers((p) => p.map((u) => (u.id === id ? { ...u, ...o } : u))) }
-  const delU = (id) => {
-    const rest = users.filter((u) => u.id !== id)
-    if (!rest.some((u) => u.role === 'sup')) return setUerr('Il faut garder au moins un Superviseur.')
-    setUsers(rest)
-  }
-  const addU = () => {
-    const used = new Set(users.map((u) => u.code))
-    let n = 100000
-    while (used.has(String(n))) n += 1
-    setUsers((p) => [...p, { id: 'u' + Date.now().toString(36), name: 'Nouvel utilisateur', role: 'stag', code: String(n) }])
-  }
 
   return (
     <div className="mback" {...backdrop(() => onClose())}>
@@ -151,31 +139,6 @@ export default function SettingsModal({ db, setDb, users, setUsers, me, onClose,
                 <textarea rows={2} value={st.msg || ''} onChange={(e) => set({ msg: e.target.value })} placeholder="Joyeux NOËL, BONNE ANNÉE 2027, PÂQUES…" />
               </Fld>
             </div>
-          </section>
-
-          <section className="msec">
-            <h3>Utilisateurs (code numérique, 8 chiffres maximum) · Employés : {users.filter((u) => u.role === 'emp' && u.sex).length}</h3>
-            <div className="ulist">
-              {users.map((u) => (
-                <div className="urow" key={u.id}>
-                  <input value={u.name} onChange={(e) => upU(u.id, { name: e.target.value })} aria-label="Nom" />
-                  <select value={u.role} onChange={(e) => upU(u.id, { role: e.target.value })} aria-label="Profil">
-                    {Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v.n}</option>)}
-                  </select>
-                  <select value={u.sex || ''} onChange={(e) => upU(u.id, { sex: e.target.value })} aria-label="Sexe">
-                    <option value="">Sexe</option><option value="H">H (Homme)</option><option value="F">F (Femme)</option>
-                  </select>
-                  <span className="pwd">
-                    <input type={canSee && shown[u.id] ? 'text' : 'password'} value={u.code} inputMode="numeric" maxLength={8} autoComplete="off" onChange={(e) => upU(u.id, { code: e.target.value.replace(/\D/g, '').slice(0, 8) })} aria-label="Code" placeholder="Code" />
-                    {canSee && <button type="button" className="ibtn sm" onClick={() => setShown((p) => ({ ...p, [u.id]: !p[u.id] }))} aria-label={shown[u.id] ? 'Cacher le code' : 'Voir le code'}>{shown[u.id] ? '🙈' : '👁'}</button>}
-                  </span>
-                  <button className="ibtn danger sm" onClick={() => delU(u.id)} aria-label="Supprimer l'utilisateur" disabled={u.id === me.id}>×</button>
-                </div>
-              ))}
-            </div>
-            <button className="btn" style={{ marginTop: 8 }} onClick={addU}>+ Ajouter un utilisateur</button>
-            {uerr && <div className="err" style={{ marginTop: 8 }}>{uerr}</div>}
-            <p className="note" style={{ marginTop: 6 }}>Superviseur et Responsable voient la colonne du chiffre d’affaires. Employé et Stagiaire ne la voient pas du tout. Les codes sont cachés : seuls le Superviseur et le Responsable peuvent les afficher.</p>
           </section>
 
           <section className="msec">

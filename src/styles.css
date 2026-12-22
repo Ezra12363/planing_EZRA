@@ -863,7 +863,7 @@ details.cat>summary small{color:var(--muted);font-size:11.5px}
 .shop{flex:1;min-width:0;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
 .shop>*{flex-shrink:0}
 .shop .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
-.shop .row{display:flex;flex-direction:row;flex-wrap:wrap;gap:8px;align-items:center}
+.shop .row{flex:0 0 auto;min-height:0;border-bottom:0;display:flex;flex-direction:row;flex-wrap:wrap;gap:8px;align-items:center}
 .shop .grow{flex:1;min-width:120px}
 .shop .indent{margin-left:28px;align-self:flex-start}
 .shop label:not(.btn){display:flex;flex-direction:column;color:var(--muted)}
@@ -939,3 +939,11 @@ details.cat>summary small{color:var(--muted);font-size:11.5px}
 .vers{max-height:32vh;overflow:auto;margin:6px 0}
 .vers summary{cursor:pointer;font-weight:700}
 .vrow{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+/* gestion clients / thérapeutes / utilisateurs */
+.gcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.gcard{display:flex;flex-direction:column;gap:8px}
+.gcard .grow{display:flex;flex-direction:column;min-width:0}
+.gav{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#247447;color:#fff;font-weight:700}
+.gst{font:700 11px Inter;font-style:normal;border-radius:999px;padding:2px 9px;background:#CBEBD9;color:#0E3822}
+.gst.gst-out{background:#F8D9D6;color:#6B1F1A}
+form.win{display:flex;flex-direction:column;gap:8px;max-height:90vh;overflow:auto}
