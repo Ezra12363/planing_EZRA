@@ -12,7 +12,6 @@ const CATS0 = [
   cat('POISSONS', '#2A8C99', ['POISSON LAC', 'POISSON MER'])
 ]
 const COLORS = ['#247447', '#1B4A37', '#2A8C99', '#3F6FB0', '#8A4FA0', '#C9524A', '#D9772B', '#B58A2A', '#55655D']
-const NONE = { id: '', name: 'Sans catégorie', color: '#55655D', subs: [] }
 
 // Qv = quantités vendues (séances + ventes comptoir), composants des packs compris
 function sold(db) {
@@ -133,9 +132,9 @@ export default function Shop({ page, db, setDb, canEdit, canSell, onBill }) {
     )
   }
 
-  const all = [...cats, ...(db.catalog.some((p) => !catOf(p)) ? [NONE] : [])]
+  const all = cats
   const cur = all.find((c) => c.id === cid)
-  const list = cur ? db.catalog.filter((p) => catOf(p) === cur.id && (!sid || p.sub === sid)) : []
+  const list = cur ? db.catalog.filter((p) => catOf(p) === cur.id && (!sid || p.sub === sid)) : db.catalog.filter((p) => !catOf(p))   // sans catégorie : affichés directement
   const lines = db.catalog.filter((p) => cart[p.id])
   const pick = (p) => {
     const n = (cart[p.id] || 0) + 1

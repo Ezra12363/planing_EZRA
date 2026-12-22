@@ -550,6 +550,14 @@ export const lineFields = (pr, lvl, db) => {
   const f = db.families.find((x) => x.code === pr.fam) || {}
   return { pid: pr.id, code: pr.code, label: pr.label, mc: f.mc || '', fam: pr.fam, tva: f.tva || '', rate: tvaRate(db.tva, f.tva), pu: pr.prices[lvl] ?? pr.prices[0], unit: pr.unit, pack: false, parts: null }
 };
+// Règlement : Net = TTC − Acomptes − Arrhes ; puis paiements, rendu et reste
+export const sumA = (l) => (l || []).reduce((a, x) => a + (+x.a || 0), 0)
+export const settle = (b, ttc) => {
+  const aco = sumA(b.acomptes), arr = sumA(b.arrhes), net = Math.max(0, ttc - aco - arr)
+  const pays = b.pays && b.pays.length ? b.pays : b.pay && net ? [{ m: b.pay, a: net }] : []
+  const paid = sumA(pays)
+  return { aco, arr, net, pays, rendu: Math.max(0, paid - net), reste: Math.max(0, net - paid) }
+}
 export const lineTTC = l => Math.round((l.qty || 0) * (l.pu || 0) * (1 - (l.disc || 0) / 100));
 // éclatement d'une ligne par taux de TVA (un pack est ventilé sur ses composants au prorata)
 export function lineSplit(l) {

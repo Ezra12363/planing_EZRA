@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   FLAGS, PAY, STATUS, nationOptions, INVOICE_MODES, tm, tmc, parseHM, durTxt, fmt, ar, tkNo, fctNo, qtyTxt,
-  lineFields, lineTTC, totals, syncMain, packParts, COUNTER_ID, START, END
+  settle, lineFields, lineTTC, totals, syncMain, packParts, COUNTER_ID, START, END
 } from '../data'
 import { CURRENCIES, CUR_FLAGS, setCurrency, useCurrency, moneyIn } from '../currency'
 import { Doc, PrintPortal } from './Doc'
@@ -339,6 +339,27 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
         {/* partie FIXE : ajout de ligne, format, totaux */}
         <div className="mfix">
           {!locked && <button type="button" className="btn" onClick={addLine}>+ Ajouter une ligne</button>}
+          <details className="vers">
+            <summary>Acomptes · Arrhes · Paiements</summary>
+            {[['acomptes', 'Acomptes', 'Versé à l’arrivée du client (avec N° ticket)'], ['arrhes', 'Arrhes', 'Versé à la réservation, déduit à l’ouverture du ticket'], ['pays', 'Paiements', 'Règlement du net (plusieurs modes possibles)']].map(([k, lab, def]) => {
+              const l = f[k] || []
+              const put = (i, o) => up({ [k]: l.map((x, j) => (j === i ? { ...x, ...o } : x)) })
+              return (
+                <div key={k}>
+                  <b title={def}>{lab} ⓘ</b> <small>{def}</small>
+                  {l.map((x, i) => (
+                    <div className="vrow" key={i}>
+                      <input type="date" aria-label="Date" value={x.d} onChange={(e) => put(i, { d: e.target.value })} />
+                      <select aria-label="Mode" value={x.m} onChange={(e) => put(i, { m: e.target.value })}>{Object.entries(PAY).map(([id, p]) => <option key={id} value={id}>{p.n}</option>)}</select>
+                      <MoneyInput value={x.a} onChange={(a) => put(i, { a })} />
+                      <button type="button" className="btn" aria-label="Retirer" onClick={() => up({ [k]: l.filter((_, j) => j !== i) })}>×</button>
+                    </div>
+                  ))}
+                  <button type="button" className="btn" onClick={() => up({ [k]: [...l, { d: f.date, m: f.pay || Object.keys(PAY)[0], a: 0 }] })}>+ Versement</button>
+                </div>
+              )
+            })}
+          </details>
           <div className="fbot">
             <div className="fld">
               <label>Format de la facture</label>
@@ -351,8 +372,11 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
             </div>
             <div className="sum">
               <div className="g"><span>Total TTC</span><b>{ar(t.ttc)}</b></div>
-              <div><span>Total HT</span><b>{ar(t.ht)}</b></div>
-              {t.by.map((x) => <div key={x.code}><span>{x.code.toUpperCase().includes('TVA') ? x.code : 'TVA ' + x.code}</span><b>{ar(x.tva)}</b></div>)}
+              <div><span>Acomptes</span><b>-{ar(settle(f, t.ttc).aco)}</b></div>
+              <div><span>Arrhes</span><b>-{ar(settle(f, t.ttc).arr)}</b></div>
+              <div><span>Net à payer</span><b>{ar(settle(f, t.ttc).net)}</b></div>
+              {settle(f, t.ttc).rendu > 0 && <div><span>Rendu</span><b>-{ar(settle(f, t.ttc).rendu)}</b></div>}
+              <div className="g"><span>Reste à payer</span><b>{ar(settle(f, t.ttc).reste)}</b></div>
             </div>
           </div>
         </div>

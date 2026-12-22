@@ -1,5 +1,5 @@
 import React from 'react'
-import { createPortal } from 'react-dom'
+import { settle, createPortal } from 'react-dom'
 import { getCode, getRates, moneyIn, rateDateTxt } from '../currency'
 import { amountInWords } from '../words'
 import { ibanFormat } from '../iban'
@@ -65,6 +65,7 @@ function Lines({ b, db, mode, redLabel }) {
 export function Doc({ kind, b, db }) {
   const co = db.settings.company
   const t = totals(b.lines)
+  const st = settle(b, t.ttc)
   const c = db.clients.find((x) => x.id === b.cl)
   const th = db.th.find((x) => x.id === b.th)
   const d = dayInfo(b.date)
@@ -137,9 +138,15 @@ export function Doc({ kind, b, db }) {
         </table>
       )}
       <div className="doc-tot">
-        <div className="g"><span>Total TTC ({cur})</span><b>{ar(t.ttc)}</b></div>
-        {!isTicket && <div><span>Total HT</span><b>{ar(t.ht)}</b></div>}
-        {!isTicket && <div><span>TVA</span><b>{ar(t.tva)}</b></div>}
+        <div className="g"><span>Montant TTC ({cur})</span><b>{ar(t.ttc)}</b></div>
+        {[['Acomptes', st.aco, b.acomptes], ['Arrhes', st.arr, b.arrhes]].map(([k, v, l]) => (
+          <React.Fragment key={k}>
+            <div><span>{k}</span><b>{v ? '-' + ar(v) : ar(0)}</b></div>
+            {(l || []).map((x, i) => <div key={i}><small>{(PAY[x.m] || {}).n} le {x.d ? dayInfo(x.d).dm : '—'}</small><small>{ar(+x.a || 0)}</small></div>)}
+          </React.Fragment>
+        ))}
+        <div><span>Net à payer</span><b>{ar(st.net)}</b></div>
+        <div className="g"><span>Reste à payer</span><b>{ar(st.reste)}</b></div>
       </div>
       <div className="doc-words">
         <span>Montant en lettres</span>
@@ -152,11 +159,11 @@ export function Doc({ kind, b, db }) {
       )}
 
       <div className="doc-sec">PAIEMENT</div>
-      <div className="doc-kv"><span>Mode de paiement</span><b>{b.pay ? PAY[b.pay].n : 'À payer'}</b></div>
+      {st.pays.length ? st.pays.map((x, i) => <div className="doc-kv" key={i}><span>{(PAY[x.m] || {}).n}</span><b>{ar(+x.a || 0)}</b></div>) : <div className="doc-kv"><span>Mode de paiement</span><b>À payer</b></div>}
+      {st.rendu ? <div className="doc-kv"><span>Rendu</span><b>-{ar(st.rendu)}</b></div> : null}
       {b.pay && b.payNo ? <div className="doc-kv"><span>Numéro payeur</span><b>{b.payNo}</b></div> : null}
       {b.pay && b.txn ? <div className="doc-kv"><span>Transaction</span><b>{b.txn}</b></div> : null}
       <div className="doc-kv"><span>Statut</span><b>{paid ? 'Payé' : 'En attente de paiement'}</b></div>
-      {isTicket ? null : b.tk ? <div className="doc-kv"><span>N° ticket</span><b>{docNo(db.settings.tkPre, b.tkYear || db.settings.year, b.tk)}</b></div> : null}
 
       {[co.rib1, co.rib2, co.rib3].some((x) => ibanFormat(x).length > 4) ? (
         <>

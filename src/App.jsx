@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { settle, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   FLAGS, PAY, START, END, NH, NOON, ZOOM, PAS, STATUS, SORTS, TIERS, LV, ROLES, USERS0, ACTS, hh,
   fmt, num, ar, pct, tm, tmc, durTxt, docNo, tkNo, resNo, SETTINGS0, EMPLOYEES0, tierOf, levelOf, mgNow, addDays, dayInfo, VIEWS, viewRange, mondayOf, MONTHS,
@@ -236,12 +236,6 @@ function Planning({ me, users, setUsers, onLogout }) {
   const nArr = shownBks.filter((b) => b.st === 'arr').length
   const nDone = shownBks.filter((b) => b.st === 'done').length
   const nUnpaid = shownBks.filter((b) => !b.pay).length
-  // DISPO = thérapeutes OK sans réservation : à l'instant même (aujourd'hui) ou toute la journée (autre jour)
-  const busyNow = new Set([
-    ...bkAll.filter((b) => !isToday || (b.sm <= clock.min && clock.min < b.sm + b.dm)).map((b) => b.th),
-    ...(db.blocks || []).filter((x) => day.iso >= x.from && day.iso <= x.to && (isToday ? x.sm <= clock.min && clock.min < x.em : x.sm <= START * 60 && x.em >= END * 60)).map((x) => x.th)
-  ])
-  const nDispo = db.th.filter((t) => t.ok && !busyNow.has(t.id)).length
   const salesDay = (db.sales || []).filter((x) => x.date === day.iso)
   const salesShown = isPer ? (db.sales || []).filter((x) => x.date >= s.vs && x.date <= perEnd) : salesDay
   const caDay = shownBks.reduce((a, b) => a + b.amt, 0) + salesShown.reduce((a, x) => a + totals(x.lines).ttc, 0)
@@ -331,7 +325,7 @@ function Planning({ me, users, setUsers, onLogout }) {
       tip = {
         id: b.id, no: b.no ? resNo(db.settings.resPre, b.noYear || db.settings.year, b.no) : '', c: b.c, q: b.q, km: b.km, date: day.full, time: tm(b.sm) + ' – ' + tm(b.sm + b.dm), dur: durTxt(b.dm),
         lines: b.lines, th: b.t.name, st: b.st, stn: STATUS[b.st].n,
-        ht: ar(t.ht), tva: ar(t.tva), amt: ar(b.amt), pay: p ? p.n + ' · payé' : 'En attente de paiement', payNo: b.payNo, txn: b.txn,
+        s: settle(b, t.ttc), acomptes: b.acomptes, arrhes: b.arrhes, amt: ar(b.amt), pay: p ? p.n + ' · payé' : 'En attente de paiement', payNo: b.payNo, txn: b.txn,
         tk: b.tk ? docNo(db.settings.tkPre, b.tkYear, b.tk) : 'Non attribué', fct: b.fct ? docNo(db.settings.fctPre, b.fctYear, b.fct) : 'Non émise',
         cum: canCA ? ar(b.c.ca) : null, lv: LV[levelOf(b.c.ca)].n, rect: s.tipR, logs: logLines(b)
       }
@@ -767,7 +761,7 @@ function Planning({ me, users, setUsers, onLogout }) {
     if (m.mode === 'dup') {
       const g = logAct('dup', { from })
       const nb = {
-        ...b, id: newId(), no: nextResNo(db), noYear: db.settings.year, date: m.date, st: 'res', pay: null, payNo: '', txn: '', tk: null, tkYear: null, fct: null, fctYear: null, fctAt: '',
+        ...b, id: newId(), no: nextResNo(db), noYear: db.settings.year, date: m.date, st: 'res', pay: null, payNo: '', txn: '', acomptes: [], arrhes: [], pays: [], tk: null, tkYear: null, fct: null, fctYear: null, fctAt: '',
         lines: b.lines.map((l) => ({ ...l })), log: [g]
       }
       setDb((p) => ({ ...p, counters: { ...p.counters, res: nb.no }, bks: [...p.bks, nb] }))
@@ -832,7 +826,6 @@ function Planning({ me, users, setUsers, onLogout }) {
                     {isPer ? viewName + ' · ' + perLabel : day.dow + ' ' + day.dm + '/' + day.iso.slice(2, 4)} · {nTh} thérapeutes
                     <span className="wk ok" title="OK : thérapeutes qui travaillent ce jour"><i />{nOk} OK</span>
                     <span className="wk no" title="OUT : thérapeutes qui ne travaillent pas ce jour"><i />{nOff} OUT</span>
-                    <span className="wk dp day-only" title={isToday ? 'DISPO : thérapeutes OK libres en ce moment' : 'DISPO : thérapeutes OK sans réservation ce jour'}><i />{nDispo} DISPO</span>
                   </small>
                 </h1>
                 <div className="grp">
@@ -946,7 +939,7 @@ function Planning({ me, users, setUsers, onLogout }) {
                   <div className="hrow">
                     <div className="left">
                       <div className="hl-name">Thérapeute</div>
-                      <div className="hl-ok" title={nOk + ' OK · ' + nOff + ' OUT · ' + nDispo + ' DISPO'}>OK</div>
+                      <div className="hl-ok" title={nOk + ' OK · ' + nOff + ' OUT'}>OK</div>
                       {showCA && <div className="hl-ca">CA jour</div>}
                     </div>
                     <div className="hours">
@@ -1135,7 +1128,6 @@ function Planning({ me, users, setUsers, onLogout }) {
                   <div className="stat3 ctr">
                     <div className="stat ok" title="Thérapeutes qui travaillent ce jour"><b>{nOk}</b><span>OK</span></div>
                     <div className="stat no" title="Thérapeutes qui ne travaillent pas ce jour"><b>{nOff}</b><span>OUT</span></div>
-                    <div className="stat dp" title={isToday ? 'Thérapeutes OK libres en ce moment' : 'Thérapeutes OK sans réservation ce jour'}><b>{nDispo}</b><span>DISPO</span></div>
                   </div>
                   <div className="tabs" role="tablist">
                     <button className={on(s.tab === 'th')} onClick={set({ tab: 'th' })} role="tab" aria-selected={s.tab === 'th'}>Par thérapeute</button>

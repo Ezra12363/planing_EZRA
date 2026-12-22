@@ -326,6 +326,7 @@ export default function CatalogModal({ db, setDb, onClose }) {
                           <span>Prix de vente {n}</span>
                           <MoneyInput value={pk.prices[k] || 0} onChange={(v) => set('catalog', (c) => c.map((x) => (x.id === pk.id ? { ...x, prices: x.prices.map((q, j) => (j === k ? v : q)) } : x)))} style={{ width: 120, textAlign: 'right' }} />
                           {pk.mode === 'diff' && <em className={first <= 0 ? 'bad' : ''}>(*) {fmt(first)}</em>}
+                          {pk.mode === 'pct' && parts.map((x, n) => <em key={n}>(*) {x.label} : {fmt(x.w)}</em>)}
                         </div>
                       )
                     })}
