@@ -9,6 +9,7 @@ import BookingModal from './components/BookingModal'
 import CatalogModal from './components/CatalogModal'
 import BlockModal, { periodOf } from './components/BlockModal'
 import SettingsModal from './components/SettingsModal'
+import { withAges } from './age'
 import Login from './components/Login'
 import zebu from './assets/zebutech.png'
 import Tip from './components/Tip'
@@ -108,7 +109,10 @@ function Planning({ me, users, setUsers, onLogout }) {
   const NW = compact ? 118 : 196, OKW = compact ? 36 : 52, CAW = 92
   const LEFT = NW + OKW + (showCA ? CAW : 0)   // largeur de la colonne des thérapeutes
   const [clock, setClock] = useState(mgNow)
-  const [db, setDb] = useState(() => withDemo(load() || seedDb(mgNow().iso, mgNow().min), mgNow().iso))
+  const [db, setDb] = useState(() => {
+    const d = withDemo(load() || seedDb(mgNow().iso, mgNow().min), mgNow().iso)
+    return { ...d, th: withAges(d.th), clients: withAges(d.clients) }
+  })
   const [s, setS] = useState({
     date: mgNow().iso, mode: 'jour', view: 'sem', vs: viewRange('sem', mgNow().iso).start, pas: 60, sort: 'az', filter: 'all', panel: 'summary', tab: 'th',
     selTh: null, selCl: null, tip: null, tipR: null
@@ -1428,7 +1432,7 @@ function Planning({ me, users, setUsers, onLogout }) {
 // ===================== Connexion (profils utilisateurs) =====================
 const UKEY = 'planning-users-v1', SKEY = 'planning-session-v1', EKEY = 'planning-employees5-v1'
 export default function App() {
-  const [users, setUsers] = useState(() => {
+  const [users, setUsers] = useState(() => withAges((() => {
     try {
       const u = JSON.parse(localStorage.getItem(UKEY))
       if (!(Array.isArray(u) && u.length)) return USERS0
@@ -1437,7 +1441,7 @@ export default function App() {
       const have = new Set(u.map((x) => x.id))
       return [...u, ...EMPLOYEES0.filter((x) => !have.has(x.id) && !u.some((y) => y.code === x.code))]
     } catch { return USERS0 }
-  })
+  })()))
   const [uid, setUid] = useState(() => { try { return sessionStorage.getItem(SKEY) } catch { return null } })
   useEffect(() => { try { localStorage.setItem(UKEY, JSON.stringify(users)) } catch { /* stockage indisponible */ } }, [users])
   const me = users.find((u) => u.id === uid)

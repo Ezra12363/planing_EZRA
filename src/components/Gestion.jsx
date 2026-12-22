@@ -2,6 +2,7 @@
 import Phone, { Pick, PhoneInput } from './Phone'
 import Icon from './Icon'
 import { useState } from 'react'
+import { ageOf } from '../age'
 import { ar, tm, FLAGS, ROLES, COUNTER_ID, bookingAmt, levelOf } from '../data'
 
 const LV = ['Nouveau', 'Bronze', 'Argent', 'Or']
@@ -34,9 +35,9 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
 
   // [clé, libellé, type ou liste de choix]
   const fields = isU
-    ? [['last', 'Nom'], ['first', 'Prénom'], ['role', 'Rôle', roles], ['fl', 'Nationalité', NAT()], ['sex', 'Sexe', SEX], ['tel', 'Téléphone'], ['email', 'E-mail', 'email'], ['dob', 'Date de naissance', 'date'], ['address', 'Adresse'], ['cin', 'N° CIN'], ['code', 'Code (1 à 8 chiffres)', 'password'], ['photo', 'Photo de profil', 'img']]
-    : isT ? [['last', 'Nom'], ['first', 'Prénom'], ['tel', 'Téléphone'], ['fl', 'Nationalité', NAT()], ['email', 'E-mail', 'email'], ['sex', 'Sexe', SEX], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'number'], ['address', 'Adresse'], ['zone', 'Quartier'], ['spec', 'Spécialités (séparées par des virgules)'], ['bio', 'Biographie'], ['exp', 'Années d’expérience', 'number'], ['radius', 'Rayon de service (km)', 'number'], ['price', 'Tarif de base', 'number'], ['commission', 'Commission (%)', 'number'], ['cin', 'N° CIN'], ['verif', 'Vérification', [['approved', 'Approuvé'], ['pending', 'En attente'], ['rejected', 'Rejeté']]], ['photo', 'Photo de profil', 'img'], ['cinDoc', 'Document CIN', 'img'], ['certif', 'Certificat professionnel', 'img'], ['code', 'Code de connexion (1 à 8 chiffres)', 'password']]
-    : [['last', 'Nom'], ['first', 'Prénom'], ['tel', 'Téléphone'], ['email', 'E-mail', 'email'], ['sex', 'Sexe', SEX], ['dob', 'Date de naissance', 'date'], ['fl', 'Nationalité', NAT()], ['address', 'Adresse'], ['cin', 'N° CIN / passeport'], ['notes', 'Remarques et préférences'], ['photo', 'Photo', 'img'], ['code', 'Code de connexion (1 à 8 chiffres)', 'password']]
+    ? [['last', 'Nom'], ['first', 'Prénom'], ['role', 'Rôle', roles], ['fl', 'Nationalité', NAT()], ['sex', 'Sexe', SEX], ['tel', 'Téléphone'], ['email', 'E-mail', 'email'], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['address', 'Adresse'], ['cin', 'N° CIN'], ['code', 'Code (1 à 8 chiffres)', 'password'], ['photo', 'Photo de profil', 'img']]
+    : isT ? [['last', 'Nom'], ['first', 'Prénom'], ['tel', 'Téléphone'], ['fl', 'Nationalité', NAT()], ['email', 'E-mail', 'email'], ['sex', 'Sexe', SEX], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['address', 'Adresse'], ['zone', 'Quartier'], ['spec', 'Spécialités (séparées par des virgules)'], ['bio', 'Biographie'], ['exp', 'Années d’expérience', 'number'], ['radius', 'Rayon de service (km)', 'number'], ['price', 'Tarif de base', 'number'], ['cin', 'N° CIN'], ['verif', 'Vérification', [['approved', 'Approuvé'], ['pending', 'En attente'], ['rejected', 'Rejeté']]], ['photo', 'Photo de profil', 'img'], ['cinDoc', 'Document CIN', 'img'], ['certif', 'Certificat professionnel', 'img'], ['code', 'Code de connexion (1 à 8 chiffres)', 'password']]
+    : [['last', 'Nom'], ['first', 'Prénom'], ['tel', 'Téléphone'], ['email', 'E-mail', 'email'], ['sex', 'Sexe', SEX], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['fl', 'Nationalité', NAT()], ['address', 'Adresse'], ['cin', 'N° CIN / passeport'], ['notes', 'Remarques et préférences'], ['photo', 'Photo', 'img'], ['code', 'Code de connexion (1 à 8 chiffres)', 'password']]
 
   // anciennes fiches : on sépare le nom et le prénom
   const names = (x) => {
@@ -47,7 +48,7 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
   }
   const open = (x) => {
     setErr('')
-    const base = names(x) || (isU ? { role: 'stag', sex: '', code: '' } : isT ? { fl: 'MG', age: 25, spec: [], ok: false, verif: 'pending' } : { fl: 'MG' })
+    const base = names(x) || (isU ? { role: 'stag', sex: '', code: '' } : isT ? { fl: 'MG', spec: [], ok: false, verif: 'pending' } : { fl: 'MG' })
     setForm({ ...base, spec: (base.spec || []).join(', ') })
   }
   const write = (fn) => (isU ? setUsers(fn) : setDb((p) => ({ ...p, [isT ? 'th' : 'clients']: fn(p[isT ? 'th' : 'clients']) })))
@@ -63,9 +64,12 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
       if (users.some((u) => u.id !== f.id && u.code === f.code)) return setErr('Ce code est déjà utilisé.')
       if (f.id === me.id && f.role !== me.role) return setErr('Vous ne pouvez pas changer votre propre rôle.')
       delete f.spec
-    } else if (isT) { f.spec = f.spec.split(',').map((s) => s.trim()).filter(Boolean); f.age = +f.age || 0 }
+    } else if (isT) { f.spec = f.spec.split(',').map((s) => s.trim()).filter(Boolean) }
     else delete f.spec
-    if (f.dob) f.age = Math.floor((Date.now() - new Date(f.dob)) / 31557600000)
+    if (f.dob && ageOf(f.dob) == null) return setErr('Date de naissance invalide.')
+    if (isT && !f.dob) return setErr('La date de naissance est obligatoire (elle sert à calculer l’âge).')
+    if (f.dob) f.age = ageOf(f.dob)
+    else delete f.age
     if (isT) { f.verif = f.verif || 'approved'; if (f.verif !== 'approved') f.ok = false }
     if (f.id) write((l) => l.map((x) => (x.id === f.id ? f : x)))
     else {
@@ -109,9 +113,9 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
               <div className="grow"><b>{x.name}</b>{isU && <small>{ROLES[x.role].n}</small>}{x.tel ? <small><Phone tel={x.tel} flag={false} /></small> : null}</div>
               <em className={'gst' + ((isT ? !x.ok : x.off) ? ' gst-out' : '')}>{isT ? (x.ok ? 'Actif' : 'OUT') : isU ? (x.off ? 'Désactivé' : 'Actif') : LV[levelOf(x.ca)]}</em></div>
             <small>{FLAGS[x.fl] ? <span className="flag sm" style={{ background: FLAGS[x.fl].bg, marginRight: 6 }} /> : null}{isU ? [(FLAGS[x.fl] || {}).lab, x.email].filter(Boolean).join(' · ') || '—'
-              : isT ? [(FLAGS[x.fl] || {}).lab, x.age + ' ans', x.zone, (x.spec || []).join(', ')].filter(Boolean).join(' · ')
+              : isT ? [(FLAGS[x.fl] || {}).lab, x.age != null && x.age + ' ans', x.zone, (x.spec || []).join(', ')].filter(Boolean).join(' · ')
               : [(FLAGS[x.fl] || {}).lab, x.visits + ' visites', canCA ? ar(x.ca) : ''].filter(Boolean).join(' · ')}</small>
-            {isT && canCA && <small>CA {ar(x.ca)} · commission {x.commission ?? 10} %</small>}
+            {isT && canCA && <small>CA {ar(x.ca)} · commission {Number(db.settings.commission ?? 10)} %</small>}
             {isT && boss && x.verif && x.verif !== 'approved' && <div className="row"><span className="grow">{x.verif === 'pending' ? 'À vérifier' : 'Rejeté'}</span><button className="btn" onClick={() => verify(x, 'approved')}>Approuver</button><button className="btn" onClick={() => verify(x, 'rejected')}>Rejeter</button></div>}
             <div className="row">
               <button className="btn gic" title="Voir" aria-label="Voir" onClick={() => setView(names(x))}><Icon size={18}><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></Icon></button>
@@ -130,10 +134,10 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
             <div className="row"><h3 className="grow">{view.name}</h3><button className="btn" onClick={() => setView(null)}>Fermer</button></div>
             {view.photo ? <img src={view.photo} alt="" style={{ width: 90, height: 90 }} /> : null}
             {fields.filter(([k, , t]) => k !== 'code' && t !== 'img').map(([k, l, t]) => {
-              const v = view[k], none = v == null || String(v) === '' || (k === 'spec' && !v.length)
+              const v = k === 'age' ? ageOf(view.dob) : view[k], none = v == null || String(v) === '' || (k === 'spec' && !v.length)
               return <div className="row" key={k}><span className="grow">{l}</span><b>
                 {none ? '—' : k === 'tel' ? <Phone tel={v} flag={false} /> : k === 'fl' && FLAGS[v] ? <span className="tel"><span className="flag sm" style={{ background: FLAGS[v].bg }} />{FLAGS[v].lab}</span>
-                  : Array.isArray(t) ? (t.find(([o]) => o === v) || [0, v])[1] : k === 'spec' ? [].concat(v).join(', ') : k === 'dob' ? day(v) : v}
+                  : Array.isArray(t) ? (t.find(([o]) => o === v) || [0, v])[1] : k === 'spec' ? [].concat(v).join(', ') : k === 'dob' ? day(v) : k === 'age' ? v + ' ans' : v}
               </b></div>
             })}
             {!isU && !isT && <div className="row"><span className="grow">Visites{canCA ? ' · CA' : ''}</span><b>{view.visits}{canCA ? ' · ' + ar(view.ca) : ''}</b></div>}
@@ -152,6 +156,7 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
                 {t === 'img'
                   ? <>{form[k] ? <img src={form[k]} alt="" style={{ width: 90, height: 60, objectFit: 'contain' }} /> : null}<input type="file" accept="image/*" onChange={(e) => upload(k, e.target.files[0])} /></>
                   : k === 'tel' ? <PhoneInput value={form.tel} fl={form.fl} onChange={(tel) => setForm((p) => ({ ...p, tel }))} />
+                  : k === 'age' ? <input readOnly tabIndex={-1} className="ro" value={ageOf(form.dob) == null ? '—' : ageOf(form.dob) + ' ans'} />
                   : k === 'fl' ? <Pick value={form.fl} onChange={(fl) => setForm((p) => ({ ...p, fl }))} />
                   : Array.isArray(t)
                   ? <select value={form[k] || ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })}>{t.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>

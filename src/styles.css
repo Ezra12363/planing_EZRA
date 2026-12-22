@@ -978,3 +978,9 @@ form.win{display:flex;flex-direction:column;gap:8px;max-height:90vh;overflow:aut
 /* ajout / modification : les champs s'arrêtent au milieu, la partie droite reste blanche */
 .shop form.gform>.fld{width:50%;justify-self:start}
 @media (max-width:640px){.shop form.gform>.fld{width:100%}}
+
+/* formulaire ajout / modification : hauteur réduite */
+.shop form.gform{max-height:calc(100vh - 80px);max-height:calc(100dvh - 80px);gap:6px}
+.shop .gform .fld{gap:2px}
+.shop .gform input:not([type=file]),.shop .gform select,.shop .gform .pick summary{height:32px;box-sizing:border-box}
+.shop .gform input.ro{background:#F1F4F2;color:#6B7A72;cursor:default}

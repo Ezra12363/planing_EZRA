@@ -61,6 +61,16 @@ export default function SettingsModal({ db, setDb, users, setUsers, me, onClose,
             <p className="note">Les deux numéros sont chronologiques à partir de 000001 et indépendants : le N° de ticket n’est pas égal au N° de facture. La numérotation est continue : seule l’année change (ex. TK : 2026/000315 puis TK : 2027/000316), le compteur ne repart jamais à 000001.</p>
           </section>
 
+          {ROLES[me.role].admin && (
+            <section className="msec">
+              <h3>Commission des thérapeutes</h3>
+              <Fld label="Commission (%)">
+                <input type="number" min="0" max="100" step="any" value={st.commission ?? 10} onChange={(e) => set({ commission: e.target.value === '' ? '' : Math.min(100, Math.max(0, +e.target.value)) })} />
+              </Fld>
+              <p className="note">Appliquée à tous les thérapeutes. Modifiable par le Superviseur (Admin) uniquement.</p>
+            </section>
+          )}
+
           <section className="msec">
             <h3>Facture</h3>
             <Fld label="Format par défaut">
