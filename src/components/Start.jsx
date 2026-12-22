@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { SETTINGS0, mgNow } from '../data'
 import { MENU, POSTES, posteOf, getEtab } from '../postes'
 import zebu from '../assets/zebutech.png'
+import ICONS from '../assets/icons'
 import Login from './Login'
 import '../start.css'
 
@@ -28,7 +29,7 @@ export default function Start({ users, onLogin }) {
         <time dateTime={mgNow().iso}>{now}</time>
       </header>
       <nav className="st-cats">
-        {MENU[etab].map((k) => <button key={k} className={cat === k ? 'on' : ''} onClick={() => setCat(k)}><i>{k === 'zebu' ? <img src={zebu} alt="" /> : POSTES[k][0]}</i>{POSTES[k]}</button>)}
+        {MENU[etab].map((k) => <button key={k} className={cat === k ? 'on' : ''} onClick={() => setCat(k)}><i><img src={k === 'zebu' ? zebu : ICONS[k]} alt="" /></i>{POSTES[k]}</button>)}
       </nav>
       {cat && <section className="st-list">
         <h2>Utilisateurs : {POSTES[cat]}</h2>

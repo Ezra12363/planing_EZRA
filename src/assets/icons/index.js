@@ -1,0 +1,13 @@
+import resp from './resp.svg'
+import recep from './recep.svg'
+import mass from './mass.svg'
+import coif from './coif.svg'
+import serv from './serv.svg'
+import stag from './stag.svg'
+import menage from './menage.svg'
+import hotel from './hotel.svg'
+import resto from './resto.svg'
+import spa from './spa.svg'
+import vente from './vente.svg'
+import dash from './dash.svg'
+export default { resp, recep, mass, coif, serv, stag, menage, hotel, resto, spa, vente, dash }
