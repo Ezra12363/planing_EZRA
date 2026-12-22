@@ -1,0 +1,89 @@
+/* =====================================================================
+   MENU LATÉRAL GAUCHE  (.sb)
+   > 1179 px  : rail 68 px (icônes) ⇄ 250 px (icônes + noms), à côté du contenu
+   761–1179   : rail 68 px fixe ; déplié il passe par-dessus le contenu
+   ≤ 760 px   : tiroir (☰) + barre d'onglets en bas
+   ===================================================================== */
+.sb-slot{position:relative;flex:0 0 68px;width:68px;z-index:30;transition:flex-basis .2s ease,width .2s ease}
+.sb-slot.open{flex-basis:250px;width:250px}
+.sb-back{display:none}
+.sb{width:100%;height:100%;display:flex;flex-direction:column;gap:4px;padding:12px 10px;background:#fff;border-right:1px solid var(--line);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.sb button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+
+/* ---- logo ---- */
+.sb-logo{display:flex;align-items:center;gap:10px;min-height:44px;margin-bottom:8px;padding:0 6px;flex:0 0 auto;justify-content:center}
+.sb-logo img{width:28px;height:28px;object-fit:contain;flex:0 0 auto}
+.sb-ltxt{display:none;flex:1;min-width:0;line-height:1.25;text-align:left}
+.sb-ltxt b{display:block;font:700 14px 'Space Grotesk',sans-serif;color:#0B1457;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-ltxt small{display:block;font:500 10.5px Inter,sans-serif;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb.open .sb-logo{justify-content:flex-start}
+.sb.open .sb-ltxt{display:block}
+.sb-x{display:none}
+
+/* ---- liste ---- */
+.sb-list{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-height:0}
+.sb-foot{flex:0 0 auto;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+
+/* ---- boutons ---- */
+.sb-item{position:relative;flex:0 0 auto;width:100%;height:44px;display:flex;align-items:center;justify-content:center;gap:12px;padding:0;border:0;border-radius:12px;background:transparent;color:var(--muted);font:600 13.5px Inter,sans-serif;text-align:left;white-space:nowrap;transition:background .15s,color .15s}
+.sb-item:hover{background:var(--brandSoft);color:var(--brand)}
+.sb-item:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.sb-item.on,.sb-item.on:hover{background:var(--brand);color:#fff}
+.sb-item svg{flex:0 0 auto}
+.sb-lbl{display:none;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sb.open .sb-item{justify-content:flex-start;padding:0 12px}
+.sb.open .sb-lbl{display:block}
+/* Articles : le parent reste discret quand le sous-menu est visible */
+.sb-item.parent.on{background:var(--brand);color:#fff}
+.sb.open .sb-item.parent.on{background:var(--brandTint);color:var(--deep)}
+.sb-chev{display:none;flex:0 0 auto;transition:transform .2s}
+.sb.open .sb-chev{display:inline-flex}
+.sb-chev.up{transform:rotate(180deg)}
+.sb-sub{display:flex;flex-direction:column;gap:2px;margin:0 0 2px 22px;padding-left:8px;border-left:3px solid var(--brandTint)}
+.sb-item.sub{height:38px;font-weight:500}
+
+/* ---- barre d'onglets du téléphone ---- */
+.sb-tabs{display:none}
+
+/* ================= tablette : le rail déplié recouvre le contenu ================= */
+@media (max-width:1179px){
+  .sb-slot{position:sticky;top:0;align-self:flex-start;height:100dvh;flex:0 0 68px;width:68px;z-index:70}
+  .sb-slot.open{flex-basis:68px;width:68px}
+  .sb{position:absolute;top:0;left:0;bottom:0;width:68px;height:auto;z-index:2;transition:width .2s ease,box-shadow .2s ease}
+  .sb.open{width:264px;box-shadow:8px 0 30px rgba(14,28,22,.2)}
+  .sb-back{position:fixed;inset:0;z-index:1;background:rgba(14,28,22,.35);opacity:0;pointer-events:none;transition:opacity .2s}
+  .sb-slot.open .sb-back{display:block;opacity:1;pointer-events:auto}
+}
+
+/* ================= téléphone : tiroir + onglets ================= */
+@media (max-width:760px){
+  .sb-slot,.sb-slot.open{display:contents}
+  .sb-back{display:block;position:fixed;inset:0;z-index:89;background:rgba(14,28,22,.45);opacity:0;pointer-events:none;transition:opacity .22s}
+  .sb-slot.open .sb-back{opacity:1;pointer-events:auto}
+  .sb,.sb.open{position:fixed;top:0;bottom:0;left:0;z-index:90;width:min(84vw,300px);height:100dvh;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));box-shadow:none;transform:translateX(-104%);visibility:hidden;transition:transform .24s ease,visibility 0s linear .24s}
+  .sb.open{transform:none;visibility:visible;box-shadow:10px 0 34px rgba(14,28,22,.3);transition:transform .24s ease}
+  /* le tiroir montre toujours les noms */
+  .sb .sb-item{justify-content:flex-start;padding:0 12px;height:48px;font-size:14.5px}
+  .sb .sb-lbl{display:block}
+  .sb .sb-chev{display:inline-flex}
+  .sb .sb-ltxt{display:block}
+  .sb .sb-logo{justify-content:flex-start}
+  .sb .sb-item.parent.on{background:var(--brandTint);color:var(--deep)}
+  .sb .sb-item.sub{height:44px}
+  .sb-x{display:grid;place-items:center;flex:0 0 auto;width:40px;height:40px;margin-left:auto;border:0;border-radius:12px;background:transparent;color:var(--muted)}
+  .sb-x:active{background:var(--brandSoft)}
+
+  .sb-tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;gap:2px;padding:4px 6px calc(4px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(14,28,22,.08)}
+  .sb-tabs button{flex:1 1 0;min-width:0;height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0 2px;border:0;border-radius:12px;background:transparent;color:var(--muted);font:600 10.5px Inter,sans-serif;-webkit-tap-highlight-color:transparent;cursor:pointer}
+  .sb-tabs button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sb-tabs button.on{background:var(--brandSoft);color:var(--brand)}
+  .sb-tabs button:active{background:var(--brandTint)}
+}
+@media (hover:none),(pointer:coarse){
+  .sb-item{height:48px}
+  .sb-item.sub{height:44px}
+}
+@media (prefers-reduced-motion:reduce){
+  .sb-slot,.sb,.sb-back,.sb-chev{transition:none!important}
+}
+@media print{.sb-slot,.sb-tabs{display:none!important}}

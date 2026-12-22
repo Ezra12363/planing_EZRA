@@ -11,13 +11,16 @@ import SettingsModal from './components/SettingsModal'
 import Login from './components/Login'
 import zebu from './assets/zebutech.png'
 import Tip from './components/Tip'
+import Icon from './components/Icon'
+import Header from './components/Header'
+import Sidebar, { SHOP } from './components/Sidebar'
 import Shop from './components/Shop'
 import Pages from './components/Pages'
 import { withDemo } from './demo'
 import { CalendarPop, ViewMenu } from './components/Pops'
 import { backdrop } from './components/backdrop'
 import PeriodView, { withAmt } from './components/PeriodView'
-import { CURRENCIES, CUR_FLAGS, setCurrency, useCurrency, refreshRates } from './currency'
+import { useCurrency, refreshRates } from './currency'
 
 const KEY = 'planning-therapeutes-v4'
 // Numérotation CONTINUE : le compteur ne repart jamais à zéro, seule l'année change (2026 → 2027)
@@ -44,19 +47,10 @@ const withResNos = (o) => {
 const load = () => { try { const o = JSON.parse(localStorage.getItem(KEY)); return o && o.v === 4 ? migrateDb(withResNos(o)) : null } catch { return null } }
 const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)) } catch { /* stockage indisponible */ } }
 
-const SHOP = ['vente', 'prods', 'cats']
 const norm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const parseTime = (v) => { const [h, m] = String(v).split(':').map(Number); return (h || 0) * 60 + (m || 0) }
 const Field2 = ({ label, children }) => <div className="fld"><label>{label}</label>{children}</div>
 
-function Icon({ size = 16, sw = 2, children, style }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={style}>
-      {children}
-    </svg>
-  )
-}
 const flagStyle = (k) => ({ background: FLAGS[k].bg })
 const AV = ['#2E7D5B', '#3F6FB0', '#B58A2A', '#8A4FA0', '#C9524A', '#2A8C99']
 const NEXT_ST = { res: 'arr', pay: 'arr', arr: 'done' }
@@ -89,6 +83,7 @@ function Planning({ me, users, setUsers, onLogout }) {
   const role = ROLES[me.role]
   const [railOpen, setRailOpen] = useState(() => { try { const v = localStorage.getItem('rail-open'); return v === null ? window.innerWidth > 1179 : v === '1' } catch { return false } })
   const [artOpen, setArtOpen] = useState(false)
+  const [drawer, setDrawer] = useState(false)       // téléphone : tiroir du menu
   const [page, setPage] = useState(null)          // null = planning
   const toggleRail = () => setRailOpen((v) => { try { localStorage.setItem('rail-open', v ? '0' : '1') } catch { /* ignoré */ } return !v })
   const canCA = role.ca
@@ -815,104 +810,15 @@ function Planning({ me, users, setUsers, onLogout }) {
   return (
     <>
       <div className={'app' + (page ? ' paged' : '')}>
-        <nav className={'rail' + (railOpen ? ' open' : '')} aria-label="Navigation admin">
-          <div className="logo" title={db.settings.company.name}>
-            <img src={zebu} alt={railOpen ? '' : db.settings.company.name} />
-            <span className="ltxt"><b>{db.settings.company.name}</b><small>{db.settings.company.licence}</small></span>
-          </div>
-          <button className={'rbtn' + (page || (modal && ['cat', 'set'].includes(modal.type)) ? '' : ' on')} onClick={() => setPage(null)} aria-label="Planning" title="Planning">
-            <Icon size={22}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></Icon><span className="lbl">Planning</span>
-          </button>
-          <button className={'rbtn' + (page === 'clients' ? ' on' : '')} onClick={() => setPage('clients')} aria-label="Fichier clients" title="Fichier clients">
-            <Icon size={22}><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" /></Icon><span className="lbl">Fichier clients</span>
-          </button>
-          <button className={'rbtn' + (page === 'th' ? ' on' : '')} onClick={() => setPage('th')} aria-label="Thérapeutes" title="Thérapeutes">
-            <Icon size={22}><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6" /><circle cx="17.5" cy="9" r="2.5" /><path d="M18 14c2.4.3 3.8 2.2 3.8 5" /></Icon><span className="lbl">Thérapeutes</span>
-          </button>
-          {role.ca && <button className={'rbtn' + (page === 'pay' ? ' on' : '')} onClick={() => setPage('pay')} aria-label="Paiements" title="Paiements">
-            <Icon size={22}><rect x="2.5" y="6" width="19" height="13" rx="2" /><path d="M2.5 10h19M6.5 15h4" /></Icon><span className="lbl">Paiements</span>
-          </button>}
-          {role.ca && <button className={'rbtn' + (page === 'fid' ? ' on' : '')} onClick={() => setPage('fid')} aria-label="Fidélité et primes" title="Fidélité et primes">
-            <Icon size={22}><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13M5 12v8h14v-8M12 8c-2-4-6-3-5 0 .5 1.4 3 1 5 0zM12 8c2-4 6-3 5 0-.5 1.4-3 1-5 0z" /></Icon><span className="lbl">Fidélité et primes</span>
-          </button>}
-          {role.cat && <button className={'rbtn' + (modal && modal.type === 'cat' ? ' on' : '')} aria-label="Produits et tarifs" title="Produits et tarifs (codes MC, famille, TVA, niveaux de prix)" onClick={() => setModal({ type: 'cat' })}>
-            <Icon size={22}><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" /><circle cx="7.5" cy="7.5" r="1.3" /></Icon><span className="lbl">Produits et tarifs</span>
-          </button>}
-          <button className={'rbtn parent' + (SHOP.includes(page) ? ' on' : '')} aria-label="Articles" title="Articles" aria-expanded={artOpen} onClick={() => { if (!railOpen) toggleRail(); setArtOpen(!railOpen || !artOpen) }}>
-            <Icon size={22}><path d="M12 3l8 4.5v9L12 21l-8-4.500v-9zM4 7.5l8 4.5 8-4.5M12 12v9" /></Icon><span className="lbl">Articles {artOpen ? '▴' : '▾'}</span>
-          </button>
-          {(artOpen || vw <= 760) && <div className="sub">
-            {[['vente', 'Vente', 'M3 4h2l2.500 11h10l2-8H6M9 20h.01M17 20h.01'], ['prods', 'Produits', 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01'], ['cats', 'Catégories', 'M3 6h6l2 2h10v11H3z']]
-              .filter(([k]) => k === 'vente' || role.cat).map(([k, lab, d]) => (
-                <button key={k} className={'rbtn' + (page === k ? ' on' : '')} aria-label={lab} title={lab} onClick={() => setPage(k)}><Icon size={18}><path d={d} /></Icon><span className="lbl">{lab}</span></button>
-              ))}
-          </div>}
-          {role.ca && <button className={'rbtn bottom' + (modal && modal.type === 'set' ? ' on' : '')} aria-label="Réglages" title="Réglages : numérotation, facture, devises, entreprise, utilisateurs" onClick={() => setModal({ type: 'set' })}>
-            <Icon size={22}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></Icon><span className="lbl">Réglages</span>
-          </button>}
-        </nav>
+        <Sidebar company={db.settings.company} logo={zebu} role={role} vw={vw} page={page} setPage={setPage} modal={modal} setModal={setModal}
+          railOpen={railOpen} toggleRail={toggleRail} drawer={drawer} setDrawer={setDrawer} artOpen={artOpen} setArtOpen={setArtOpen} />
 
         <div className="main">
-          <header className="top">
-            <button type="button" className="ibtn htoggle" aria-label={railOpen ? 'Replier le menu' : 'Déplier le menu'} aria-expanded={railOpen} title={railOpen ? 'Replier le menu' : 'Déplier le menu'} onClick={toggleRail}>
-              <Icon size={22}><path d="M4 6h16M4 12h16M4 18h16" /></Icon>
-            </button>
-            <div className="brand">{db.settings.company.name}<small>{db.settings.company.licence}</small></div>
-            <div className="searchwrap">
-              <label className="search">
-                <Icon sw={2.2}><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></Icon>
-                <input
-                  type="search" placeholder="Rechercher client, thérapeute, quartier" aria-label="Rechercher" autoComplete="off" value={sq}
-                  role="combobox" aria-expanded={sOpen && !!sq} aria-controls="search-res"
-                  onChange={(e) => { setSq(e.target.value); setSHi(0); setSOpen(true) }}
-                  onFocus={() => setSOpen(true)} onBlur={() => setTimeout(() => setSOpen(false), 160)} onKeyDown={(e) => { if (e.key === 'Enter') setPage(null); searchKey(e) }}
-                />
-              </label>
-              {sOpen && sq.trim() && (
-                <div className="sres" id="search-res" role="listbox" onClickCapture={() => setPage(null)} onMouseDown={(e) => e.preventDefault()}>
-                  {found.length === 0 && <div className="ssn">Aucun résultat pour « {sq} »</div>}
-                  {['th', 'cl', 'bk'].map((k) => {
-                    const rows = found.map((r, i) => ({ r, i })).filter((x) => x.r.k === k)
-                    if (!rows.length) return null
-                    return (
-                      <div key={k}>
-                        <div className="sgh">{k === 'th' ? 'Thérapeutes' : k === 'cl' ? 'Clients' : 'Réservations'}</div>
-                        {rows.map(({ r, i }) => (
-                          <button type="button" role="option" aria-selected={i === sHi} key={k + r.id} className={i === sHi ? 'on' : ''} onMouseEnter={() => setSHi(i)} onClick={() => pickFound(r)}>
-                            <b>{r.a}</b><small>{r.k === 'bk' ? r.b2 : r.b}</small>
-                          </button>
-                        ))}
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-            <div className="kpis">
-              <div className="kpi"><b>{nRes}</b><span>Réservées</span></div>
-              {me.role !== 'stag' && <div className="kpi"><b>{nPaid}</b><span>Payées</span></div>}
-              <div className="kpi"><b>{nArr}</b><span>Arrivées</span></div>
-              <div className="kpi"><b>{nDone}</b><span>Parties</span></div>
-              {me.role !== 'stag' && <div className="kpi"><b>{nUnpaid}</b><span>À payer</span></div>}
-              {canCA && <div className="kpi"><b>{ar(caDay)}</b><span>{isPer ? 'CA période' : 'CA du jour'}</span></div>}
-            </div>
-            <div className="clock">{dayInfo(clock.iso).long}<b>{tmc(clock.min)}</b></div>
-            {me.role !== 'stag' && (
-            <div className="curbar" role="group" aria-label="Devise d'affichage">
-              <span className="curl">En</span>
-              {CURRENCIES.map((c) => (
-                <button key={c.code} type="button" className={'cur' + (curCode === c.code ? ' on' : '')} aria-pressed={curCode === c.code} title={'Afficher en ' + c.lab} onClick={() => setCurrency(c.code)}>
-                  <span className="flag sm" style={{ background: CUR_FLAGS[c.flag] }} />{c.code}
-                </button>
-              ))}
-            </div>
-            )}
-            <div className="user">
-              <span className="avatar">{me.name[0]}</span>
-              <span className="un"><b>{me.name}</b><small>{role.n}</small></span>
-              <button className="ibtn sm" onClick={onLogout} title="Changer d'utilisateur / se déconnecter">Quitter</button>
-            </div>
-          </header>
+          <Header
+            me={me} role={role} company={db.settings.company} menuOpen={phone ? drawer : railOpen} onMenu={() => (phone ? setDrawer((v) => !v) : toggleRail())}
+            search={{ q: sq, setQ: setSq, open: sOpen, setOpen: setSOpen, hi: sHi, setHi: setSHi, found, pick: pickFound, onKey: searchKey }}
+            stats={{ nRes, nPaid, nArr, nDone, nUnpaid, ca: caDay, isPer, showCA: canCA }}
+            clock={clock} curCode={curCode} onLogout={onLogout} onPlanning={() => setPage(null)} />
 
           {SHOP.includes(page) && <Shop page={page} db={db} setDb={setDb} canEdit={role.cat} canSell={canCA} onBill={(lines, done) => { billed.current = done; setModal({ type: 'cd', init: { ...newSale(), lines } }) }} />}
           {page && !SHOP.includes(page) && <Pages key={page} page={page} db={db} canCA={canCA} />}
