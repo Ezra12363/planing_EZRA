@@ -889,7 +889,7 @@ details.cat>summary small{color:var(--muted);font-size:11.5px}
 
 /* ---- entête conservé sur toutes les fenêtres ---- */
 .app.paged>.main{display:flex;flex-direction:column}
-.app.paged .main>:not(.hdr):not(.shop){display:none!important}
+.app.paged .main>:not(.hdr):not(.shop):not(.hx-bg){display:none!important}
 .app.paged .main>.hdr{flex-shrink:0}
 .shop{min-height:0}
 .shop .scroll{overflow:auto}

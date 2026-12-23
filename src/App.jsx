@@ -12,6 +12,7 @@ import SettingsModal from './components/SettingsModal'
 import { withAges } from './age'
 import Start from './components/Start'
 import Work from './components/Work'
+import Hexa from './components/Hexa'
 import Resa from './components/Resa'
 import { STAFF } from './postes'
 import zebu from './assets/zebutech.png'
@@ -835,6 +836,9 @@ function Planning({ me, users, setUsers, onLogout }) {
             search={{ q: sq, setQ: setSq, open: sOpen, setOpen: setSOpen, hi: sHi, setHi: setSHi, found, pick: pickFound, onKey: searchKey }}
             stats={{ nRes, nPaid, nArr, nDone, nUnpaid, ca: caDay, isPer, showCA: canCA }}
             clock={clock} curCode={curCode} onLogout={onLogout} onPlanning={() => setPage(null)} />
+
+          {/* fond animé de toutes les pages, sauf les plannings */}
+          {page && !['hotel', 'resto'].includes(page) && <Hexa />}
 
           {SHOP.includes(page) && <Shop say={flash} page={page} db={db} setDb={setDb} canEdit={role.cat} canSell={canCA} onBill={(lines, done) => { billed.current = done; setModal({ type: 'cd', init: { ...newSale(), lines } }) }} />}
           {page === 'home' && <main className="shop work-page"><Work me={me} go={setPage} /></main>}

@@ -23,7 +23,10 @@
 .st-keys button{height:60px;border:0;border-radius:10px;background:#fff;font-size:22px;cursor:pointer}
 .st-ok{width:100%;padding:16px;border:0;background:#16935a;color:#fff;font-size:18px}.st-ok:disabled{opacity:.5}
 /* Menu principal : fond à hexagones animés, cartes blanches à bordure verte */
-.shop.work-page{position:relative;overflow:hidden;padding:0}
+.app.paged>.main{position:relative}.app.paged .main>.shop{position:relative}
+.shop.portal{isolation:isolate;min-height:100vh;box-sizing:border-box}.portal>.hx-bg{position:fixed;z-index:-1}
+@media print{.hx-bg{display:none}}
+.shop.work-page{overflow:hidden;padding:0}
 .hx-bg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .work{position:relative;flex:1;min-height:0;overflow:auto;padding:16px;display:flex;flex-direction:column}
 .work>label{position:absolute;top:16px;left:16px;color:#000;font-weight:600}
@@ -71,3 +74,4 @@
   .work>div{gap:12px}.work>div button{width:calc(50% - 6px)}
   .st-keys{grid-template-columns:repeat(3,minmax(0,80px))}
 }
+.app.paged .main>.shop>label,.app.paged .main>.shop>.row label:not(.btn){color:#10261b;font-weight:600}

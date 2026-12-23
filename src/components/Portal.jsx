@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react'
 import { ar, tm, mgNow, bookingAmt } from '../data'
 import { Doc, PrintPortal } from './Doc'
+import Hexa from './Hexa'
+import '../start.css'
 
 export default function Portal({ db, who, onLogout }) {
   const [kind, id] = who.split(':')
@@ -21,6 +23,7 @@ export default function Portal({ db, who, onLogout }) {
   const client = (b) => db.clients.find((c) => c.id === b.cl) || {}
   return (
     <main className="shop portal">
+      <Hexa />
       <div className="row"><h2 className="grow">{me ? me.name : 'Compte introuvable'} · {isC ? 'Espace client' : 'Espace thérapeute'}</h2><button className="btn" onClick={onLogout}>Quitter</button></div>
       {list.map((b) => (
         <section className="card" key={b.id}>
