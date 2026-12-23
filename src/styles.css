@@ -584,11 +584,11 @@ button{-webkit-user-select:none;user-select:none}
 
 /* ---- téléphone ---- */
 @media (max-width:760px){
-  .app{padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+  .app{padding-bottom:env(safe-area-inset-bottom)}
   
   
   
-  .abar{bottom:calc(76px + env(safe-area-inset-bottom))}
+  .abar{bottom:calc(8px + env(safe-area-inset-bottom))}
   
   
   
@@ -608,7 +608,7 @@ button{-webkit-user-select:none;user-select:none}
   .popbk{background:rgba(14,28,22,.25)}
   .toast{max-width:calc(100vw - 20px)}
   .dragtip{max-width:240px}
-  .pop.vmenu,.pop.cal{left:50%!important;transform:translateX(-50%);top:auto!important;bottom:calc(76px + env(safe-area-inset-bottom));max-height:70dvh;overflow:auto}
+  .pop.vmenu,.pop.cal{left:50%!important;transform:translateX(-50%);top:auto!important;bottom:calc(8px + env(safe-area-inset-bottom));max-height:70dvh;overflow:auto}
   @keyframes tin2{from{opacity:0}to{opacity:1}}
 }
 
@@ -993,3 +993,16 @@ form.win{display:flex;flex-direction:column;gap:8px;max-height:90vh;overflow:aut
 /* sur fond foncé : teintes claires ; sur bouton ou onglet plein : couleur du texte */
 .abar,.cd.sel{--ic-blue:#9CC0FF;--ic-orange:#FFC08A;--ic-green:#8FE3B4;--ic-red:#FFB0AC;--ic-violet:#D4B5FF;--ic-teal:#8BE0E8;--ic-pink:#FFB3D6;--ic-amber:#FFD873;--ic-slate:#D5DEE6}
 .ab-b .pr .ic,.ab-b .del .ic,.btn.pr .ic,.btn.blue:not(.gic) .ic,.sb-item.on:not(.parent) .ic{color:inherit}
+
+/* ===== Fenêtres sur téléphone Android : compactes, avec une marge tout autour ===== */
+@media (max-width:760px){
+  .veil,.veil:has(.gform){padding:16px;box-sizing:border-box}
+  .veil .card.win,.veil .shop form.gform,.shop .veil form.card.win.gform{width:100%;max-width:400px;max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;border-radius:16px}
+  .veil .win h3{font-size:16px;margin:4px 0}
+  .mback{padding:12px;align-items:center}
+  .mback .modal,.mback .modal.sm,.mback .modal.wide,.mback .modal.docm{width:100%!important;max-width:440px;max-height:calc(100dvh - 24px);border-radius:16px}
+  .mback .modal.bkm{height:calc(100dvh - 24px)}
+  .mh{padding:10px 12px}.mh h2{font-size:15px}.mb{padding:10px 12px;gap:12px}.mf{padding:10px 12px}
+  .mf{gap:6px;padding:8px 12px}.mf>*{margin:0}.mf .btn{height:40px;min-height:40px;padding:0 8px;font-size:12.5px}
+  .st-pad{width:min(320px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto}
+}

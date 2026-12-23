@@ -16,8 +16,7 @@ const P = {
   vente: <path d="M3 4h2l2.5 11h10l2-8H6M9 20h.01M17 20h.01" />,
   prods: <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />,
   cats: <path d="M3 6h6l2 2h10v11H3z" />,
-  set: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>,
-  more: <path d="M4 6h16M4 12h16M4 18h16" />
+  set: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>
 }
 
 function Item({ label, icon, on, onClick, title, sub, cls = '' }) {
@@ -33,7 +32,7 @@ function Item({ label, icon, on, onClick, title, sub, cls = '' }) {
  * Menu latéral gauche.
  *  - ordinateur (> 1179 px) : rail replié (icônes) ou déplié (icônes + noms), poussé à côté du contenu
  *  - tablette (761–1179 px) : rail d'icônes fixe ; déplié, il passe PAR-DESSUS le contenu
- *  - téléphone (≤ 760 px)   : barre d'onglets en bas + tiroir (bouton ☰ de l'en-tête)
+ *  - téléphone (≤ 760 px)   : tiroir à gauche uniquement (bouton ☰ de l'en-tête)
  * Toute la navigation est pilotée par App.jsx (page, modal).
  */
 export default function Sidebar({
@@ -87,14 +86,6 @@ export default function Sidebar({
   const subs = [['vente', 'Vente'], ['prods', 'Produits'], ['cats', 'Catégories']].filter(([k]) => k === 'vente' || role.cat)
   const showSub = open && (artOpen || SHOP.includes(page))
 
-  const tabs = [
-    { id: 'plan', label: 'Planning', icon: P.plan, on: onPlan, fn: () => setPage(null) },
-    { id: 'clients', label: 'Clients', icon: P.clients, on: page === 'clients', fn: () => setPage('clients') },
-    { id: 'th', label: 'Thérapeutes', icon: P.th, on: page === 'th', fn: () => setPage('th') },
-    role.ca && { id: 'pay', label: 'Paiements', icon: P.pay, on: page === 'pay', fn: () => setPage('pay') }
-  ].filter(Boolean)
-  const tabOn = tabs.some((t) => t.on)
-
   return (
     <>
       <div className={'sb-slot' + (open ? ' open' : '')}>
@@ -137,18 +128,6 @@ export default function Sidebar({
           )}
         </nav>
       </div>
-
-      {/* téléphone : barre d'onglets en bas */}
-      <nav className="sb-tabs" aria-label="Navigation rapide">
-        {tabs.map((t) => (
-          <button key={t.id} type="button" className={t.on ? 'on' : ''} aria-current={t.on ? 'page' : undefined} onClick={() => { t.fn(); if (drawer) setDrawer(false) }}>
-            <Icon size={22}>{t.icon}</Icon><span>{t.label}</span>
-          </button>
-        ))}
-        <button type="button" className={!tabOn ? 'on' : ''} aria-label="Plus de menus" aria-expanded={drawer} aria-controls="sidebar" onClick={() => setDrawer(!drawer)}>
-          <Icon size={22}>{P.more}</Icon><span>Menu</span>
-        </button>
-      </nav>
     </>
   )
 }

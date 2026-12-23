@@ -13,7 +13,7 @@
 .hd-menu{order:1;flex:0 0 auto;width:40px;height:40px;display:grid;place-items:center;padding:0;border:1px solid var(--brandTint);border-radius:12px;background:var(--brandSoft);color:var(--brand);transition:background .15s,box-shadow .15s}
 .hd-menu:hover{background:var(--brandTint)}
 .hd-menu.on{background:var(--brandTint);color:var(--deep)}
-.hd-menu:focus-visible,.hd-c:focus-visible,.hd-quit:focus-visible,.hd-clear:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.hd-menu:focus-visible,.hd-c:focus-visible,.hd-clear:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 
 /* ---- nom de l'entreprise (visible seulement quand le menu latéral est caché) ---- */
 .hd-brand{display:none;order:2;min-width:0;font:700 15px 'Space Grotesk',sans-serif;color:var(--deep);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -62,9 +62,6 @@
 .hd-un{display:flex;flex-direction:column;min-width:0;line-height:1.15}
 .hd-un b{font-size:12.5px;font-weight:700;color:var(--ink);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hd-un small{font-size:10.5px;color:var(--muted);font-weight:500;white-space:nowrap}
-.hd-quit{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 11px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);font:600 12px Inter,sans-serif}
-.hd-quit:hover{background:var(--brandSoft)}
-.hd-quit svg{display:none}
 
 /* ================= moyen : deux lignes (≤ 1359 px) ================= */
 @container hdr (max-width:1779px){
@@ -98,10 +95,6 @@
   .hd-brand{font-size:14.5px}
   .hd-date{display:none}
   .hd-clock b{margin:0;font-size:16px}
-  .hd-un{display:none}
-  .hd-quit{width:40px;padding:0;border-radius:12px}
-  .hd-quit-t{display:none}
-  .hd-quit svg{display:block}
   .hd-kpi{height:36px}
 }
 @media (max-width:380px){
@@ -116,7 +109,6 @@
   .hd-search{height:44px}
   .hd-search input{font-size:16px}
   .hd-c{height:40px;padding:0 14px}
-  .hd-quit{height:44px;min-width:44px}
   .hd-clear{width:32px;height:32px}
   .hd-res button{min-height:48px}
   .hd-kpi{height:38px}
@@ -130,11 +122,55 @@
 /* Android (Material Design) : zones d'appui de 48 px */
 @media (pointer:coarse){
   .hd-menu{width:48px;height:48px}
-  .hd-quit{height:48px;min-width:48px}
 }
 /* téléphone en paysage : on garde la première ligne et la recherche, le reste se replie */
 @media (max-height:480px) and (orientation:landscape){
   .hdr.mini .hd-b{display:none}
 }
 @container hdr (max-width:420px){.hd-a{column-gap:6px}}
+/* ---- boutons icônes, menu du compte ---- */
+.hd-ib{display:none;flex:0 0 auto;width:44px;height:44px;place-items:center;padding:0;border:0;border-radius:50%;background:transparent}
+.hd-ib[aria-pressed=true],.hd-ib[aria-expanded=true]{background:var(--brandSoft)}
+.hd-user{position:relative}
+.hd-me{display:flex;align-items:center;justify-content:center;gap:9px;min-height:40px;padding:2px 6px;border:0;border-radius:24px;background:transparent;text-align:left;color:var(--ink)}
+.hd-me:hover,.hd-me[aria-expanded=true]{background:var(--brandSoft)}
+.hd-me:focus-visible,.hd-ib:focus-visible,.hd-row:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.hd-chev{display:flex}
+.hd-acc{position:absolute;right:0;top:calc(100% + 6px);z-index:95;width:min(300px,calc(100vw - 16px));max-height:calc(100vh - 90px);max-height:calc(100dvh - 90px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:8px 0;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 40px rgba(14,28,22,.25)}
+.hd-who{display:flex;align-items:center;gap:12px;padding:8px 16px}
+.hd-who>span:last-child{display:flex;flex-direction:column;min-width:0}
+.hd-who b{font-size:14px}.hd-who small{font-size:11.5px;color:var(--muted)}
+.hd-when{padding:0 16px 10px;font-size:11.5px;color:var(--muted);border-bottom:1px solid var(--line)}
+.hd-sec{padding:4px 16px 12px;border-bottom:1px solid var(--line)}
+.hd-sec .hd-gh{display:block;padding:8px 0}
+.hd-curs{display:flex;flex-wrap:wrap;gap:6px}
+.hd-row{display:flex;align-items:center;gap:14px;width:100%;min-height:48px;padding:0 16px;border:0;background:transparent;text-align:left;font:600 13.5px Inter,sans-serif;color:var(--ink)}
+.hd-row:hover{background:var(--brandSoft)}
+.hd-row span{flex:1}
+.hd-row.out{border-top:1px solid var(--line);color:#B3261E}
+.hd-sw{position:relative;width:36px;height:20px;border-radius:999px;background:#B9C6BF;transition:background .15s}
+.hd-sw::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+.hd-sw.on{background:var(--brand)}.hd-sw.on::after{left:18px}
+@media (max-width:760px){
+  .hdr.nostats .hd-kpis,.hdr.nostats .hd-cur,.hdr.nostats .hd-b{display:none}
+}
+/* web : compteurs et devises toujours affichés ; le menu du profil ne contient que Réglages et Se déconnecter */
+@media (min-width:761px){
+  .hd-acc{width:220px}
+  .hd-who,.hd-when,.hd-sec,.hd-row[role=switch]{display:none}
+  .hd-row.out:first-of-type{border-top:0}
+}
+/* téléphone : une seule ligne ; recherche, compteurs et devises à la demande */
+@container hdr (max-width:720px){
+  .hd-a{flex-wrap:wrap;column-gap:4px}
+  .hd-ib{display:grid}
+  .hd-find{order:3}.hd-stats{order:4}
+  .hd-clock,.hd-chev{display:none}
+  .hd-un{display:none}
+  .hd-user{margin-left:0}
+  .hd-me{width:48px;padding:0}
+  .hd-searchwrap{display:none}
+  .hdr.searching .hd-searchwrap{display:block}
+  .hd-brand small{display:none}
+}
 @media print{.hdr{display:none}}

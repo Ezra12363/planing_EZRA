@@ -835,7 +835,8 @@ function Planning({ me, users, setUsers, onLogout }) {
             me={me} role={role} company={db.settings.company} menuOpen={phone ? drawer : railOpen} onMenu={() => (phone ? setDrawer((v) => !v) : toggleRail())}
             search={{ q: sq, setQ: setSq, open: sOpen, setOpen: setSOpen, hi: sHi, setHi: setSHi, found, pick: pickFound, onKey: searchKey }}
             stats={{ nRes, nPaid, nArr, nDone, nUnpaid, ca: caDay, isPer, showCA: canCA }}
-            clock={clock} curCode={curCode} onLogout={onLogout} onPlanning={() => setPage(null)} />
+            clock={clock} curCode={curCode} onLogout={onLogout} onPlanning={() => setPage(null)}
+            onSettings={role.ca ? () => setModal({ type: 'set' }) : null} />
 
           {/* fond animé de toutes les pages, sauf les plannings */}
           {page && !['hotel', 'resto'].includes(page) && <Hexa />}

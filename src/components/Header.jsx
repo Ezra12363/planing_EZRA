@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Icon from './Icon'
 import { ar, dayInfo, tmc } from '../data'
 import { CURRENCIES, CUR_FLAGS, setCurrency } from '../currency'
@@ -12,7 +12,7 @@ const GROUPS = { th: 'Thérapeutes', cl: 'Clients', bk: 'Réservations' }
  */
 export default function Header({
   me, role, company, menuOpen, onMenu,
-  search, stats, clock, curCode, onLogout, onPlanning
+  search, stats, clock, curCode, onLogout, onPlanning, onSettings
 }) {
   // En-tête fixe : ombre dès que la page défile, repli en paysage sur téléphone,
   // et marge de défilement pour qu'un champ sélectionné ne reste jamais caché dessous
@@ -32,6 +32,40 @@ export default function Header({
     window.addEventListener('scroll', scroll, { passive: true })
     return () => { window.removeEventListener('scroll', scroll); if (ro) ro.disconnect(); root.style.scrollPaddingTop = '' }
   }, [])
+  // Compteurs et devises : affichés sur grand écran, repliés sur téléphone (choix mémorisé)
+  const [showStats, setShowStats] = useState(() => {
+    try { const v = window.localStorage.getItem('hdr-stats'); if (v) return v === '1' } catch { /* ignoré */ }
+    return window.innerWidth > 760
+  })
+  const toggleStats = () => setShowStats((v) => {
+    try { window.localStorage.setItem('hdr-stats', v ? '0' : '1') } catch { /* ignoré */ }
+    return !v
+  })
+  const [searching, setSearching] = useState(false)
+  const input = useRef(null)
+  useEffect(() => { if (searching && input.current) input.current.focus() }, [searching])
+
+  // Menu du compte : se ferme au toucher à côté, avec Échap ou le bouton « retour » d'Android
+  const [account, setAccount] = useState(false)
+  const userBox = useRef(null)
+  useEffect(() => {
+    if (!account) return
+    let popped = false
+    const out = (e) => { if (!userBox.current.contains(e.target)) setAccount(false) }
+    const key = (e) => { if (e.key === 'Escape') setAccount(false) }
+    const pop = () => { popped = true; setAccount(false) }
+    try { window.history.pushState({ hdAccount: 1 }, '') } catch { /* ignoré */ }
+    document.addEventListener('pointerdown', out)
+    window.addEventListener('keydown', key)
+    window.addEventListener('popstate', pop)
+    return () => {
+      document.removeEventListener('pointerdown', out)
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('popstate', pop)
+      try { if (!popped && window.history.state && window.history.state.hdAccount) window.history.back() } catch { /* ignoré */ }
+    }
+  }, [account])
+
   const { q, setQ, open, setOpen, hi, setHi, found, pick, onKey } = search
   const { nRes, nPaid, nArr, nDone, nUnpaid, ca, isPer, showCA } = stats
   const stag = me.role === 'stag'
@@ -47,7 +81,7 @@ export default function Header({
   const listOpen = open && !!q.trim()
 
   return (
-    <header className="hdr" ref={ref}>
+    <header className={'hdr' + (showStats ? '' : ' nostats') + (searching || q ? ' searching' : '')} ref={ref}>
      <div className="hd-in">
       <div className="hd-a">
         <button type="button" className={'hd-menu' + (menuOpen ? ' on' : '')} aria-label={menuOpen ? 'Replier le menu' : 'Déplier le menu'}
@@ -61,12 +95,12 @@ export default function Header({
           <label className="hd-search">
             <Icon sw={2.2}><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></Icon>
             <input
-              type="text" inputMode="search" enterKeyHint="search" placeholder="Rechercher client, thérapeute, quartier" aria-label="Rechercher"
+              ref={input} type="text" inputMode="search" enterKeyHint="search" placeholder="Rechercher client, thérapeute, quartier" aria-label="Rechercher"
               autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} value={q}
               role="combobox" aria-expanded={listOpen} aria-controls="search-res" aria-autocomplete="list"
               onChange={(e) => { setQ(e.target.value); setHi(0); setOpen(true) }}
               onFocus={() => setOpen(true)}
-              onBlur={() => setTimeout(() => setOpen(false), 160)}
+              onBlur={() => setTimeout(() => { setOpen(false); setSearching(false) }, 160)}
               onKeyDown={(e) => { if (e.key === 'Enter') onPlanning(); onKey(e) }}
             />
             {q && (
@@ -97,18 +131,60 @@ export default function Header({
           )}
         </div>
 
+        <button type="button" className="hd-ib hd-find" aria-label="Rechercher" aria-expanded={searching} onClick={() => setSearching((v) => !v)}>
+          <Icon size={22}><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></Icon>
+        </button>
+        <button type="button" className="hd-ib hd-stats" aria-label={showStats ? 'Masquer les compteurs' : 'Afficher les compteurs'} aria-pressed={showStats} onClick={toggleStats}>
+          <Icon size={22}><path d="M5 20V11M12 20V4M19 20v-6" /></Icon>
+        </button>
+
         <div className="hd-clock" aria-label={d.long + ' ' + tmc(clock.min)}>
           <span className="hd-date">{d.long}</span>
           <b>{tmc(clock.min)}</b>
         </div>
 
-        <div className="hd-user">
-          <span className="hd-avatar" aria-hidden="true">{(me.name || '?')[0]}</span>
-          <span className="hd-un"><b>{me.name}</b><small>{role.n}</small></span>
-          <button type="button" className="hd-quit" onClick={onLogout} title="Changer d'utilisateur / se déconnecter" aria-label="Quitter">
-            <span className="hd-quit-t">Quitter</span>
-            <Icon size={19} sw={2.2}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" /></Icon>
+        <div className="hd-user" ref={userBox}>
+          <button type="button" className="hd-me" aria-haspopup="true" aria-expanded={account} aria-controls="hd-account" aria-label={'Mon compte : ' + me.name} onClick={() => setAccount((v) => !v)}>
+            <span className="hd-avatar" aria-hidden="true">{(me.name || '?')[0]}</span>
+            <span className="hd-un"><b>{me.name}</b><small>{role.n}</small></span>
+            <span className="hd-chev" aria-hidden="true"><Icon size={16} sw={2.6}><path d="M6 9l6 6 6-6" /></Icon></span>
           </button>
+          {account && (
+            <div className="hd-acc" id="hd-account" role="dialog" aria-label="Mon compte">
+              <div className="hd-who">
+                <span className="hd-avatar" aria-hidden="true">{(me.name || '?')[0]}</span>
+                <span><b>{me.name}</b><small>{role.n}</small><small>{company.name}</small></span>
+              </div>
+              <div className="hd-when">{d.long} · {tmc(clock.min)}</div>
+              {!stag && (
+                <div className="hd-sec">
+                  <span className="hd-gh">Devise d’affichage</span>
+                  <div className="hd-curs">
+                    {CURRENCIES.map((c) => (
+                    <button key={c.code} type="button" className={'hd-c' + (curCode === c.code ? ' on' : '')} aria-pressed={curCode === c.code}
+                      title={'Afficher en ' + c.lab} onClick={() => setCurrency(c.code)}>
+                      <span className="flag sm" style={{ background: CUR_FLAGS[c.flag] }} />{c.code}
+                    </button>
+                  ))}
+                  </div>
+                </div>
+              )}
+              <button type="button" className="hd-row" role="switch" aria-checked={showStats} onClick={toggleStats}>
+                <Icon size={20}><path d="M5 20V11M12 20V4M19 20v-6" /></Icon>
+                <span>Compteurs{stag ? '' : ' et devises'}</span><i className={'hd-sw' + (showStats ? ' on' : '')} aria-hidden="true" />
+              </button>
+              {onSettings && (
+                <button type="button" className="hd-row" onClick={() => { setAccount(false); setTimeout(onSettings, 0) }}>
+                  <Icon size={20}><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" /></Icon>
+                  <span>Réglages</span>
+                </button>
+              )}
+              <button type="button" className="hd-row out" onClick={onLogout}>
+                <Icon size={20}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" /></Icon>
+                <span>Se déconnecter</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
