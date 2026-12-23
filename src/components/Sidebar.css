@@ -7,7 +7,7 @@
 .sb-slot{position:relative;flex:0 0 68px;width:68px;z-index:30;transition:flex-basis .2s ease,width .2s ease}
 .sb-slot.open{flex-basis:250px;width:250px}
 .sb-back{display:none}
-.sb{width:100%;height:100%;display:flex;flex-direction:column;gap:4px;padding:12px 10px;background:#fff;border-right:1px solid var(--line);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.sb{width:100%;height:100%;display:flex;flex-direction:column;gap:4px;padding:12px 10px;background:#fff;border-right:1px solid var(--line);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
 .sb button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 
 /* ---- logo ---- */
@@ -97,4 +97,17 @@
 
 /* le logo reste fixe : seul le menu défile */
 .sb{overflow:hidden}
-.sb-list{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+/* la barre n'apparaît que si le menu dépasse la hauteur de l'écran */
+.sb-list{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;margin-right:-8px;padding-right:3px;scrollbar-gutter:stable}
+
+/* barre de défilement fine, sans flèches (Chrome, Edge, Safari) */
+.sb-list::-webkit-scrollbar{width:5px}
+.sb-list::-webkit-scrollbar-button{display:none}
+.sb-list::-webkit-scrollbar-track{background:transparent}
+.sb-list::-webkit-scrollbar-thumb{background:#C5D6CD;border-radius:5px}
+.sb-list:hover::-webkit-scrollbar-thumb{background:#9DB3A8}
+
+/* Firefox : pas de ::-webkit-scrollbar */
+@supports not selector(::-webkit-scrollbar){
+  .sb-list{scrollbar-width:thin;scrollbar-color:#C5D6CD transparent}
+}
