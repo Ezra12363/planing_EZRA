@@ -20,6 +20,7 @@ import Tip from './components/Tip'
 import Icon from './components/Icon'
 import Header from './components/Header'
 import Sidebar, { SHOP } from './components/Sidebar'
+import Reports, { REPORTS } from './components/Reports'
 import { fillDb, fillUsers } from './demoFill'
 import Portal from './components/Portal'
 import Home from './components/Home'
@@ -861,11 +862,12 @@ function Planning({ me, users, setUsers, onLogout }) {
           {page && !['hotel', 'resto'].includes(page) && <Hexa />}
 
           {SHOP.includes(page) && <Shop say={flash} page={page} db={db} setDb={setDb} canEdit={role.cat} canSell={canCA} q={sq} onBill={(lines, done) => { billed.current = done; setModal({ type: 'cd', init: { ...newSale(), lines } }) }} />}
+          {REPORTS.includes(page) && <Reports key={page} page={page} db={db} today={clock.iso} canCA={canCA} q={sq} />}
           {page === 'home' && <main className="shop work-page"><Work me={me} go={setPage} /></main>}
           {['hotel', 'resto'].includes(page) && <Resa key={page} kind={page} say={flash} />}
           {page === 'dash' && <Home db={db} setDb={setDb} me={me} users={users} setUsers={setUsers} clock={clock} canCA={canCA} go={setPage} say={flash} />}
           {['clients', 'th', 'users'].includes(page) && <Gestion say={flash} key={page} page={page} db={db} setDb={setDb} users={users} setUsers={setUsers} me={me} canCA={canCA} q={sq} />}
-          {page && !SHOP.includes(page) && !['home', 'dash', 'hotel', 'resto', 'clients', 'th', 'users'].includes(page) && <Pages key={page} page={page} db={db} canCA={canCA} q={sq} />}
+          {page && !SHOP.includes(page) && !['home', 'dash', 'hotel', 'resto', 'clients', 'th', 'users', ...REPORTS].includes(page) && <Pages key={page} page={page} db={db} canCA={canCA} q={sq} />}
 
           <div className="content">
             <section className="plan" aria-label="Planning" data-opt={optOpen ? '1' : '0'} data-mode={s.mode}>

@@ -19,11 +19,11 @@ const P = {
   set: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>
 }
 
-function Item({ label, icon, on, onClick, title, sub, cls = '' }) {
+function Item({ label, icon, on, onClick, title, sub, cls = '', tone = 't' }) {
   return (
     <button type="button" className={'sb-item ' + cls + (sub ? ' sub' : '') + (on ? ' on' : '')} onClick={onClick}
       aria-label={label} title={title || label} aria-current={on ? 'page' : undefined}>
-      <Icon size={sub ? 18 : 22}>{icon}</Icon><span className="sb-lbl">{label}</span>
+      <span className={'sb-ic ' + tone}><Icon size={sub ? 15 : 18}>{icon}</Icon></span><span className="sb-lbl">{label}</span>
     </button>
   )
 }
@@ -43,7 +43,6 @@ export default function Sidebar({
   const overlay = vw <= 1179
   const open = phone ? drawer : railOpen
   const modalType = modal && modal.type
-  const onPlan = !page && !['cat', 'set'].includes(modalType)
 
   // fermer après un choix (tiroir téléphone / rail déplié par-dessus le contenu sur tablette)
   const close = () => { if (phone) setDrawer(false); else if (overlay && railOpen) toggleRail() }
@@ -100,17 +99,16 @@ export default function Sidebar({
           </div>
 
           <div className="sb-list">
-            <Item label="Accueil" icon={<path d="M3 11l9-8 9 8M5 10v10h14V10" />} on={page === 'home'} onClick={go(() => setPage('home'))} />
-            <Item label="Planning" icon={P.plan} on={onPlan} onClick={go(() => setPage(null))} />
-            <Item label="Fichier clients" icon={P.clients} on={page === 'clients'} onClick={go(() => setPage('clients'))} />
-            <Item label="Thérapeutes" icon={P.th} on={page === 'th'} onClick={go(() => setPage('th'))} />
-            {role.ca && <Item label="Utilisateurs" icon={P.clients} on={page === 'users'} onClick={go(() => setPage('users'))} />}
-            {role.ca && <Item label="Paiements" icon={P.pay} on={page === 'pay'} onClick={go(() => setPage('pay'))} />}
-            {role.ca && <Item label="Fidélité et primes" icon={P.fid} on={page === 'fid'} onClick={go(() => setPage('fid'))} />}
-            {role.cat && <Item label="Produits et tarifs" icon={P.cat} on={modalType === 'cat'} title="Produits et tarifs (codes MC, famille, TVA, niveaux de prix)" onClick={go(() => setModal({ type: 'cat' }))} />}
-
+            <Item label="Accueil" tone="b" icon={<path d="M3 11l9-8 9 8M5 10v10h14V10" />} on={page === 'home'} onClick={go(() => setPage('home'))} />
+            <Item label="Dashboard du jour" tone="r" icon={P.plan} on={page === 'dash'} onClick={go(() => setPage('dash'))} />
+            {role.ca && <Item label="Dashboard mensuel" tone="v" icon={P.plan} on={page === 'mois'} onClick={go(() => setPage('mois'))} />}
+            <div className="sb-sec">Réception</div>
+            <Item label="Notes en cours" tone="b" icon={P.prods} on={page === 'notes'} onClick={go(() => setPage('notes'))} />
+            <Item label="Factures en cours" tone="r" icon={P.cats} on={page === 'factures'} onClick={go(() => setPage('factures'))} />
+            <Item label="Fichier clients" tone="g" icon={P.clients} on={page === 'clients'} onClick={go(() => setPage('clients'))} />
+            <Item label="Thérapeutes" tone="o" icon={P.th} on={page === 'th'} onClick={go(() => setPage('th'))} />
             <button type="button" className={'sb-item parent' + (SHOP.includes(page) ? ' on' : '')} aria-label="Articles" title="Articles" aria-expanded={showSub} onClick={articlesClick}>
-              <Icon size={22}>{P.art}</Icon>
+              <span className="sb-ic m"><Icon size={18}>{P.art}</Icon></span>
               <span className="sb-lbl">Articles</span>
               <span className={'sb-chev' + (showSub ? ' up' : '')} aria-hidden="true"><Icon size={16} sw={2.6}><path d="M6 9l6 6 6-6" /></Icon></span>
             </button>
@@ -119,6 +117,18 @@ export default function Sidebar({
                 {subs.map(([k, lab]) => <Item key={k} sub label={lab} icon={P[k]} on={page === k} onClick={go(() => setPage(k))} />)}
               </div>
             )}
+            <div className="sb-sec">États divers</div>
+            {role.ca && <Item label="Encaissements" tone="b" icon={P.pay} on={page === 'pay'} onClick={go(() => setPage('pay'))} />}
+            <Item label="Liste réservations" tone="g" icon={P.prods} on={page === 'resas'} onClick={go(() => setPage('resas'))} />
+            <Item label="Prévisionnel" tone="m" icon={P.plan} on={page === 'prev'} onClick={go(() => setPage('prev'))} />
+            <div className="sb-sec">CA et facturations</div>
+            {role.ca && <Item label="CA réalisé et facturé" tone="b" icon={P.pay} on={page === 'carea'} onClick={go(() => setPage('carea'))} />}
+            <Item label="Statistiques diverses" tone="r" icon={P.cat} on={page === 'stats'} onClick={go(() => setPage('stats'))} />
+            {role.ca && <Item label="Fidélité et primes" tone="o" icon={P.fid} on={page === 'fid'} onClick={go(() => setPage('fid'))} />}
+            <div className="sb-sec">Gestion</div>
+            {role.ca && <Item label="Utilisateurs" tone="t" icon={P.clients} on={page === 'users'} onClick={go(() => setPage('users'))} />}
+            {role.cat && <Item label="Produits et tarifs" tone="o" icon={P.cat} on={modalType === 'cat'} onClick={go(() => setModal({ type: 'cat' }))} />}
+            <Item label="Maintenance" tone="b" icon={P.set} on={page === 'maint'} onClick={go(() => setPage('maint'))} />
           </div>
 
           {role.ca && (

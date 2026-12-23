@@ -84,3 +84,13 @@
   .sb-slot,.sb,.sb-back,.sb-chev{transition:none!important}
 }
 @media print{.sb-slot{display:none!important}}
+
+/* fond vert très clair et icônes en pastilles colorées */
+.sb{background:#F4F9F6}
+.sb-ic{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border-radius:8px}
+.sb .sb-ic svg{color:inherit}
+.sb-ic.b{background:#A9C4FA;color:#173FA8}.sb-ic.r{background:#F8B4C4;color:#A3163C}.sb-ic.g{background:#C3DEAB;color:#356118}
+.sb-ic.o{background:#FCD9A0;color:#8A5200}.sb-ic.t{background:#9FDDE0;color:#0B5F66}.sb-ic.v{background:#D5C2F5;color:#53309B}.sb-ic.m{background:#D3B8AE;color:#6B3A2A}
+.sb.open .sb-item{justify-content:flex-start;padding:0 8px}
+.sb-sec{flex:0 0 auto;margin:10px 8px 2px;font:600 12px Inter,sans-serif;color:var(--muted)}
+.sb:not(.open) .sb-sec{height:1px;margin:6px 8px;overflow:hidden;background:var(--line);color:transparent}
