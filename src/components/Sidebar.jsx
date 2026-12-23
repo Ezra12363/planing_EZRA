@@ -129,13 +129,8 @@ export default function Sidebar({
             {role.ca && <Item label="Utilisateurs" tone="t" icon={P.clients} on={page === 'users'} onClick={go(() => setPage('users'))} />}
             {role.cat && <Item label="Produits et tarifs" tone="o" icon={P.cat} on={modalType === 'cat'} onClick={go(() => setModal({ type: 'cat' }))} />}
             <Item label="Maintenance" tone="b" icon={P.set} on={page === 'maint'} onClick={go(() => setPage('maint'))} />
+            {role.ca && <Item label="Réglages" tone="t" icon={P.set} on={modalType === 'set'} title="Réglages : numérotation, facture, devises, entreprise, utilisateurs" onClick={go(() => setModal({ type: 'set' }))} />}
           </div>
-
-          {role.ca && (
-            <div className="sb-foot">
-              <Item label="Réglages" icon={P.set} on={modalType === 'set'} title="Réglages : numérotation, facture, devises, entreprise, utilisateurs" onClick={go(() => setModal({ type: 'set' }))} />
-            </div>
-          )}
         </nav>
       </div>
     </>
