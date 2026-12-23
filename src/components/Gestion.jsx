@@ -15,6 +15,11 @@ const SEX = [['', '—'], ['H', 'Homme'], ['F', 'Femme']]
 // les listes à drapeaux ne doivent pas être dans un <label>
 const Wrap = ({ k, children, ...p }) => (k === 'tel' || k === 'fl' ? <div {...p}>{children}</div> : <label {...p}>{children}</label>)
 
+// Activer : utilisateur ; désactiver : utilisateur barré
+const UserIcon = ({ off }) => (
+  <Icon size={18}><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6" />{off && <path d="M3 3l18 18" />}</Icon>
+)
+
 export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, say }) {
   const [q, setQ] = useState('')
   const [tab, setTab] = useState('all')
@@ -113,7 +118,7 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
         {canAdd && <button className="btn blue" onClick={() => open()}>+ Ajouter</button>}</div>
       <div className="row">{tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' blue' : '')} onClick={() => setTab(k)}>{l} ({list.filter((x) => inTab(x, k)).length})</button>)}</div>
       <input type="search" placeholder="Rechercher (nom, téléphone…)" aria-label="Rechercher" value={q} onChange={(e) => setQ(e.target.value)} />
-      {boss && (isT || isU) && <div className="row"><button className="btn" onClick={() => confirm(true, 'la liste affichée', () => bulk(true))}>Activer la liste affichée</button><button className="btn" onClick={() => confirm(false, 'la liste affichée', () => bulk(false))}>Désactiver la liste affichée</button></div>}
+      {boss && (isT || isU) && <div className="row"><button className="btn gbulk ggreen" onClick={() => confirm(true, 'la liste affichée', () => bulk(true))}><UserIcon off={false} />Activer la liste affichée</button><button className="btn gbulk gred" onClick={() => confirm(false, 'la liste affichée', () => bulk(false))}><UserIcon off={true} />Désactiver la liste affichée</button></div>}
       <label>Trier par <select value={sort} onChange={(e) => setSort(e.target.value)}><option value="name">Ordre alphabétique</option><option value="fl">Nationalité</option><option value="zone">Ville</option>{canCA && !isU && <option value="ca">Chiffre d’affaires</option>}</select></label>
       {ask && <div className="veil"><form className="card win" onSubmit={(e) => { e.preventDefault(); if (ask.pwd !== me.code) return setAsk({ ...ask, pwd: '', bad: true }); ask.run(); setAsk(null) }}>
         <h3>Voulez-vous {ask.on ? 'activer' : 'désactiver'} {ask.label} ?</h3>
@@ -137,7 +142,7 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
               <button className="btn gic" title="Voir" aria-label="Voir" onClick={() => setView(names(x))}><Icon size={18}><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></Icon></button>
               {mayEdit(x) && <button className="btn blue gic" onClick={() => open(x)} title="Modifier" aria-label="Modifier"><Icon size={18}><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" /></Icon></button>}
               {mayEdit(x) && <>
-              {boss && (isT || (isU && x.id !== me.id)) && <button className={'btn gic' + ((isT ? x.ok : !x.off) ? ' gred' : ' ggreen')} title={(isT ? x.ok : !x.off) ? 'Désactiver' : 'Activer'} aria-label={(isT ? x.ok : !x.off) ? 'Désactiver' : 'Activer'} onClick={() => toggle(x)}><Icon size={18}><path d="M12 3v9M6.5 7a8 8 0 1 0 11 0" /></Icon></button>}
+              {boss && (isT || (isU && x.id !== me.id)) && <button className={'btn gic' + ((isT ? x.ok : !x.off) ? ' gred' : ' ggreen')} title={(isT ? x.ok : !x.off) ? 'Désactiver' : 'Activer'} aria-label={(isT ? x.ok : !x.off) ? 'Désactiver' : 'Activer'} onClick={() => toggle(x)}><UserIcon off={isT ? x.ok : !x.off} /></button>}
               </>}
             </div>
           </article>

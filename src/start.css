@@ -75,3 +75,16 @@
   .st-keys{grid-template-columns:repeat(3,minmax(0,80px))}
 }
 .app.paged .main>.shop>label,.app.paged .main>.shop>.row label:not(.btn){color:#10261b;font-weight:600}
+
+/* Photo de profil : toujours un petit rond, quelle que soit la taille de l'image */
+.gav{flex:0 0 38px;overflow:hidden}.shop .gav img{width:38px;height:38px}
+/* Activer / désactiver la liste : icône + texte colorés */
+.shop .btn.gbulk{display:inline-flex;align-items:center;gap:6px}.btn.gbulk.gred{color:#C62828}.btn.gbulk.ggreen{color:#247447}
+/* Téléphone : cartes compactes, les actions à droite des informations */
+@media (max-width:700px){
+  .lines .gcard{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 8px;padding:8px 10px}
+  .lines .gcard>*{grid-column:1/-1}
+  .lines .gcard>small{grid-column:1}
+  .lines .gcard>.row:last-child{grid-column:2;grid-row:2/span 2;width:auto;gap:0;flex-wrap:nowrap}
+  .gcards.lines .btn.gic{width:40px;height:40px}
+}
