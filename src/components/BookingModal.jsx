@@ -9,8 +9,9 @@ import { Doc, PrintPortal } from './Doc'
 import { backdrop } from './backdrop'
 import MoneyInput from './MoneyInput'
 
+import iconClass from './iconColor'
 const Ico = ({ d, size = 15 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>
+  <svg className={iconClass(d)} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>
 )
 
 export function Field({ label, children, wide }) {

@@ -6,8 +6,9 @@ import { backdrop } from './backdrop'
 import MoneyInput from './MoneyInput'
 import { fmt, packParts } from '../data'
 
+import iconClass from './iconColor'
 const Ico = ({ d }) => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">{d}</svg>
+  <svg className={iconClass(d)} width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">{d}</svg>
 )
 const X = <Ico d={<path d="M6 6l12 12M18 6L6 18" />} />
 const UP = <Ico d={<path d="M6 15l6-6 6 6" />} />

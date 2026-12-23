@@ -1,7 +1,9 @@
 import { addDays, dayInfo, mondayOf, monthStart, MONTHS, VIEWS } from '../data'
 
+import iconClass from './iconColor'
+
 const Ic = ({ children, size = 18, sw = 2 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
+  <svg className={iconClass(children)} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
 )
 
 // Calendrier (s'ouvre avec l'icône calendrier de la barre d'outils)

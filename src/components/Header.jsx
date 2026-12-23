@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import Icon from './Icon'
 import { ar, dayInfo, tmc } from '../data'
 import { CURRENCIES, CUR_FLAGS, setCurrency } from '../currency'
@@ -13,6 +14,24 @@ export default function Header({
   me, role, company, menuOpen, onMenu,
   search, stats, clock, curCode, onLogout, onPlanning
 }) {
+  // En-tête fixe : ombre dès que la page défile, repli en paysage sur téléphone,
+  // et marge de défilement pour qu'un champ sélectionné ne reste jamais caché dessous
+  const ref = useRef(null)
+  useEffect(() => {
+    const el = ref.current, root = document.documentElement
+    const scroll = () => {
+      const y = window.scrollY
+      el.classList.toggle('up', y > 4)
+      if (y > 160) el.classList.add('mini')
+      else if (y < 4) el.classList.remove('mini')
+    }
+    const size = () => { root.style.scrollPaddingTop = el.offsetHeight + 'px' }
+    const ro = window.ResizeObserver ? new ResizeObserver(size) : null
+    if (ro) ro.observe(el)
+    size(); scroll()
+    window.addEventListener('scroll', scroll, { passive: true })
+    return () => { window.removeEventListener('scroll', scroll); if (ro) ro.disconnect(); root.style.scrollPaddingTop = '' }
+  }, [])
   const { q, setQ, open, setOpen, hi, setHi, found, pick, onKey } = search
   const { nRes, nPaid, nArr, nDone, nUnpaid, ca, isPer, showCA } = stats
   const stag = me.role === 'stag'
@@ -28,7 +47,7 @@ export default function Header({
   const listOpen = open && !!q.trim()
 
   return (
-    <header className="hdr">
+    <header className="hdr" ref={ref}>
      <div className="hd-in">
       <div className="hd-a">
         <button type="button" className={'hd-menu' + (menuOpen ? ' on' : '')} aria-label={menuOpen ? 'Replier le menu' : 'Déplier le menu'}

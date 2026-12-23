@@ -984,3 +984,12 @@ form.win{display:flex;flex-direction:column;gap:8px;max-height:90vh;overflow:aut
 .shop .gform .fld{gap:2px}
 .shop .gform input:not([type=file]),.shop .gform select,.shop .gform .pick summary{height:32px;box-sizing:border-box}
 .shop .gform input.ro{background:#F1F4F2;color:#6B7A72;cursor:default}
+
+/* ===== Icônes en couleur ===== */
+:root{--ic-blue:#1F5FD8;--ic-orange:#D9650B;--ic-green:#16844A;--ic-red:#C9302C;--ic-violet:#7A3FC4;--ic-teal:#0B7F8C;--ic-pink:#C2367A;--ic-amber:#B47A00;--ic-slate:#4B6070}
+.ic-blue{color:var(--ic-blue)}.ic-orange{color:var(--ic-orange)}.ic-green{color:var(--ic-green)}.ic-red{color:var(--ic-red)}.ic-violet{color:var(--ic-violet)}
+.ic-teal{color:var(--ic-teal)}.ic-pink{color:var(--ic-pink)}.ic-amber{color:var(--ic-amber)}.ic-slate{color:var(--ic-slate)}
+.ic rect,.ic circle{fill:currentColor;fill-opacity:.18}
+/* sur fond foncé : teintes claires ; sur bouton ou onglet plein : couleur du texte */
+.abar,.cd.sel{--ic-blue:#9CC0FF;--ic-orange:#FFC08A;--ic-green:#8FE3B4;--ic-red:#FFB0AC;--ic-violet:#D4B5FF;--ic-teal:#8BE0E8;--ic-pink:#FFB3D6;--ic-amber:#FFD873;--ic-slate:#D5DEE6}
+.ab-b .pr .ic,.ab-b .del .ic,.btn.pr .ic,.btn.blue:not(.gic) .ic,.sb-item.on:not(.parent) .ic{color:inherit}
