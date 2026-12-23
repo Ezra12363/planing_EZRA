@@ -542,8 +542,8 @@ function Planning({ me, users, setUsers, onLogout }) {
     if (L.err) { flash(L.err, 'err'); return }
     if (L.sm === g.orig.sm && L.dm === g.orig.dm && L.th === g.orig.th) return
     if (g.mode !== 'move' && L.dm !== g.orig.dm) { setModal({ type: 'rz', id: g.id, sm: L.sm, dm: L.dm, o: g.orig }); return }
-    patchBk(g.id, (x) => ({ ...x, sm: L.sm, dm: L.dm, th: L.th, lines: x.fct ? x.lines : syncMain(x.lines, L.dm) }))
-    flash('Réservation ' + (g.mode === 'move' ? 'déplacée' : 'modifiée') + ' : ' + tm(L.sm) + ' – ' + tm(L.sm + L.dm) + ' · ' + thOf(L.th).name)
+    // rien n'est enregistré avant le « OUI » : la réservation reste à sa place pendant la confirmation
+    setModal({ type: 'mv', id: g.id, sm: L.sm, dm: L.dm, th: L.th, o: g.orig })
   }
   const onBlkCancel = () => { clearTimeout(lpRef.current); dragRef.current = null; setDrag(null) }
   // double-tap sur une case libre (tactile) = nouvelle réservation
@@ -773,6 +773,18 @@ function Planning({ me, users, setUsers, onLogout }) {
     patchBk(m.id, (x) => ({ ...x, sm: m.sm, dm: m.dm, lines: x.fct ? x.lines : syncMain(x.lines, m.dm), log: [...(x.log || []), g] }))
     addJournal(g, b)
     flash((ext ? 'Prolongation' : 'Réduction') + ' validée : ' + tm(m.sm) + ' – ' + tm(m.sm + m.dm))
+  }
+  // déplacement à la souris / au doigt, validé par OUI
+  const applyMove = (m) => {
+    const b = db.bks.find((x) => x.id === m.id)
+    setModal(null)
+    if (!b) return
+    const err = canPlace(b.id, m.th, m.sm, m.dm, b.date)
+    if (err) return flash(err, 'err')
+    const g = logAct('move', { from: hh(m.o.sm) + '–' + hh(m.o.sm + m.o.dm) + ' → ' + hh(m.sm) + '–' + hh(m.sm + m.dm) })
+    patchBk(m.id, (x) => ({ ...x, sm: m.sm, th: m.th, log: [...(x.log || []), g] }))
+    addJournal(g, { ...b, sm: m.sm, th: m.th })
+    flash('Réservation déplacée : ' + tm(m.sm) + ' – ' + tm(m.sm + m.dm) + ' · ' + thOf(m.th).name)
   }
   // DUPLIQUER / DÉPLACER vers un autre jour : Jaune et Bleue seulement
   const askDay = (mode, b) => {
@@ -1331,6 +1343,28 @@ function Planning({ me, users, setUsers, onLogout }) {
                 <span style={{ flex: 1 }} />
                 <button className="btn no" onClick={() => setModal(modal.back || null)}>NON</button>
                 <button className="btn yes" autoFocus onClick={() => deleteBooking(modal.id)}>OUI</button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+
+      {modal && modal.type === 'mv' && (() => {
+        const b = db.bks.find((x) => x.id === modal.id)
+        if (!b) return null
+        const c = clOf(b.cl)
+        return (
+          <div className="mback top" {...backdrop(() => setModal(null))}>
+            <div className="modal sm vmsg" role="alertdialog" aria-label="Déplacement">
+              <div className="mh"><h2>DÉPLACEMENT</h2></div>
+              <div className="mb vc">
+                <p>Validez-vous le déplacement de la Réservation de <b>{c ? c.name : 'Client'}</b></p>
+                <p className="big">De {hh(modal.sm)} à {hh(modal.sm + modal.dm)}</p>
+                <p className="note">Horaire : {tm(modal.o.sm)} – {tm(modal.o.sm + modal.o.dm)} → {tm(modal.sm)} – {tm(modal.sm + modal.dm)} · {thOf(modal.th).name}</p>
+              </div>
+              <div className="mf" style={{ justifyContent: 'center' }}>
+                <button className="btn yes" autoFocus onClick={() => applyMove(modal)}>OUI</button>
+                <button className="btn no" onClick={() => setModal(null)}>NON</button>
               </div>
             </div>
           </div>

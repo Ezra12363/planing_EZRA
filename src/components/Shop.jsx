@@ -1,7 +1,8 @@
 // Menu « Articles » : Vente (catégorie → sous-catégorie → produit), Produits (image / couleur, stock), Catégories.
 // Les catégories servent à retrouver les produits : elles ne figurent pas sur la facture.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ar, newId, lineFields } from '../data'
+import { autoIcon } from '../icons'
 
 const sub = (n) => ({ id: n, name: n })
 const cat = (name, color, subs) => ({ id: name, name, color, img: '', subs: subs.map(sub) })
@@ -48,10 +49,16 @@ function readImg(file, done) {
   }
   img.src = url
 }
+// image choisie par l'utilisateur, sinon illustration automatique sur la couleur
+function Pic({ v }) {
+  if (v.img) return <img src={v.img} alt="" />
+  const i = autoIcon(v.label || v.name, v.sub, v.cat, v.fam)
+  return i ? <img className="auto" src={i} alt="" /> : null
+}
 function Visual({ v, onChange }) {
   return (
     <div className="vis">
-      <span className="thumb" style={{ background: v.img ? '#fff' : v.color || '#247447' }}>{v.img ? <img src={v.img} alt="" /> : null}</span>
+      <span className="thumb" style={{ background: v.img ? '#fff' : v.color || '#247447' }}><Pic v={v} /></span>
       {COLORS.map((c) => <button key={c} type="button" className={'sw' + (!v.img && v.color === c ? ' on' : '')} style={{ background: c }} aria-label={'Couleur ' + c} onClick={() => onChange({ color: c, img: '' })} />)}
       <label className="btn">Image<input type="file" accept="image/*" hidden onChange={(e) => { readImg(e.target.files[0], (img) => onChange({ img })); e.target.value = '' }} /></label>
     </div>
@@ -59,7 +66,7 @@ function Visual({ v, onChange }) {
 }
 const Tile = ({ v, note, onClick }) => (
   <button type="button" className="tile" style={{ background: v.color || '#247447' }} onClick={onClick}>
-    {v.img ? <img src={v.img} alt="" /> : null}<span><b>{v.name}</b><small>{note}</small></span>
+    <Pic v={v} /><span><b>{v.name}</b><small>{note}</small></span>
   </button>
 )
 
@@ -69,6 +76,13 @@ export default function Shop({ page, db, setDb, canEdit, canSell, onBill, say, q
   const [cart, setCart] = useState({})
   const [nw, setNw] = useState({ label: '', price: '', fam: '' })
   const cats = db.cats || CATS0
+  // une seule fois : retire les anciennes images inadaptées, l'illustration automatique les remplace
+  useEffect(() => {
+    if (db.imgFix) return
+    const bad = ['Massage relaxant', 'Massage thérapeutique', 'BIÈRE', 'COCKTAILS']
+    const fix = (x) => (bad.includes(x.label || x.name) ? { ...x, img: '' } : x)
+    setDb((p) => ({ ...p, imgFix: 1, catalog: p.catalog.map(fix), ...(p.cats ? { cats: p.cats.map(fix) } : {}) }))
+  }, [db.imgFix, setDb])
   const qv = sold(db)
   const setCats = (fn) => setDb((p) => ({ ...p, cats: fn(p.cats || CATS0) }))
   const setCat = (id, o) => setCats((l) => l.map((c) => (c.id === id ? { ...c, ...o } : c)))
@@ -160,7 +174,7 @@ export default function Shop({ page, db, setDb, canEdit, canSell, onBill, say, q
           {!cur && all.filter((c) => hit(c.name)).map((c) => <Tile key={c.id} v={c} note={db.catalog.filter((p) => catOf(p) === c.id).length + ' produits'} onClick={() => { setCid(c.id); setSid(null) }} />)}
           {list.map((p) => (
             <button type="button" key={p.id} className={'prod' + (low(p, cart[p.id]) ? ' low' : '')} onClick={() => pick(p)}>
-              <span className="thumb" style={{ background: p.img ? '#fff' : p.color || '#247447' }}>{p.img ? <img src={p.img} alt="" /> : null}</span>
+              <span className="thumb" style={{ background: p.img ? '#fff' : p.color || '#247447' }}><Pic v={p} /></span>
               <b>{ar(p.prices[0])}</b><span>{p.label}</span>
               {qs(p) != null && <small>Qv {(qv[p.id] || 0) + (cart[p.id] || 0)} · Qs {qs(p) - (cart[p.id] || 0)} · Qa {p.alert || 0}</small>}
             </button>
