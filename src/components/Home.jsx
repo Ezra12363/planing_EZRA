@@ -1,4 +1,5 @@
 // Page d'accueil : chiffres du jour, raccourcis, agenda, alertes, notifications, mon compte
+import Secret from './Secret'
 import { useState } from 'react'
 import { ar, tm, ROLES, COUNTER_ID, bookingAmt } from '../data'
 
@@ -55,7 +56,7 @@ export default function Home({ db, setDb, me, users, setUsers, clock, canCA, go,
         {canCA && <Box title="Top thérapeutes">{top(db.th)}</Box>}
         {canCA && <Box title="Meilleurs clients">{top(clients)}</Box>}
         <Box title="Mon compte">
-          <form className="row" onSubmit={changeCode}><input type="password" inputMode="numeric" maxLength={8} placeholder="Nouveau code" aria-label="Nouveau code" value={code} onChange={(e) => setCode(e.target.value)} /><button className="btn">Changer mon code</button></form>
+          <form className="row" onSubmit={changeCode}><Secret inputMode="numeric" maxLength={8} placeholder="Nouveau code" aria-label="Nouveau code" value={code} onChange={(e) => setCode(e.target.value)} /><button className="btn">Changer mon code</button></form>
         </Box>
       </div>
     </main>

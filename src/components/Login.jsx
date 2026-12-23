@@ -1,3 +1,4 @@
+import Secret from './Secret'
 import { useState } from 'react'
 import { ROLES, SETTINGS0 } from '../data'
 import zebu from '../assets/zebutech.png'
@@ -19,8 +20,8 @@ export default function Login({ onLogin, users }) {
         <h1>{co.name}</h1>
         <p className="lsub">{co.licence}</p>
         <label htmlFor="ucode">Code utilisateur</label>
-        <input
-          id="ucode" type="password" inputMode="numeric" autoComplete="off" autoFocus maxLength={8} value={code}
+        <Secret
+          id="ucode" inputMode="numeric" autoComplete="off" autoFocus maxLength={8} value={code}
           onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 8)); setErr('') }}
           placeholder="8 chiffres maximum"
         />

@@ -94,3 +94,7 @@
 .sb.open .sb-item{justify-content:flex-start;padding:0 8px}
 .sb-sec{flex:0 0 auto;margin:10px 8px 2px;font:600 12px Inter,sans-serif;color:var(--muted)}
 .sb:not(.open) .sb-sec{height:1px;margin:6px 8px;overflow:hidden;background:var(--line);color:transparent}
+
+/* le logo reste fixe : seul le menu défile */
+.sb{overflow:hidden}
+.sb-list{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}

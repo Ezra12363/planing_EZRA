@@ -1,4 +1,5 @@
 // Gestion : Fichier clients, Thérapeutes, Utilisateurs (droits selon le rôle)
+import Secret from './Secret'
 import { POSTES } from '../postes'
 import '../start.css'
 import Phone, { Pick, PhoneInput } from './Phone'
@@ -121,7 +122,7 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
       {ask && <div className="veil"><form className="card win" onSubmit={(e) => { e.preventDefault(); if (ask.pwd !== me.code) return setAsk({ ...ask, pwd: '', bad: true }); ask.run(); setAsk(null) }}>
         <h3>Voulez-vous {ask.on ? 'activer' : 'désactiver'} {ask.label} ?</h3>
         {ask.step === 1 ? <div className="row"><button type="button" className="btn ggreen" onClick={() => setAsk({ ...ask, step: 2 })}>Oui</button><button type="button" className="btn gred" onClick={() => setAsk(null)}>Non</button></div>
-          : <><input type="password" inputMode="numeric" autoFocus placeholder="Votre mot de passe" value={ask.pwd} onChange={(e) => setAsk({ ...ask, pwd: e.target.value, bad: false })} />
+          : <><Secret inputMode="numeric" autoFocus placeholder="Votre mot de passe" value={ask.pwd} onChange={(e) => setAsk({ ...ask, pwd: e.target.value, bad: false })} />
             {ask.bad && <div className="err" role="alert">Mot de passe incorrect.</div>}
             <div className="row"><button className="btn blue">Valider</button><button type="button" className="btn" onClick={() => setAsk(null)}>Annuler</button></div></>}
       </form></div>}
@@ -179,6 +180,7 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
                   : k === 'fl' ? <Pick value={form.fl} onChange={(fl) => setForm((p) => ({ ...p, fl }))} />
                   : Array.isArray(t)
                   ? <select value={form[k] || ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })}>{t.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
+                  : t === 'password' ? <Secret inputMode="numeric" maxLength={8} autoComplete="new-password" value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
                   : <input type={t || 'text'} autoComplete="off" value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}
               </Wrap>
             ))}
