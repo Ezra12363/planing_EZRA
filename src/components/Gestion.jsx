@@ -20,8 +20,7 @@ const UserIcon = ({ off }) => (
   <Icon size={18}><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6" />{off && <path d="M3 3l18 18" />}</Icon>
 )
 
-export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, say }) {
-  const [q, setQ] = useState('')
+export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, say, q = '' }) {
   const [tab, setTab] = useState('all')
   const [form, setForm] = useState(null)
   const [view, setView] = useState(null)
@@ -110,16 +109,15 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
     img.src = url
   }
   const verify = (x, verif) => { write((l) => l.map((y) => (y.id === x.id ? { ...y, verif, ok: verif === 'approved' } : y))); say((verif === 'approved' ? 'Approuvé : ' : 'Rejeté : ') + x.name) }
-  const bulk = (on) => { const ids = shown.filter((x) => x.id !== me.id && mayEdit(x)).map((x) => x.id); write((l) => l.map((y) => (ids.includes(y.id) ? (isT ? { ...y, ok: on && (y.verif || 'approved') === 'approved' } : { ...y, off: !on }) : y))); say((on ? 'Activation' : 'Désactivation') + ' groupée : ' + ids.length) }
 
   return (
     <main className="shop">
       <div className="row"><h2 className="grow">{isU ? 'Utilisateurs' : isT ? 'Thérapeutes' : 'Fichier clients'}</h2>
         {canAdd && <button className="btn blue" onClick={() => open()}>+ Ajouter</button>}</div>
-      <div className="row">{tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' blue' : '')} onClick={() => setTab(k)}>{l} ({list.filter((x) => inTab(x, k)).length})</button>)}</div>
-      <input type="search" placeholder="Rechercher (nom, téléphone…)" aria-label="Rechercher" value={q} onChange={(e) => setQ(e.target.value)} />
-      {boss && (isT || isU) && <div className="row"><button className="btn gbulk ggreen" onClick={() => confirm(true, 'la liste affichée', () => bulk(true))}><UserIcon off={false} />Activer la liste affichée</button><button className="btn gbulk gred" onClick={() => confirm(false, 'la liste affichée', () => bulk(false))}><UserIcon off={true} />Désactiver la liste affichée</button></div>}
-      <label>Trier par <select value={sort} onChange={(e) => setSort(e.target.value)}><option value="name">Ordre alphabétique</option><option value="fl">Nationalité</option><option value="zone">Ville</option>{canCA && !isU && <option value="ca">Chiffre d’affaires</option>}</select></label>
+      <div className="row gbar">
+        {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' blue' : '')} onClick={() => setTab(k)}>{l} ({list.filter((x) => inTab(x, k)).length})</button>)}
+        <label className="gsort"><span>Trier par</span> <select aria-label="Trier par" value={sort} onChange={(e) => setSort(e.target.value)}><option value="name">Nom A–Z</option><option value="fl">Nationalité</option><option value="zone">Ville</option>{canCA && !isU && <option value="ca">Chiffre d’affaires</option>}</select></label>
+      </div>
       {ask && <div className="veil"><form className="card win" onSubmit={(e) => { e.preventDefault(); if (ask.pwd !== me.code) return setAsk({ ...ask, pwd: '', bad: true }); ask.run(); setAsk(null) }}>
         <h3>Voulez-vous {ask.on ? 'activer' : 'désactiver'} {ask.label} ?</h3>
         {ask.step === 1 ? <div className="row"><button type="button" className="btn ggreen" onClick={() => setAsk({ ...ask, step: 2 })}>Oui</button><button type="button" className="btn gred" onClick={() => setAsk(null)}>Non</button></div>

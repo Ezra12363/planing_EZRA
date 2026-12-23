@@ -63,7 +63,7 @@ const Tile = ({ v, note, onClick }) => (
   </button>
 )
 
-export default function Shop({ page, db, setDb, canEdit, canSell, onBill, say }) {
+export default function Shop({ page, db, setDb, canEdit, canSell, onBill, say, q = '' }) {
   const [cid, setCid] = useState(null)
   const [sid, setSid] = useState(null)
   const [cart, setCart] = useState({})
@@ -75,12 +75,15 @@ export default function Shop({ page, db, setDb, canEdit, canSell, onBill, say })
   const setProd = (id, o) => setDb((p) => ({ ...p, catalog: p.catalog.map((x) => (x.id === id ? { ...x, ...o } : x)) }))
   const qs = (p) => (p.stockIn == null ? null : p.stockIn - (qv[p.id] || 0))
   const low = (p, n = 0) => qs(p) != null && qs(p) - n <= (p.alert || 0)
+  const norm = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const nq = norm(q).trim()
+  const hit = (...v) => norm(v.join(' ')).includes(nq)   // filtre de la recherche de l'en-tête
   const catOf = (p) => (cats.some((c) => c.id === p.cat) ? p.cat : '')
 
   if (page === 'cats') return (
     <main className="shop">
       <h2>Catégories et sous-catégories</h2>
-      {cats.map((c, i) => (
+      {cats.map((c, i) => hit(c.name, ...c.subs.map((x) => x.name)) && (
         <section className="card" key={c.id}>
           <div className="row"><b>{String(i + 1).padStart(2, '0')}</b><input aria-label="Nom de la catégorie" value={c.name} onChange={(e) => setCat(c.id, { name: e.target.value })} />
             <button className="btn" disabled={db.catalog.some((p) => p.cat === c.id)} title="Possible si aucun produit n’y est classé" onClick={() => { setCats((l) => l.filter((x) => x.id !== c.id)); say('Catégorie supprimée : ' + c.name) }}>Supprimer</button></div>
@@ -114,7 +117,7 @@ export default function Shop({ page, db, setDb, canEdit, canSell, onBill, say })
           <select aria-label="Famille (comptabilité)" value={fam} onChange={(e) => setNw({ ...nw, fam: e.target.value })}>{db.families.map((f) => <option key={f.code} value={f.code}>{f.label || f.code}</option>)}</select>
           <button className="btn blue" onClick={add}>Ajouter le produit</button>
         </div>
-        {db.catalog.map((p) => {
+        {db.catalog.filter((p) => hit(p.label, p.code)).map((p) => {
           const c = cats.find((x) => x.id === p.cat)
           return (
             <section className="card" key={p.id}>
@@ -135,7 +138,9 @@ export default function Shop({ page, db, setDb, canEdit, canSell, onBill, say })
 
   const all = cats
   const cur = all.find((c) => c.id === cid)
-  const list = cur ? db.catalog.filter((p) => catOf(p) === cur.id && (!sid || p.sub === sid)) : db.catalog.filter((p) => !catOf(p))   // sans catégorie : affichés directement
+  // pendant une recherche : tous les produits correspondants, quelle que soit la catégorie
+  const list = nq ? db.catalog.filter((p) => hit(p.label, p.code))
+    : cur ? db.catalog.filter((p) => catOf(p) === cur.id && (!sid || p.sub === sid)) : db.catalog.filter((p) => !catOf(p))   // sans catégorie : affichés directement
   const lines = db.catalog.filter((p) => cart[p.id])
   const pick = (p) => {
     const n = (cart[p.id] || 0) + 1
@@ -152,7 +157,7 @@ export default function Shop({ page, db, setDb, canEdit, canSell, onBill, say })
       {cur && cur.subs.length > 0 && <div className="row">{[{ id: null, name: 'Tout' }, ...cur.subs].map((s) => <button key={s.id || 'all'} className={'btn' + (sid === s.id ? ' blue' : '')} onClick={() => setSid(s.id)}>{s.name}</button>)}</div>}
       <div className="vente">
         <div className="tiles">
-          {!cur && all.map((c) => <Tile key={c.id} v={c} note={db.catalog.filter((p) => catOf(p) === c.id).length + ' produits'} onClick={() => { setCid(c.id); setSid(null) }} />)}
+          {!cur && all.filter((c) => hit(c.name)).map((c) => <Tile key={c.id} v={c} note={db.catalog.filter((p) => catOf(p) === c.id).length + ' produits'} onClick={() => { setCid(c.id); setSid(null) }} />)}
           {list.map((p) => (
             <button type="button" key={p.id} className={'prod' + (low(p, cart[p.id]) ? ' low' : '')} onClick={() => pick(p)}>
               <span className="thumb" style={{ background: p.img ? '#fff' : p.color || '#247447' }}>{p.img ? <img src={p.img} alt="" /> : null}</span>
@@ -160,7 +165,7 @@ export default function Shop({ page, db, setDb, canEdit, canSell, onBill, say })
               {qs(p) != null && <small>Qv {(qv[p.id] || 0) + (cart[p.id] || 0)} · Qs {qs(p) - (cart[p.id] || 0)} · Qa {p.alert || 0}</small>}
             </button>
           ))}
-          {cur && !list.length && <p>Aucun produit ici. Classez-en un dans Articles › Produits.</p>}
+          {cur && !nq && !list.length && <p>Aucun produit ici. Classez-en un dans Articles › Produits.</p>}
         </div>
         <aside className="card ticket">
           <h3>Ticket en cours</h3>

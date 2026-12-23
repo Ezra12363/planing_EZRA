@@ -66,7 +66,7 @@ export default function Header({
     }
   }, [account])
 
-  const { q, setQ, open, setOpen, hi, setHi, found, pick, onKey } = search
+  const { q, setQ, open, setOpen, hi, setHi, found, pick, onKey, hint } = search
   const { nRes, nPaid, nArr, nDone, nUnpaid, ca, isPer, showCA } = stats
   const stag = me.role === 'stag'
   const kpis = [
@@ -78,7 +78,7 @@ export default function Header({
     showCA && { k: 'ca', n: ar(ca), l: isPer ? 'CA période' : 'CA du jour', wide: true }
   ].filter(Boolean)
   const d = dayInfo(clock.iso)
-  const listOpen = open && !!q.trim()
+  const listOpen = !hint && open && !!q.trim()
 
   return (
     <header className={'hdr' + (showStats ? '' : ' nostats') + (searching || q ? ' searching' : '')} ref={ref}>
@@ -95,13 +95,14 @@ export default function Header({
           <label className="hd-search">
             <Icon sw={2.2}><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></Icon>
             <input
-              ref={input} type="text" inputMode="search" enterKeyHint="search" placeholder="Rechercher client, thérapeute, quartier" aria-label="Rechercher"
+              ref={input} type="text" inputMode="search" enterKeyHint="search" placeholder={hint || 'Rechercher client, thérapeute, quartier'} aria-label="Rechercher"
               autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} value={q}
               role="combobox" aria-expanded={listOpen} aria-controls="search-res" aria-autocomplete="list"
               onChange={(e) => { setQ(e.target.value); setHi(0); setOpen(true) }}
               onFocus={() => setOpen(true)}
               onBlur={() => setTimeout(() => { setOpen(false); setSearching(false) }, 160)}
-              onKeyDown={(e) => { if (e.key === 'Enter') onPlanning(); onKey(e) }}
+              onKeyDown={(e) => { if (hint) { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') setQ(''); return }
+                if (e.key === 'Enter') onPlanning(); onKey(e) }}
             />
             {q && (
               <button type="button" className="hd-clear" aria-label="Effacer la recherche" onMouseDown={(e) => e.preventDefault()} onClick={() => { setQ(''); setHi(0) }}>

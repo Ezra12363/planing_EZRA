@@ -671,6 +671,13 @@ function Planning({ me, users, setUsers, onLogout }) {
     const nx = NEXT_ST[b.st]
     if (nx) { patchBk(b.id, (x) => ({ ...x, st: nx })); flash(STATUS[nx].n + ' : ' + (b.c ? b.c.name : '')) }
   }
+  // La recherche de l'en-tête s'adapte à la fenêtre ouverte : sur une liste elle la filtre ; on la vide en changeant de liste
+  const lastPage = useRef(page)
+  useEffect(() => {
+    if (LIST_HINT[page] || LIST_HINT[lastPage.current]) { setSq(''); setSOpen(false) }
+    lastPage.current = page
+  }, [page])
+
   // ----- RECHERCHE (client · thérapeute · quartier · n° de réservation / ticket / facture) -----
   const found = useMemo(() => {
     const q = norm(sq).trim()
@@ -833,7 +840,7 @@ function Planning({ me, users, setUsers, onLogout }) {
         <div className="main">
           <Header
             me={me} role={role} company={db.settings.company} menuOpen={phone ? drawer : railOpen} onMenu={() => (phone ? setDrawer((v) => !v) : toggleRail())}
-            search={{ q: sq, setQ: setSq, open: sOpen, setOpen: setSOpen, hi: sHi, setHi: setSHi, found, pick: pickFound, onKey: searchKey }}
+            search={{ q: sq, setQ: setSq, open: sOpen, setOpen: setSOpen, hi: sHi, setHi: setSHi, found, pick: pickFound, onKey: searchKey, hint: LIST_HINT[page] }}
             stats={{ nRes, nPaid, nArr, nDone, nUnpaid, ca: caDay, isPer, showCA: canCA }}
             clock={clock} curCode={curCode} onLogout={onLogout} onPlanning={() => setPage(null)}
             onSettings={role.ca ? () => setModal({ type: 'set' }) : null} />
@@ -841,12 +848,12 @@ function Planning({ me, users, setUsers, onLogout }) {
           {/* fond animé de toutes les pages, sauf les plannings */}
           {page && !['hotel', 'resto'].includes(page) && <Hexa />}
 
-          {SHOP.includes(page) && <Shop say={flash} page={page} db={db} setDb={setDb} canEdit={role.cat} canSell={canCA} onBill={(lines, done) => { billed.current = done; setModal({ type: 'cd', init: { ...newSale(), lines } }) }} />}
+          {SHOP.includes(page) && <Shop say={flash} page={page} db={db} setDb={setDb} canEdit={role.cat} canSell={canCA} q={sq} onBill={(lines, done) => { billed.current = done; setModal({ type: 'cd', init: { ...newSale(), lines } }) }} />}
           {page === 'home' && <main className="shop work-page"><Work me={me} go={setPage} /></main>}
           {['hotel', 'resto'].includes(page) && <Resa key={page} kind={page} say={flash} />}
           {page === 'dash' && <Home db={db} setDb={setDb} me={me} users={users} setUsers={setUsers} clock={clock} canCA={canCA} go={setPage} say={flash} />}
-          {['clients', 'th', 'users'].includes(page) && <Gestion say={flash} key={page} page={page} db={db} setDb={setDb} users={users} setUsers={setUsers} me={me} canCA={canCA} />}
-          {page && !SHOP.includes(page) && !['home', 'dash', 'hotel', 'resto', 'clients', 'th', 'users'].includes(page) && <Pages key={page} page={page} db={db} canCA={canCA} />}
+          {['clients', 'th', 'users'].includes(page) && <Gestion say={flash} key={page} page={page} db={db} setDb={setDb} users={users} setUsers={setUsers} me={me} canCA={canCA} q={sq} />}
+          {page && !SHOP.includes(page) && !['home', 'dash', 'hotel', 'resto', 'clients', 'th', 'users'].includes(page) && <Pages key={page} page={page} db={db} canCA={canCA} q={sq} />}
 
           <div className="content">
             <section className="plan" aria-label="Planning" data-opt={optOpen ? '1' : '0'} data-mode={s.mode}>
@@ -1441,6 +1448,13 @@ function Planning({ me, users, setUsers, onLogout }) {
 
 // ===================== Connexion (profils utilisateurs) =====================
 const UKEY = 'planning-users-v1', SKEY = 'planning-session-v1', EKEY = 'planning-employees5-v1'
+// pages dont la liste est filtrée par la recherche de l'en-tête
+const LIST_HINT = {
+  clients: 'Rechercher un client', th: 'Rechercher un thérapeute', users: 'Rechercher un utilisateur',
+  pay: 'Rechercher un paiement', fid: 'Rechercher (fidélité, primes)',
+  vente: 'Rechercher un produit', prods: 'Rechercher un produit', cats: 'Rechercher une catégorie'
+}
+
 export default function App() {
   const [users, setUsers] = useState(() => withAges((() => {
     try {
