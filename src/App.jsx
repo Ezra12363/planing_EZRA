@@ -1447,10 +1447,10 @@ export default function App() {
       return [...u, ...EMPLOYEES0.filter((x) => !have.has(x.id) && !u.some((y) => y.code === x.code))]
     } catch { return USERS0 }
   })()))
-  const [uid, setUid] = useState(() => { try { return sessionStorage.getItem(SKEY) } catch { return null } })
+  const [uid, setUid] = useState(() => { try { return localStorage.getItem(SKEY) || sessionStorage.getItem(SKEY) } catch { return null } })
   useEffect(() => { try { localStorage.setItem(UKEY, JSON.stringify(users)) } catch { /* stockage indisponible */ } }, [users])
   useEffect(() => { setUsers((l) => { const n = STAFF.filter((x) => !l.some((u) => u.id === x.id || u.code === x.code)); return n.length ? [...l, ...n] : l }) }, [])
-  const me = users.find((u) => u.id === uid)
+  const me = users.find((u) => u.id === uid && !u.off)
   const login = (code) => {
     let u = users.find((x) => x.code === code && !x.off)
     if (!u) {
@@ -1459,11 +1459,12 @@ export default function App() {
       else if (t) u = { id: 't:' + t.id }
     }
     if (!u) return false
-    try { sessionStorage.setItem(SKEY, u.id) } catch { /* ignoré */ }
+    // Personnel : reste connecté jusqu'à « Quitter ». Accès client / thérapeute : seulement le temps de l'onglet.
+    try { (/^[ct]:/.test(u.id) ? sessionStorage : localStorage).setItem(SKEY, u.id) } catch { /* ignoré */ }
     setUid(u.id)
     return true
   }
-  const logout = () => { try { sessionStorage.removeItem(SKEY) } catch { /* ignoré */ } setUid(null) }
+  const logout = () => { try { localStorage.removeItem(SKEY); sessionStorage.removeItem(SKEY) } catch { /* ignoré */ } setUid(null) }
   if (uid && /^[ct]:/.test(uid)) return <Portal db={load()} who={uid} onLogout={logout} />
   if (!me) return <Start onLogin={login} users={users} />
   return <Planning key={me.id} me={me} users={users} setUsers={setUsers} onLogout={logout} />
