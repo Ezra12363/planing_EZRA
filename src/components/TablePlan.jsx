@@ -20,10 +20,25 @@ const DECOR = {
 }
 const read = () => { try { return JSON.parse(localStorage.getItem('zt-resa')) || [] } catch { return [] } }
 
+// réservations de démonstration (jaune), ajoutées une seule fois par jour
+const demoResa = () => {
+  const list = read(), date = mgNow().iso
+  try {
+    if (localStorage.getItem('zt-resa-demo') === date) return list
+    const extra = [['09', 'Rakoto Hery', 750], ['C4', 'Martin Claire', 1140], ['C29', 'Randria Paul', 720], ['C213', 'Rasolofo Hery', 1170], ['VIP318', 'Durand Lalaina', 1200]]
+      .filter(([c]) => !list.some((r) => r.res === 'tbl-' + c && r.date === date))
+      .map(([c, name, start], i) => ({ id: Date.now() + i, res: 'tbl-' + c, date, type: 'heure', nights: 1, start, end: start + 90, name }))
+    const all = [...list, ...extra]
+    localStorage.setItem('zt-resa', JSON.stringify(all))
+    localStorage.setItem('zt-resa-demo', date)
+    return all
+  } catch { return list }
+}
+
 export default function TablePlan({ db, say, onTicket, onOpen }) {
   const [zone, setZone] = useState('Salle principale')
   const [date, setDate] = useState(() => mgNow().iso)
-  const [list, setList] = useState(read)
+  const [list, setList] = useState(demoResa)
   const [sel, setSel] = useState(null)
   const [f, setF] = useState({ name: '', start: '12:00', end: '14:00' })
   const save = (l) => { setList(l); try { localStorage.setItem('zt-resa', JSON.stringify(l)) } catch { say('Enregistrement impossible sur cet appareil.', 'err') } }

@@ -17,8 +17,24 @@ function demoInvoices(db, today) {
   return { ...db, sales: [...sales, ...extra], counters: { ...db.counters, fct } }
 }
 
+// plan de table : tickets ouverts (rouge) et réglés (vert) du jour, dans les 3 salles
+const BUSY = ['02', '06', 'R3', 'BC2', 'C212', 'R214', 'BC218', 'VIP317']
+const PAID = ['04', 'R2', 'C210', 'VIP316']
+function demoTables(db, today) {
+  const sales = db.sales || []
+  const models = sales.filter((x) => x.lines?.length).slice(0, 12)
+  if (!models.length || sales.some((x) => x.table && x.date === today)) return db
+  let fct = Math.max(db.counters?.fct || 0, ...[...db.bks, ...sales].map((b) => +b.fct || 0))
+  const extra = [...BUSY, ...PAID].map((table, i) => {
+    const paid = i >= BUSY.length
+    return { ...models[i % models.length], id: 'dt' + today + table, table, date: today, sm: 690 + i * 10, tk: null, avoir: false, acomptes: [], arrhes: [], pays: [],
+      fct: paid ? ++fct : null, fctYear: paid ? +today.slice(0, 4) : null, pay: paid ? 'cash' : null, st: paid ? 'pay' : 'res' }
+  })
+  return { ...db, sales: [...sales, ...extra], counters: { ...db.counters, fct } }
+}
+
 export function withLists(source, today) {
-  const db = demoInvoices(source, today)
+  const db = demoTables(demoInvoices(source, today), today)
   const used = new Set()
   let tk = Math.max(db.counters?.tk || 0, ...[...db.bks, ...(db.sales || [])].map((b) => +b.tk || 0))
   const num = (b) => {

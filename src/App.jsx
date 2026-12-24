@@ -875,7 +875,7 @@ function Planning({ me, users, setUsers, onLogout }) {
           {page === 'dash' && <Home db={db} setDb={setDb} me={me} users={users} setUsers={setUsers} clock={clock} canCA={canCA} go={setPage} say={flash} />}
           {page === 'mtypes' && <MassageTypes db={db} setDb={setDb} me={me} say={flash} q={sq} />}
           {['clients', 'th', 'users'].includes(page) && <Gestion say={flash} key={page} page={page} db={db} setDb={setDb} users={users} setUsers={setUsers} me={me} canCA={canCA} q={sq} />}
-          {page && !SHOP.includes(page) && !['home', 'dash', 'hotel', 'resto', 'clients', 'th', 'users', ...REPORTS].includes(page) && <Pages key={page} page={page} db={db} canCA={canCA} q={sq} />}
+          {page && !SHOP.includes(page) && !['home', 'dash', 'hotel', 'resto', 'clients', 'th', 'users', 'mtypes', ...REPORTS].includes(page) && <Pages key={page} page={page} db={db} canCA={canCA} q={sq} />}
 
           <div className="content">
             <section className="plan" aria-label="Planning" data-opt={optOpen ? '1' : '0'} data-mode={s.mode}>
