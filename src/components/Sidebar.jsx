@@ -103,10 +103,12 @@ export default function Sidebar({
             <Item label="Dashboard du jour" tone="r" icon={P.plan} on={page === 'dash'} onClick={go(() => setPage('dash'))} />
             {role.ca && <Item label="Dashboard mensuel" tone="v" icon={P.plan} on={page === 'mois'} onClick={go(() => setPage('mois'))} />}
             <div className="sb-sec">Réception</div>
+            <Item label="Plan de table" tone="o" icon={P.plan} on={page === 'resto'} onClick={go(() => setPage('resto'))} />
             <Item label="Notes en cours" tone="b" icon={P.prods} on={page === 'notes'} onClick={go(() => setPage('notes'))} />
             <Item label="Factures en cours" tone="r" icon={P.cats} on={page === 'factures'} onClick={go(() => setPage('factures'))} />
             <Item label="Fichier clients" tone="g" icon={P.clients} on={page === 'clients'} onClick={go(() => setPage('clients'))} />
             <Item label="Thérapeutes" tone="o" icon={P.th} on={page === 'th'} onClick={go(() => setPage('th'))} />
+            <Item label="Types de massage" tone="v" icon={P.th} on={page === 'mtypes'} onClick={go(() => setPage('mtypes'))} />
             <button type="button" className={'sb-item parent' + (SHOP.includes(page) ? ' on' : '')} aria-label="Articles" title="Articles" aria-expanded={showSub} onClick={articlesClick}>
               <span className="sb-ic m"><Icon size={18}>{P.art}</Icon></span>
               <span className="sb-lbl">Articles</span>

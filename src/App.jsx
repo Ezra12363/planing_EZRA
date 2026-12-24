@@ -25,6 +25,11 @@ import { fillDb, fillUsers } from './demoFill'
 import Portal from './components/Portal'
 import Home from './components/Home'
 import Gestion from './components/Gestion'
+import Tickets from './components/Tickets'
+import TablePlan from './components/TablePlan'
+import { withLists } from './demoLists'
+import MassageTypes from './components/MassageTypes'
+import { withTypes } from './massage'
 import Shop from './components/Shop'
 import Pages from './components/Pages'
 import { withDemo } from './demo'
@@ -115,7 +120,7 @@ function Planning({ me, users, setUsers, onLogout }) {
   const LEFT = NW + OKW + (showCA ? CAW : 0)   // largeur de la colonne des thérapeutes
   const [clock, setClock] = useState(mgNow)
   const [db, setDb] = useState(() => {
-    const d = withDemo(load() || seedDb(mgNow().iso, mgNow().min), mgNow().iso)
+    const d = withLists(withTypes(withDemo(load() || seedDb(mgNow().iso, mgNow().min), mgNow().iso)), mgNow().iso)
     return { ...d, th: withAges(d.th), clients: withAges(d.clients) }
   })
   const [s, setS] = useState({
@@ -300,7 +305,7 @@ function Planning({ me, users, setUsers, onLogout }) {
   if (s.selCl) {
     const c = clOf(s.selCl)
     const v = clView(c), lv = levelOf(c.ca), st = c.visits % 10, nx = LV[lv].next
-    const types = ['Massage relaxant', 'Réflexologie', 'Massage thérapeutique']
+    const types = ['Massage Relaxant', 'Réflexologie Plantaire', 'Massage thérapeutique']
     const prev = lv ? LV[lv - 1].next : 0
     cl = {
       ...v, c, nat: FLAGS[c.fl].lab, avg: num(c.visits ? c.ca / c.visits : 0),
@@ -833,7 +838,7 @@ function Planning({ me, users, setUsers, onLogout }) {
   const resetDemo = () => {
     if (!window.confirm('Remettre toutes les données de démonstration à zéro ?')) return
     const n = mgNow()
-    setDb(withDemo(seedDb(n.iso, n.min), n.iso))
+    setDb(withLists(withTypes(withDemo(seedDb(n.iso, n.min), n.iso)), n.iso))
     setModal(null)
     flash('Données réinitialisées.')
   }
@@ -862,10 +867,13 @@ function Planning({ me, users, setUsers, onLogout }) {
           {page && !['hotel', 'resto'].includes(page) && <Hexa />}
 
           {SHOP.includes(page) && <Shop say={flash} page={page} db={db} setDb={setDb} canEdit={role.cat} canSell={canCA} q={sq} onBill={(lines, done) => { billed.current = done; setModal({ type: 'cd', init: { ...newSale(), lines } }) }} />}
-          {REPORTS.includes(page) && <Reports key={page} page={page} db={db} today={clock.iso} canCA={canCA} q={sq} />}
+          {['notes', 'factures'].includes(page) && <Tickets key={page} page={page} db={db} setDb={setDb} me={me} today={clock.iso} canCA={canCA} go={setPage} q={sq} onNew={() => openCounter()} onOpen={(b) => (b.counter ? openCounter(b) : setModal({ type: 'bk', isNew: false, init: { ...b, lines: b.lines.map((l) => ({ ...l })) } }))} />}
+          {page === 'resto' && <TablePlan db={db} say={flash} onOpen={openCounter} onTicket={(table) => setModal({ type: 'cd', init: { ...newSale(), table, pay: null, st: 'res' } })} />}
+          {REPORTS.includes(page) && !['notes', 'factures'].includes(page) && <Reports key={page} page={page} db={db} today={clock.iso} canCA={canCA} q={sq} />}
           {page === 'home' && <main className="shop work-page"><Work me={me} go={setPage} /></main>}
-          {['hotel', 'resto'].includes(page) && <Resa key={page} kind={page} say={flash} />}
+          {page === 'hotel' && <Resa key={page} kind={page} say={flash} />}
           {page === 'dash' && <Home db={db} setDb={setDb} me={me} users={users} setUsers={setUsers} clock={clock} canCA={canCA} go={setPage} say={flash} />}
+          {page === 'mtypes' && <MassageTypes db={db} setDb={setDb} me={me} say={flash} q={sq} />}
           {['clients', 'th', 'users'].includes(page) && <Gestion say={flash} key={page} page={page} db={db} setDb={setDb} users={users} setUsers={setUsers} me={me} canCA={canCA} q={sq} />}
           {page && !SHOP.includes(page) && !['home', 'dash', 'hotel', 'resto', 'clients', 'th', 'users', ...REPORTS].includes(page) && <Pages key={page} page={page} db={db} canCA={canCA} q={sq} />}
 

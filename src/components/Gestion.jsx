@@ -21,12 +21,22 @@ const UserIcon = ({ off }) => (
   <Icon size={18}><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6" />{off && <path d="M3 3l18 18" />}</Icon>
 )
 
+// portrait de démonstration (randomuser.me) : fiches de démo seulement (identifiant court)
+const photoOf = (x) => {
+  if (x.photo || String(x.id).length >= 7) return x.photo
+  const n = [...String(x.id)].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)
+  const g = x.sex === 'H' ? 'men' : x.sex === 'F' || x.spec ? 'women' : n % 2 ? 'men' : 'women'
+  return `https://randomuser.me/api/portraits/${g}/${n % 99}.jpg`
+}
+
 export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, say, q = '' }) {
   const [tab, setTab] = useState('all')
   const [form, setForm] = useState(null)
   const [view, setView] = useState(null)
   const [err, setErr] = useState('')
   const [sort, setSort] = useState('name')
+  const [org, setOrg] = useState('')
+  const [nat, setNat] = useState('')
   const [ask, setAsk] = useState(null) // { run, on, label, step, pwd, bad }
   const r = me.role, sup = r === 'sup', boss = sup || r === 'resp'
   const isU = page === 'users', isT = page === 'th'
@@ -43,11 +53,12 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
   const shown = list.filter((x) => inTab(x, tab) && [x.name, x.tel, x.zone, x.email].join(' ').toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => (sort === 'ca' ? (b.ca || 0) - (a.ca || 0) : String((sort === 'fl' ? (FLAGS[a.fl] || {}).lab : a[sort]) || '').localeCompare(String((sort === 'fl' ? (FLAGS[b.fl] || {}).lab : b[sort]) || ''), 'fr')))
 
+  const visits = (x) => [...db.bks, ...(db.sales || [])].filter((b) => b.cl === x.id).map((b) => b.date).sort()
   // [clé, libellé, type ou liste de choix]
   const fields = isU
     ? [['last', 'Nom'], ['first', 'Prénom'], ['role', 'Rôle', roles], ['poste', 'Poste (menu de démarrage)', Object.entries(POSTES)], ['fl', 'Nationalité', NAT()], ['sex', 'Sexe', SEX], ['tel', 'Téléphone'], ['email', 'E-mail', 'email'], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['address', 'Adresse'], ['cin', 'N° CIN'], ['code', 'Code (1 à 8 chiffres)', 'password'], ['photo', 'Photo de profil', 'img']]
     : isT ? [['last', 'Nom'], ['first', 'Prénom'], ['tel', 'Téléphone'], ['fl', 'Nationalité', NAT()], ['email', 'E-mail', 'email'], ['sex', 'Sexe', SEX], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['address', 'Adresse'], ['zone', 'Quartier'], ['spec', 'Spécialités (séparées par des virgules)'], ['bio', 'Biographie'], ['exp', 'Années d’expérience', 'number'], ['radius', 'Rayon de service (km)', 'number'], ['price', 'Tarif de base', 'number'], ['cin', 'N° CIN'], ['verif', 'Vérification', [['approved', 'Approuvé'], ['pending', 'En attente'], ['rejected', 'Rejeté']]], ['photo', 'Photo de profil', 'img'], ['cinDoc', 'Document CIN', 'img'], ['certif', 'Certificat professionnel', 'img'], ['code', 'Code de connexion (1 à 8 chiffres)', 'password']]
-    : [['last', 'Nom'], ['first', 'Prénom'], ['zone', 'Ville / quartier'], ['tel', 'Téléphone'], ['email', 'E-mail', 'email'], ['sex', 'Sexe', SEX], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['fl', 'Nationalité', NAT()], ['address', 'Adresse'], ['cin', 'N° CIN / passeport'], ['notes', 'Remarques et préférences'], ['photo', 'Photo', 'img'], ['code', 'Code de connexion (1 à 8 chiffres)', 'password']]
+    : [['last', 'Nom'], ['first', 'Prénom'], ['kind', 'Type', [['', 'Particulier'], ['Entreprise', 'Entreprise'], ['Fondation', 'Fondation']]], ['company', 'Société / organisme'], ['zone', 'Ville / quartier'], ['tel', 'Téléphone'], ['email', 'E-mail', 'email'], ['sex', 'Sexe', SEX], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['fl', 'Nationalité', NAT()], ['address', 'Adresse'], ['cin', 'N° CIN / passeport'], ['notes', 'Remarques et préférences'], ['photo', 'Photo', 'img'], ['code', 'Code de connexion (1 à 8 chiffres)', 'password']]
 
   // anciennes fiches : on sépare le nom et le prénom
   const names = (x) => {
@@ -59,7 +70,7 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
   const open = (x) => {
     setErr('')
     const base = names(x) || (isU ? { role: 'stag', sex: '', code: '' } : isT ? { fl: 'MG', spec: [], ok: false, verif: 'pending' } : { fl: 'MG' })
-    setForm({ ...base, spec: (base.spec || []).join(', ') })
+    setForm({ ...base, spec: [...(base.spec || [])] })
   }
   const write = (fn) => (isU ? setUsers(fn) : setDb((p) => ({ ...p, [isT ? 'th' : 'clients']: fn(p[isT ? 'th' : 'clients']) })))
   const save = (e) => {
@@ -74,7 +85,7 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
       if (users.some((u) => u.id !== f.id && u.code === f.code)) return setErr('Ce code est déjà utilisé.')
       if (f.id === me.id && f.role !== me.role) return setErr('Vous ne pouvez pas changer votre propre rôle.')
       delete f.spec
-    } else if (isT) { f.spec = f.spec.split(',').map((s) => s.trim()).filter(Boolean) }
+    } else if (isT) { f.spec = f.spec || [] }
     else delete f.spec
     if (f.dob && ageOf(f.dob) == null) return setErr('Date de naissance invalide.')
     if (isT && !f.dob) return setErr('La date de naissance est obligatoire (elle sert à calculer l’âge).')
@@ -116,7 +127,13 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
       <div className="row"><h2 className="grow">{isU ? 'Utilisateurs' : isT ? 'Thérapeutes' : 'Fichier clients'}</h2>
         {canAdd && <button className="btn blue" onClick={() => open()}>+ Ajouter</button>}</div>
       <div className="row gbar">
-        {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' blue' : '')} onClick={() => setTab(k)}>{l} ({list.filter((x) => inTab(x, k)).length})</button>)}
+        {(isU || isT) ? tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' blue' : '')} onClick={() => setTab(k)}>{l} ({list.filter((x) => inTab(x, k)).length})</button>) : [['', list.length, 'clients au total'], ['part', list.filter((c) => !c.kind).length, 'particuliers'], ['org', list.filter((c) => c.kind).length, 'entreprises et autres']].map(([k, n, l]) => (
+          <button key={l} className={'btn' + (org === k ? ' blue' : '')} aria-pressed={org === k} onClick={() => setOrg(k)}>{n} {l}</button>
+        ))}
+        {!isU && !isT && <div className="clf">
+          
+          <select className="xs line" aria-label="Nationalités" value={nat} onChange={(e) => setNat(e.target.value)}><option value="">🌐 Nationalités</option>{[...new Set(list.map((c) => c.fl).filter((k) => FLAGS[k]))].map((k) => <option key={k} value={k}>{FLAGS[k].lab}</option>)}</select>
+        </div>}
         <label className="gsort"><span>Trier par</span> <select aria-label="Trier par" value={sort} onChange={(e) => setSort(e.target.value)}><option value="name">Nom A–Z</option><option value="fl">Nationalité</option><option value="zone">Ville</option>{canCA && !isU && <option value="ca">Chiffre d’affaires</option>}</select></label>
       </div>
       {ask && <div className="veil"><form className="card win" onSubmit={(e) => { e.preventDefault(); if (ask.pwd !== me.code) return setAsk({ ...ask, pwd: '', bad: true }); ask.run(); setAsk(null) }}>
@@ -126,28 +143,50 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
             {ask.bad && <div className="err" role="alert">Mot de passe incorrect.</div>}
             <div className="row"><button className="btn blue">Valider</button><button type="button" className="btn" onClick={() => setAsk(null)}>Annuler</button></div></>}
       </form></div>}
-      <div className="gcards lines">
-        {shown.map((x) => (
-          <article className="card gcard" key={x.id}>
-            <div className="row"><span className="gav">{x.photo ? <img src={x.photo} alt="" style={{ borderRadius: '50%' }} /> : (x.name || '?')[0]}</span>
-              <div className="grow"><b>{x.name}</b>{isU && <small>{ROLES[x.role].n}</small>}{x.tel ? <small><Phone tel={x.tel} flag={false} /></small> : null}</div>
-              <em className={'gst' + ((isT ? !x.ok : x.off) ? ' gst-out' : '')}>{isT ? (x.ok ? 'Actif' : 'OUT') : isU ? (x.off ? 'Désactivé' : 'Actif') : LV[levelOf(x.ca)]}</em></div>
-            <small>{FLAGS[x.fl] ? <span className="flag sm" style={{ background: FLAGS[x.fl].bg, marginRight: 6 }} /> : null}{isU ? [(FLAGS[x.fl] || {}).lab, x.email].filter(Boolean).join(' · ') || '—'
-              : isT ? [(FLAGS[x.fl] || {}).lab, x.age != null && x.age + ' ans', x.zone, (x.spec || []).join(', ')].filter(Boolean).join(' · ')
-              : [(FLAGS[x.fl] || {}).lab, x.visits + ' visites', canCA ? ar(x.ca) : ''].filter(Boolean).join(' · ')}</small>
-            {isT && canCA && <small>CA {ar(x.ca)} · commission {Number(db.settings.commission ?? 10)} %</small>}
-            {isT && boss && x.verif && x.verif !== 'approved' && <div className="row"><span className="grow">{x.verif === 'pending' ? 'À vérifier' : 'Rejeté'}</span><button className="btn" onClick={() => verify(x, 'approved')}>Approuver</button><button className="btn" onClick={() => verify(x, 'rejected')}>Rejeter</button></div>}
-            <div className="row">
+      {!isU && !isT && (() => {
+        const rows = shown.filter((x) => (!org || (org === 'org') === !!x.kind) && (!nat || x.fl === nat))
+        return <div className="clp">
+          <div className="rs-scroll"><table className="lst"><thead><tr>{['Client', 'Contact', 'CA cumulé', 'Séjours', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead><tbody>
+            {rows.map((x) => {
+              const v = visits(x), n = names(x)
+              return (
+                <tr key={x.id}>
+                  <td><div className="who"><span className={'ava' + (x.kind ? ' org' : '')}>{x.kind ? '💼' : ((n.last || '').charAt(0) + (n.first || '').charAt(0)).toUpperCase()}{x.photo && <img src={x.photo} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}{FLAGS[x.fl] && <i style={{ background: FLAGS[x.fl].bg }} />}</span>
+                    <div><b>{x.sex === 'H' ? 'Mr ' : x.sex === 'F' ? 'Mme ' : ''}{x.name}</b><small>{x.kind || 'Particulier'} {x.company && <strong>{x.company}</strong>} {v.length < 3 && <em>NOUVEAU CLIENT</em>}</small></div></div></td>
+                  <td data-l="Contact">{x.tel && x.tel !== '—' && <div>📞 {x.tel}</div>}{x.email && <div>✉️ {x.email}</div>}</td>
+                  <td data-l="CA cumulé"><b>{canCA ? Number(x.ca || 0).toLocaleString('fr-FR') : '—'}</b> <button className="info" aria-label="Voir la fiche" onClick={() => setView(n)}>ⓘ</button></td>
+                  <td data-l="Séjours"><div><span>1ère visite</span> {v[0] ? day(v[0]) : '-'}</div><div><span>Dernière</span> {v.length ? day(v[v.length - 1]) : '-'}</div></td>
+                  <td>{mayEdit(x) && <button className="info" aria-label="Modifier" title="Modifier" onClick={() => open(x)}>✎</button>}</td>
+                </tr>
+              )
+            })}
+          </tbody></table></div>
+        </div>
+      })()}
+      {(isU || isT) && <div className="clp">
+        <div className="rs-scroll"><table className="lst"><thead><tr>{[isU ? 'Utilisateur' : 'Thérapeute', 'Contact', isU ? 'Rôle' : 'CA cumulé', 'Statut', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead><tbody>
+          {shown.map((x) => {
+            const off = isT ? !x.ok : x.off, pic = photoOf(x)
+            return (
+              <tr key={x.id}>
+                <td><div className="who"><span className="ava">{(x.name || '?')[0]}{pic && <img src={pic} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}{FLAGS[x.fl] && <i style={{ background: FLAGS[x.fl].bg }} />}</span>
+                  <div><b>{x.name}</b><small>{isU ? ROLES[x.role].n : [x.age != null && x.age + ' ans', x.zone].filter(Boolean).join(' · ')}</small>{isT && <small>{(x.spec || []).join(', ')}</small>}</div></div></td>
+                <td data-l="Contact">{x.tel && <div>📞 {x.tel}</div>}{x.email && <div>✉️ {x.email}</div>}</td>
+                <td data-l={isU ? 'Rôle' : 'CA cumulé'}>{isU ? ROLES[x.role].short : <><b>{canCA ? ar(x.ca || 0) : '—'}</b>{canCA && <small>commission {Number(db.settings.commission ?? 10)} %</small>}</>}</td>
+                <td data-l="Statut"><b className={'pill ' + (off ? 'due' : 'ok')}>{isT ? (x.ok ? 'Actif' : 'OUT') : x.off ? 'Désactivé' : 'Actif'}</b>
+                  {isT && boss && x.verif && x.verif !== 'approved' && <div className="row"><span className="grow">{x.verif === 'pending' ? 'À vérifier' : 'Rejeté'}</span><button className="btn" onClick={() => verify(x, 'approved')}>Approuver</button><button className="btn" onClick={() => verify(x, 'rejected')}>Rejeter</button></div>}</td>
+                <td><div className="row">
               <button className="btn gic" title="Voir" aria-label="Voir" onClick={() => setView(names(x))}><Icon size={18}><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></Icon></button>
               {mayEdit(x) && <button className="btn blue gic" onClick={() => open(x)} title="Modifier" aria-label="Modifier"><Icon size={18}><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" /></Icon></button>}
               {mayEdit(x) && <>
               {boss && (isT || (isU && x.id !== me.id)) && <button className={'btn gic' + ((isT ? x.ok : !x.off) ? ' gred' : ' ggreen')} title={(isT ? x.ok : !x.off) ? 'Désactiver' : 'Activer'} aria-label={(isT ? x.ok : !x.off) ? 'Désactiver' : 'Activer'} onClick={() => toggle(x)}><UserIcon off={isT ? x.ok : !x.off} /></button>}
               </>}
-            </div>
-          </article>
-        ))}
-        {!shown.length && <p>Aucun résultat.</p>}
-      </div>
+            </div></td>
+              </tr>
+            )
+          })}
+        </tbody></table>{!shown.length && <p>Aucun résultat.</p>}</div>
+      </div>}
       {view && (
         <div className="veil" onClick={() => setView(null)}>
           <div className="card win" role="dialog" aria-label={view.name} onClick={(e) => e.stopPropagation()}>
@@ -171,7 +210,19 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
         <div className="veil" onClick={() => setForm(null)}>
           <form className="card win gform" onClick={(e) => e.stopPropagation()} onSubmit={save}>
             <div className="row ghead"><h3 className="grow">{form.id ? 'Modifier' : 'Ajouter'}</h3><button type="button" className="btn" title="Fermer" aria-label="Fermer la fenêtre" onClick={() => setForm(null)}>✕</button></div>
-            {fields.map(([k, l, t]) => (
+            {fields.map(([k, l, t]) => (k === 'spec' ? (
+              <details className="fld" key={k} style={{ gridColumn: '1 / -1' }}>
+                <summary style={{ cursor: 'pointer', padding: '9px 12px', border: '1px solid #d5dbe1', borderRadius: 8 }}>Spécialités : {(form.spec || []).join(', ') || 'cliquez pour choisir'}</summary>
+                {[...[...db.mtypes].filter((m) => m.active).sort((a, b) => a.order - b.order),
+                  ...(form.spec || []).filter((s) => !db.mtypes.some((m) => m.active && m.name === s)).map((s) => ({ name: s, icon: '•', off: true }))].map((m) => (
+                  <label key={m.name} style={{ display: 'flex', flexDirection: 'row', gap: 8, alignItems: 'center', padding: '5px 4px', textTransform: 'none' }}>
+                    <input type="checkbox" style={{ width: 16, height: 16, flex: 'none' }} checked={(form.spec || []).includes(m.name)}
+                      onChange={(e) => setForm((p) => ({ ...p, spec: e.target.checked ? [...p.spec, m.name] : p.spec.filter((s) => s !== m.name) }))} />
+                    {m.url ? <img src={m.url} alt="" style={{ width: 22, height: 22, borderRadius: 4, objectFit: 'cover' }} /> : <span>{m.icon || '•'}</span>} {m.name}{m.off ? ' (hors liste active)' : ''}
+                  </label>
+                ))}
+              </details>
+            ) : (
               <Wrap className="fld" key={k} k={k}>{l}
                 {t === 'img'
                   ? <>{form[k] ? <img src={form[k]} alt="" style={{ width: 90, height: 60, objectFit: 'contain' }} /> : null}<input type="file" accept="image/*" onChange={(e) => upload(k, e.target.files[0])} /></>
@@ -183,7 +234,7 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
                   : t === 'password' ? <Secret inputMode="numeric" maxLength={8} autoComplete="new-password" value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
                   : <input type={t || 'text'} autoComplete="off" value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}
               </Wrap>
-            ))}
+            )))}
             {err && <div className="err" role="alert">{err}</div>}
             <div className="row">{canDel && <button type="button" className="btn danger" onClick={del}>Supprimer</button>}<span className="grow" />
               <button type="button" className="btn" onClick={() => setForm(null)}>Fermer</button><button className="btn blue">Enregistrer</button></div>
