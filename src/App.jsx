@@ -25,6 +25,7 @@ import { fillDb, fillUsers } from './demoFill'
 import Portal from './components/Portal'
 import Home from './components/Home'
 import Gestion from './components/Gestion'
+import Pms from './components/Pms'
 import Tickets from './components/Tickets'
 import TablePlan from './components/TablePlan'
 import { withLists } from './demoLists'
@@ -871,7 +872,7 @@ function Planning({ me, users, setUsers, onLogout }) {
           {page === 'resto' && <TablePlan db={db} say={flash} onOpen={openCounter} onTicket={(table) => setModal({ type: 'cd', init: { ...newSale(), table, pay: null, st: 'res' } })} />}
           {REPORTS.includes(page) && !['notes', 'factures'].includes(page) && <Reports key={page} page={page} db={db} today={clock.iso} canCA={canCA} q={sq} />}
           {page === 'home' && <main className="shop work-page"><Work me={me} go={setPage} /></main>}
-          {page === 'hotel' && <Resa key={page} kind={page} say={flash} />}
+          {page === 'hotel' && <Pms db={db} setDb={setDb} me={me} today={clock.iso} say={flash} />}
           {page === 'dash' && <Home db={db} setDb={setDb} me={me} users={users} setUsers={setUsers} clock={clock} canCA={canCA} go={setPage} say={flash} />}
           {page === 'mtypes' && <MassageTypes db={db} setDb={setDb} me={me} say={flash} q={sq} />}
           {['clients', 'th', 'users'].includes(page) && <Gestion say={flash} key={page} page={page} db={db} setDb={setDb} users={users} setUsers={setUsers} me={me} canCA={canCA} q={sq} />}

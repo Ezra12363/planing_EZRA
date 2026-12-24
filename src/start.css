@@ -136,3 +136,11 @@
 .lst .row{flex-wrap:nowrap;gap:4px}
 .shop .lst .btn{height:28px;min-height:0;padding:0 8px;font-size:12px}
 .lst .who small{white-space:normal;max-width:360px}
+.pms{border-collapse:collapse;background:#fff;color:#111;font-size:12px;width:100%}
+.pms th,.pms td{border:1px solid #dfe4ea;padding:3px 6px;white-space:nowrap;text-align:center;height:30px}
+.pms thead th{background:#31859c;color:#fff;min-width:44px}.pms thead th.now{background:#000099}
+.pms .cell{cursor:pointer;min-width:92px;max-width:130px;overflow:hidden;text-overflow:ellipsis}
+.pms .hk{width:22px;height:18px;padding:0;border-radius:50%;border:1px solid #555;appearance:none;cursor:pointer;color:transparent}.pms .hk option{color:#111;background:#fff}
+.pms-leg{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto;font-size:11px}.pms-leg i{display:inline-block;width:10px;height:10px;border:1px solid #777;border-radius:50%;margin-right:3px}
+.pms-veil{position:fixed;inset:0;z-index:50}.pms-menu{position:fixed;width:220px;max-height:320px;overflow:auto;background:#fff;border:1px solid #ccc;border-radius:8px;box-shadow:0 8px 24px #0003;display:flex;flex-direction:column}
+.pms-menu button{border:0;background:none;color:#111;text-align:left;padding:7px 12px;cursor:pointer}.pms-menu button:hover{background:#eef1f8}
