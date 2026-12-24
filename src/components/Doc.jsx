@@ -158,9 +158,11 @@ export function Doc({ kind, b, db }) {
         </div>
       )}
 
-      <div className="doc-sec">PAIEMENT</div>
+      <div className="doc-sec">{st.pays.length > 1 ? 'MULTI-PAIEMENTS' : 'PAIEMENT'}</div>
       {st.pays.length ? st.pays.map((x, i) => <div className="doc-kv" key={i}><span>{(PAY[x.m] || {}).n}</span><b>{ar(+x.a || 0)}</b></div>) : <div className="doc-kv"><span>Mode de paiement</span><b>À payer</b></div>}
-      {st.rendu ? <div className="doc-kv"><span>Rendu</span><b>-{ar(st.rendu)}</b></div> : null}
+      {st.pays.length > 1 ? <div className="doc-kv"><span>Total reçu</span><b>{ar(st.pays.reduce((a, x) => a + (+x.a || 0), 0))}</b></div> : null}
+      {st.rendu ? <div className="doc-kv"><span>Espèces rendues</span><b>-{ar(st.rendu)}</b></div> : null}
+      <div className="doc-kv"><span>Reste à payer</span><b>{ar(st.reste)}</b></div>
       {b.pay && b.payNo ? <div className="doc-kv"><span>Numéro payeur</span><b>{b.payNo}</b></div> : null}
       {b.pay && b.txn ? <div className="doc-kv"><span>Transaction</span><b>{b.txn}</b></div> : null}
       <div className="doc-kv"><span>Statut</span><b>{paid ? 'Payé' : 'En attente de paiement'}</b></div>

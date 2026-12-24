@@ -33,8 +33,25 @@ function demoTables(db, today) {
   return { ...db, sales: [...sales, ...extra], counters: { ...db.counters, fct } }
 }
 
+// exemple de multi-paiements : 50 % MVola, 35 % Visa, 20 % espèces dont 5 % rendus
+const demoMulti = (db) => ({ ...db, sales: (db.sales || []).map((b) => {
+  if (!String(b.id).startsWith('df') || b.pays?.length || b.pay !== 'cash' || +String(b.id).slice(12) % 3) return b
+  const t = bookingAmt(b), mv = Math.round(t * 0.5), vs = Math.round(t * 0.35)
+  return { ...b, pay: 'mvola', pays: [{ m: 'mvola', a: mv }, { m: 'visa', a: vs }, { m: 'cash', a: t - mv - vs + Math.round(t * 0.05) }] }
+}) })
+
+function demoExample(db, today) {
+  const sales = db.sales || []
+  const m = sales.find((x) => x.lines?.length)
+  if (!m || sales.some((x) => x.id === 'dm' + today)) return db
+  const fct = Math.max(db.counters?.fct || 0, ...[...db.bks, ...sales].map((b) => +b.fct || 0)) + 1
+  const b = { ...m, id: 'dm' + today, table: '', date: today, sm: 720, tk: null, fct, fctYear: +today.slice(0, 4), avoir: false, st: 'pay', pay: 'mvola', acomptes: [], arrhes: [],
+    lines: [{ ...m.lines[0], qty: 1, pu: 100000, disc: 0 }], pays: [{ d: today, m: 'mvola', a: 50000 }, { d: today, m: 'visa', a: 35000 }, { d: today, m: 'cash', a: 20000 }] }
+  return { ...db, sales: [...sales, b], counters: { ...db.counters, fct } }
+}
+
 export function withLists(source, today) {
-  const db = demoTables(demoInvoices(source, today), today)
+  const db = demoMulti(demoExample(demoTables(demoInvoices(source, today), today), today))
   const used = new Set()
   let tk = Math.max(db.counters?.tk || 0, ...[...db.bks, ...(db.sales || [])].map((b) => +b.tk || 0))
   const num = (b) => {

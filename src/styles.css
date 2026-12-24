@@ -1040,3 +1040,8 @@ form.win{display:flex;flex-direction:column;gap:8px;max-height:90vh;overflow:aut
 .gform .fld{gap:2px}
 .shop .gform input:not([type=file]):not([type=checkbox]),.shop .gform select{height:30px}
 }
+
+.multi{display:flex;flex-direction:column;gap:6px;border:1px solid #C5D1CA;border-radius:10px;padding:8px}
+.multi-add{display:flex;flex-wrap:wrap;gap:6px}
+.multi-sum{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px}
+.multi-sum .due b{color:#c81e1e}.multi-sum .ok b{color:#15803d}

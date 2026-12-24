@@ -341,9 +341,34 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
         {/* partie FIXE : ajout de ligne, format, totaux */}
         <div className="mfix">
           {!locked && <button type="button" className="btn" onClick={addLine}>+ Ajouter une ligne</button>}
+          <div className="multi">
+            <b>MULTI-PAIEMENTS</b>
+            {(() => {
+              const l = f.pays || []
+              const put = (pays) => { const x = settle({ ...f, pays, pay: null }, t.ttc); up({ pays, pay: pays.length && !x.reste ? pays[0].m : null }) }
+              const st = settle(f, t.ttc)
+              const recu = st.pays.reduce((a, x) => a + (+x.a || 0), 0)
+              const cash = st.pays.filter((x) => x.m === 'cash').reduce((a, x) => a + (+x.a || 0), 0)
+              return (<>
+                <div className="multi-add">{Object.entries(PAY).map(([id, p]) => <button type="button" className="btn" key={id} onClick={() => put([...l, { d: f.date, m: id, a: l.length ? st.reste : st.net }])}>+ {p.n}</button>)}</div>
+                {l.map((x, i) => (
+                  <div className="vrow" key={i}>
+                    <select aria-label="Mode" value={x.m} onChange={(e) => put(l.map((y, j) => (j === i ? { ...y, m: e.target.value } : y)))}>{Object.entries(PAY).map(([id, p]) => <option key={id} value={id}>{p.n}</option>)}</select>
+                    <MoneyInput value={x.a} onChange={(a) => put(l.map((y, j) => (j === i ? { ...y, a } : y)))} />
+                    <button type="button" className="btn" aria-label="Retirer" onClick={() => put(l.filter((_, j) => j !== i))}>×</button>
+                  </div>
+                ))}
+                <div className="multi-sum">
+                  <span>Net à payer <b>{ar(st.net)}</b></span><span>Total reçu <b>{ar(recu)}</b></span>
+                  <span>Espèces rendues <b>{ar(st.rendu)}</b></span><span className={st.reste ? 'due' : 'ok'}>Reste à payer <b>{ar(st.reste)}</b></span>
+                </div>
+                {st.rendu > cash && <div className="err" role="alert">Le trop-perçu dépasse les espèces reçues : vérifiez les montants.</div>}
+              </>)
+            })()}
+          </div>
           <details className="vers">
-            <summary>Acomptes · Arrhes · Paiements</summary>
-            {[['acomptes', 'Acomptes', 'Versé à l’arrivée du client (avec N° ticket)'], ['arrhes', 'Arrhes', 'Versé à la réservation, déduit à l’ouverture du ticket'], ['pays', 'Paiements', 'Règlement du net (plusieurs modes possibles)']].map(([k, lab, def]) => {
+            <summary>Acomptes · Arrhes</summary>
+            {[['acomptes', 'Acomptes', 'Versé à l’arrivée du client (avec N° ticket)'], ['arrhes', 'Arrhes', 'Versé à la réservation, déduit à l’ouverture du ticket']].map(([k, lab, def]) => {
               const l = f[k] || []
               const put = (i, o) => up({ [k]: l.map((x, j) => (j === i ? { ...x, ...o } : x)) })
               return (
@@ -377,7 +402,7 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
               <div><span>Acomptes</span><b>-{ar(settle(f, t.ttc).aco)}</b></div>
               <div><span>Arrhes</span><b>-{ar(settle(f, t.ttc).arr)}</b></div>
               <div><span>Net à payer</span><b>{ar(settle(f, t.ttc).net)}</b></div>
-              {settle(f, t.ttc).rendu > 0 && <div><span>Rendu</span><b>-{ar(settle(f, t.ttc).rendu)}</b></div>}
+              {settle(f, t.ttc).rendu > 0 && <div><span>Espèces rendues</span><b>-{ar(settle(f, t.ttc).rendu)}</b></div>}
               <div className="g"><span>Reste à payer</span><b>{ar(settle(f, t.ttc).reste)}</b></div>
             </div>
           </div>

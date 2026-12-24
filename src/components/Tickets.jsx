@@ -1,6 +1,7 @@
 // Listes des tickets et des factures, en lignes
 import { useState } from 'react'
 import '../start.css'
+import PayModal from './PayModal'
 import { ar, tm, addDays, bookingAmt, settle, COUNTER_ID } from '../data'
 const fr = (d) => d.split('-').reverse().join('/')
 const pdv = (b) => (b.table ? 'RESTAURANT' : b.counter ? 'COMPTOIR' : 'SPA')
@@ -26,6 +27,13 @@ export default function Tickets({ page, db, setDb, me, today, canCA, go, onOpen,
     setDb((d) => ({ ...d, [k]: d[k].map((x) => (x.id === b.id ? { ...x, avoir: true } : x)) }))
   }
   const [ask, setAsk] = useState(null)
+  const [payId, setPayId] = useState(null)
+  const cur = all.find((x) => x.b.id === payId)
+  const savePays = (pays, reste) => {
+    const k = db.bks.some((x) => x.id === payId) ? 'bks' : 'sales'
+    setDb((d) => ({ ...d, [k]: d[k].map((x) => (x.id === payId ? { ...x, pays, pay: pays[0]?.m || null, st: !reste && x.st === 'res' ? 'pay' : reste && x.st === 'pay' ? 'res' : x.st } : x)) }))
+    setPayId(null)
+  }
   const head = isF ? ['N° facture', 'Créé par', 'Date', 'Total', 'Payé', 'Reste', 'Client', 'Statut', 'Avoir', 'Paiement'] : ['N° ticket', 'PDV / table', 'Date', 'Client', 'À régler', '']
   return (
     <main className="shop">
@@ -49,13 +57,14 @@ export default function Tickets({ page, db, setDb, me, today, canCA, go, onOpen,
             {isF ? <><td><b>{money(total)}</b></td><td><b className="green">{money(paye)}</b></td><td><b className="orange">{money(reste)}</b></td><td>{client(b)}</td>
               <td><span className={'pill ' + (b.avoir ? 'av' : reste ? 'due' : 'ok')}>{b.avoir ? 'AVOIR' : reste ? 'DÉBIT' : 'SOLDÉ'}</span></td>
               <td>{!b.avoir && (me.role === 'sup' || me.role === 'resp') && <button className="xs avoir" onClick={() => (ask === b.id ? avoir(b) : setAsk(b.id))}>{ask === b.id ? 'Confirmer' : 'Avoir'}</button>}</td>
-              <td><button className="xs pay" aria-label="Paiement" title="Paiement" onClick={() => onOpen(b)}>💳 {pays}</button></td></>
-              : <><td>{client(b)}</td><td><b className="orange">{money(reste)}</b></td><td><button className="xs pay" onClick={() => onOpen(b)}>Ouvrir</button></td></>}
+              <td><button className="xs pay" aria-label="Paiement" title="Paiement" onClick={() => setPayId(b.id)}>💳 {pays}</button></td></>
+              : <><td>{client(b)}</td><td><b className="orange">{money(reste)}</b></td><td><button className="xs pay" onClick={() => onOpen(b)}>Ouvrir</button> <button className="xs line" onClick={() => setPayId(b.id)}>Payer</button></td></>}
           </tr>
         ))}
       </tbody></table>{!list.length && <p>Aucun résultat sur cette période.</p>}</div>
       <div className="lfoot"><span>Nb {isF ? 'factures' : 'tickets'} : <b>{list.length}</b></span>
         {isF && <><span>Avoirs ({list.filter((x) => x.b.avoir).length})</span><span>Paiements ({list.reduce((a, x) => a + x.pays, 0)})</span></>}</div>
+      {cur && <PayModal b={cur.b} total={cur.total} no={cur.no} onSave={savePays} onClose={() => setPayId(null)} onOpen={() => { setPayId(null); onOpen(cur.b) }} />}
     </main>
   )
 }
