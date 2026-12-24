@@ -1021,3 +1021,22 @@ form.win{display:flex;flex-direction:column;gap:8px;max-height:90vh;overflow:aut
 .shop form.card.win.gform{grid-template-columns:repeat(2,minmax(0,1fr));width:min(680px,100%)}
 .shop form.card.win.gform>.fld{width:100%}
 @media (max-width:640px){.shop form.card.win.gform{grid-template-columns:1fr}}
+
+/* Formulaires compacts (hauteur réduite) */
+@media screen {
+.modal .mh{padding-top:6px;padding-bottom:6px}
+.modal .mh h2{font-size:15px;line-height:1.2;margin:0}
+.modal .mb{padding-top:8px;padding-bottom:8px;gap:6px}
+.modal .mf{padding-top:6px;padding-bottom:6px;gap:6px}
+.modal .msec{margin-top:4px;margin-bottom:2px;padding-top:0;padding-bottom:0}
+.modal .grid{gap:6px}
+.modal .fld{gap:2px}
+.modal input:not([type=checkbox]):not([type=radio]),.modal select{height:30px;min-height:0;font-size:12.5px}
+.modal .btn,.modal .seg button{min-height:0;height:30px;padding-top:0;padding-bottom:0;font-size:12.5px}
+.modal .note,.modal .hint2{margin:2px 0;font-size:11px}
+.modal td,.modal th{padding-top:4px;padding-bottom:4px}
+.modal .numbox{padding-top:6px;padding-bottom:6px}
+.shop form.gform{gap:5px}
+.gform .fld{gap:2px}
+.shop .gform input:not([type=file]):not([type=checkbox]),.shop .gform select{height:30px}
+}

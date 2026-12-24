@@ -67,8 +67,8 @@ export default function MassageTypes({ db, setDb, me, say, q = '' }) {
               <em className={'gst' + (t.active ? '' : ' gst-out')}>{t.active ? 'Actif' : 'Inactif'}</em></div>
             <small>{t.desc}</small>
             <small>{t.dmin}–{t.dmax} min, {ar(t.pmin)} minimum, {ar(t.prec)} recommandé</small>
-            <div className="row"><button className="btn grow" onClick={() => setView(t)}>Voir détails</button>
-              {boss && <button className="btn blue" onClick={() => open(t)}>Modifier</button>}</div>
+            <div className="row"><button className="xs pay" onClick={() => setView(t)}>Voir détails</button>
+              {boss && <button className="xs pay" onClick={() => open(t)}>Modifier</button>}</div>
           </article>
         ))}
         {!list.length && <p>Aucun type de massage.</p>}
