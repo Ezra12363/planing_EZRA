@@ -60,7 +60,8 @@ export function withLists(source, today) {
     tk += 1
     return { ...b, tk, tkYear: +b.date.slice(0, 4) }
   }
-  const bks = db.bks.map(num), sales = (db.sales || []).map(num)
+  const who = (b, i) => (b.by ? b : { ...b, by: ['ZEBUTECH', 'Responsable Client', 'Employé'][i % 3] })
+  const bks = db.bks.map(num).map(who), sales = (db.sales || []).map(num).map(who)
   let n = 0
   const clients = db.clients.some((c) => c.kind !== undefined) ? db.clients : db.clients.map((c, i) => {
     if (c.counter || i % 7 !== 2 || n > 3) return c

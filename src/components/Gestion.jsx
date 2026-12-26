@@ -1,4 +1,5 @@
 // Gestion : Fichier clients, Thérapeutes, Utilisateurs (droits selon le rôle)
+import Remise from './Remise'
 import Secret from './Secret'
 import { POSTES } from '../postes'
 import '../start.css'
@@ -35,6 +36,8 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
   const [view, setView] = useState(null)
   const [err, setErr] = useState('')
   const [sort, setSort] = useState('name')
+  const [dir, setDir] = useState(1)
+  const [tab2, setTab2] = useState('form')
   const [org, setOrg] = useState('')
   const [nat, setNat] = useState('')
   const [ask, setAsk] = useState(null) // { run, on, label, step, pwd, bad }
@@ -58,7 +61,7 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
   const fields = isU
     ? [['last', 'Nom'], ['first', 'Prénom'], ['role', 'Rôle', roles], ['poste', 'Poste (menu de démarrage)', Object.entries(POSTES)], ['fl', 'Nationalité', NAT()], ['sex', 'Sexe', SEX], ['tel', 'Téléphone'], ['email', 'E-mail', 'email'], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['address', 'Adresse'], ['cin', 'N° CIN'], ['code', 'Code (1 à 8 chiffres)', 'password'], ['photo', 'Photo de profil', 'img']]
     : isT ? [['last', 'Nom'], ['first', 'Prénom'], ['tel', 'Téléphone'], ['fl', 'Nationalité', NAT()], ['email', 'E-mail', 'email'], ['sex', 'Sexe', SEX], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['address', 'Adresse'], ['zone', 'Quartier'], ['spec', 'Spécialités (séparées par des virgules)'], ['bio', 'Biographie'], ['exp', 'Années d’expérience', 'number'], ['radius', 'Rayon de service (km)', 'number'], ['price', 'Tarif de base', 'number'], ['cin', 'N° CIN'], ['verif', 'Vérification', [['approved', 'Approuvé'], ['pending', 'En attente'], ['rejected', 'Rejeté']]], ['photo', 'Photo de profil', 'img'], ['cinDoc', 'Document CIN', 'img'], ['certif', 'Certificat professionnel', 'img'], ['code', 'Code de connexion (1 à 8 chiffres)', 'password']]
-    : [['last', 'Nom'], ['first', 'Prénom'], ['kind', 'Type', [['', 'Particulier'], ['Entreprise', 'Entreprise'], ['Fondation', 'Fondation']]], ['company', 'Société / organisme'], ['zone', 'Ville / quartier'], ['tel', 'Téléphone'], ['email', 'E-mail', 'email'], ['sex', 'Sexe', SEX], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['fl', 'Nationalité', NAT()], ['address', 'Adresse'], ['cin', 'N° CIN / passeport'], ['notes', 'Remarques et préférences'], ['photo', 'Photo', 'img'], ['code', 'Code de connexion (1 à 8 chiffres)', 'password']]
+    : [['last', 'Nom *'], ['first', 'Prénom'], ['kind', 'Type de client *', [['', 'Particulier'], ['Entreprise', 'Entreprise (SOC)'], ['Association', 'Association (ASS)'], ['Tour Operator', 'Tour Operator (TO)'], ['Ministère', 'Ministère (MIN)'], ['Fondation', 'Fondation (FOND)'], ['ONG', 'ONG']]], ['quality', 'Qualité client *', ['NOUVEAU CLIENT', 'HABITUÉ HÔTEL', 'HABITUÉ RESTAURANT', 'HABITUÉ HÔTEL REST.', 'HABITUÉ SPA', 'VIP'].map((q) => [q, q])], ['civ', 'Civilité *', ['', 'M.', 'Mme', 'Mtre', 'Mme / M.', 'Dr'].map((c) => [c, c || '— choisir —'])], ['attach', 'Rattaché à'], ['company', 'Société / organisme'], ['zone', 'Ville / quartier'], ['tel', 'Téléphone *'], ['tel2', 'Téléphone 2'], ['email', 'E-mail', 'email'], ['sex', 'Sexe', SEX], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['fl', 'Nationalité *', NAT()], ['address', 'Adresse'], ['cin', 'N° CIN / passeport'], ['notes', 'Remarques et préférences'], ['photo', 'Photo', 'img'], ['code', 'Code de connexion (1 à 8 chiffres)', 'password']]
 
   // anciennes fiches : on sépare le nom et le prénom
   const names = (x) => {
@@ -69,7 +72,8 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
   }
   const open = (x) => {
     setErr('')
-    const base = names(x) || (isU ? { role: 'stag', sex: '', code: '' } : isT ? { fl: 'MG', spec: [], ok: false, verif: 'pending' } : { fl: 'MG' })
+    const base = names(x) || (isU ? { role: 'stag', sex: '', code: '' } : isT ? { fl: 'MG', spec: [], ok: false, verif: 'pending' } : { fl: 'MG', quality: 'NOUVEAU CLIENT' })
+    setTab2('form')
     setForm({ ...base, spec: [...(base.spec || [])] })
   }
   const write = (fn) => (isU ? setUsers(fn) : setDb((p) => ({ ...p, [isT ? 'th' : 'clients']: fn(p[isT ? 'th' : 'clients']) })))
@@ -80,6 +84,10 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
     if (/^\+\d+\s*$/.test(f.tel || '')) f.tel = ''
     if (!f.name) return setErr(isT ? 'Le prénom est obligatoire (affiché sur le planning).' : 'Le nom ou le prénom est obligatoire.')
     if (f.code && (!/^\d{1,8}$/.test(f.code) || [...users, ...db.clients, ...db.th].some((u) => u.id !== f.id && u.code === f.code))) return setErr('Code refusé : 1 à 8 chiffres, non utilisé par un autre compte.')
+    if (!isU && !isT) {
+      const miss = [!f.quality && 'Qualité', !f.civ && 'Civilité', !last && 'Nom', !f.tel && 'Téléphone', !f.fl && 'Nationalité'].filter(Boolean)
+      if (miss.length) return setErr('Zones obligatoires : ' + miss.join(', ') + '.')
+    }
     if (isU) {
       if (!/^\d{1,8}$/.test(f.code)) return setErr('Code : 1 à 8 chiffres.')
       if (users.some((u) => u.id !== f.id && u.code === f.code)) return setErr('Ce code est déjà utilisé.')
@@ -146,16 +154,21 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
       {!isU && !isT && (() => {
         const rows = shown.filter((x) => (!org || (org === 'org') === !!x.kind) && (!nat || x.fl === nat))
         return <div className="clp">
-          <div className="rs-scroll"><table className="lst"><thead><tr>{['Client', 'Contact', 'CA cumulé', 'Séjours', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead><tbody>
-            {rows.map((x) => {
+          <div className="rs-scroll"><table className="lst"><thead><tr>{[['name', 'Client'], ['attach', 'Rattaché à'], ['', 'Contact'], ['ca', 'CA cumulé'], ['v1', '1ère visite'], ['v2', 'Dernière visite'], ['', '']].map(([k, h], i) => <th key={i} style={k ? { cursor: 'pointer' } : null} onClick={k ? () => { setDir(sort === k ? -dir : 1); setSort(k) } : undefined}>{h}{k && sort === k ? (dir > 0 ? ' ▲' : ' ▼') : ''}</th>)}</tr></thead><tbody>
+            {[...rows].sort((a, b) => {
+              const val = (c) => (sort === 'ca' ? +c.ca || 0 : sort === 'v1' ? visits(c)[0] || '' : sort === 'v2' ? visits(c).at(-1) || '' : sort === 'attach' ? c.attach || c.company || '' : String(c.name || ''))
+              const u = val(a), v = val(b)
+              return dir * (typeof u === 'number' ? u - v : u.localeCompare(v, 'fr'))
+            }).map((x) => {
               const v = visits(x), n = names(x)
               return (
                 <tr key={x.id}>
                   <td><div className="who"><span className={'ava' + (x.kind ? ' org' : '')}>{x.kind ? '💼' : ((n.last || '').charAt(0) + (n.first || '').charAt(0)).toUpperCase()}{x.photo && <img src={x.photo} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}{FLAGS[x.fl] && <i style={{ background: FLAGS[x.fl].bg }} />}</span>
-                    <div><b>{x.sex === 'H' ? 'Mr ' : x.sex === 'F' ? 'Mme ' : ''}{x.name}</b><small>{x.kind || 'Particulier'} {x.company && <strong>{x.company}</strong>} {v.length < 3 && <em>NOUVEAU CLIENT</em>}</small></div></div></td>
+                    <div><b>{x.civ ? x.civ + ' ' : x.sex === 'H' ? 'M. ' : x.sex === 'F' ? 'Mme ' : ''}{x.name}</b><small>{x.kind || 'Particulier'} {x.company && <strong>{x.company}</strong>} {v.length < 3 && <em>NOUVEAU CLIENT</em>}</small></div></div></td>
+                  <td data-l="Rattaché à">{x.attach || x.company || '-'}</td>
                   <td data-l="Contact">{x.tel && x.tel !== '—' && <div>📞 {x.tel}</div>}{x.email && <div>✉️ {x.email}</div>}</td>
                   <td data-l="CA cumulé"><b>{canCA ? Number(x.ca || 0).toLocaleString('fr-FR') : '—'}</b> <button className="info" aria-label="Voir la fiche" onClick={() => setView(n)}>ⓘ</button></td>
-                  <td data-l="Séjours"><div><span>1ère visite</span> {v[0] ? day(v[0]) : '-'}</div><div><span>Dernière</span> {v.length ? day(v[v.length - 1]) : '-'}</div></td>
+                  <td data-l="1ère visite">{v[0] ? day(v[0]) : '-'}</td><td data-l="Dernière visite">{v.length ? day(v[v.length - 1]) : '-'}</td>
                   <td>{mayEdit(x) && <button className="info" aria-label="Modifier" title="Modifier" onClick={() => open(x)}>✎</button>}</td>
                 </tr>
               )
@@ -210,7 +223,10 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
         <div className="veil" onClick={() => setForm(null)}>
           <form className="card win gform" onClick={(e) => e.stopPropagation()} onSubmit={save}>
             <div className="row ghead"><h3 className="grow">{form.id ? 'Modifier' : 'Ajouter'}</h3><button type="button" className="btn" title="Fermer" aria-label="Fermer la fenêtre" onClick={() => setForm(null)}>✕</button></div>
-            {fields.map(([k, l, t]) => (k === 'spec' ? (
+            {!isU && !isT && <div className="row" style={{ gridColumn: '1 / -1' }}>{[['form', '📄 Formulaire'], ['rem', '💵 Remise']].map(([k, l]) => <button type="button" key={k} className={'btn grow' + (tab2 === k ? ' blue' : '')} onClick={() => setTab2(k)}>{l}</button>)}</div>}
+            {!isU && !isT && tab2 === 'rem' && <Remise db={db} value={form.rem} onChange={(rem) => setForm((p) => ({ ...p, rem }))} />}
+            {!isU && !isT && tab2 === 'form' && <div className="row" style={{ gridColumn: '1 / -1' }}><small>Nationalités préférées :</small>{['MG', 'FR', 'RE', 'MU', 'BE', 'US', 'CH', 'CN', 'IN', 'IT', 'DE', 'GB', 'ZA', 'JP', 'ES'].filter((k) => FLAGS[k]).map((k) => <button type="button" key={k} className={'xs ' + (form.fl === k ? 'dark' : 'line')} onClick={() => setForm((p) => ({ ...p, fl: k }))}>{FLAGS[k].lab}</button>)}</div>}
+            {(!isU && !isT && tab2 === 'rem' ? [] : fields).map(([k, l, t]) => (k === 'spec' ? (
               <details className="fld" key={k} style={{ gridColumn: '1 / -1' }}>
                 <summary style={{ cursor: 'pointer', padding: '9px 12px', border: '1px solid #d5dbe1', borderRadius: 8 }}>Spécialités : {(form.spec || []).join(', ') || 'cliquez pour choisir'}</summary>
                 {[...[...db.mtypes].filter((m) => m.active).sort((a, b) => a.order - b.order),
@@ -223,7 +239,7 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
                 ))}
               </details>
             ) : (
-              <Wrap className="fld" key={k} k={k}>{l}
+              <Wrap className={'fld' + (String(l).endsWith('*') && k !== 'kind' && !form[k] ? ' need' : '')} key={k} k={k}>{l}
                 {t === 'img'
                   ? <>{form[k] ? <img src={form[k]} alt="" style={{ width: 90, height: 60, objectFit: 'contain' }} /> : null}<input type="file" accept="image/*" onChange={(e) => upload(k, e.target.files[0])} /></>
                   : k === 'tel' ? <PhoneInput value={form.tel} fl={form.fl} onChange={(tel) => setForm((p) => ({ ...p, tel }))} />

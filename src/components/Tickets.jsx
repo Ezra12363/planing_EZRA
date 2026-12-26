@@ -1,17 +1,23 @@
 // Listes des tickets et des factures, en lignes
-import { useState } from 'react'
+import { useState, Fragment } from 'react'
 import '../start.css'
 import PayModal from './PayModal'
 import { ar, tm, addDays, bookingAmt, settle, COUNTER_ID } from '../data'
-const fr = (d) => d.split('-').reverse().join('/')
-const pdv = (b) => (b.table ? 'RESTAURANT' : b.counter ? 'COMPTOIR' : 'SPA')
+const fr = (d) => d.split('-').reverse().join('/').replace(/\d\d(\d\d)$/, '$1')
+const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')
+const place = (b) => (!b.table ? '—' : /^(#|BOX|Salle)/.test(b.table) ? b.table : 'TB ' + b.table)
+const pdv = (b) => (!b.table ? (b.counter ? 'COMPTOIR' : 'SPA') : b.table[0] === '#' ? 'CHAMBRE' : b.table.startsWith('BOX') ? 'SPA' : b.table.startsWith('Salle') ? 'SALLE' : 'RESTAURANT')
 
 export default function Tickets({ page, db, setDb, me, today, canCA, go, onOpen, onNew, q = '' }) {
   const isF = page === 'factures'
   const [from, setFrom] = useState(() => addDays(today, -7))
   const [to, setTo] = useState(today)
   const [p, setP] = useState('TOUS')
-  const client = (b) => (b.cl === COUNTER_ID ? 'Comptoir' : (db.clients.find((c) => c.id === b.cl) || {}).name || '—')
+  const client = (b) => {
+    if (b.cl === COUNTER_ID) return 'Comptoir'
+    const c = db.clients.find((x) => x.id === b.cl)
+    return c ? [c.civ || (c.sex === 'H' ? 'M.' : c.sex === 'F' ? 'Mme' : ''), c.name].join(' ').trim() : '—'
+  }
   const all = [...db.bks, ...(db.sales || [])].map((b) => {
     const total = bookingAmt(b), reste = b.avoir ? 0 : settle(b, total).reste
     return { b, total, reste, paye: b.avoir ? 0 : total - reste, no: (isF ? 'FC-' : 'TK-') + String((isF ? b.fct : b.tk) || 0).padStart(8, '0'),
@@ -34,14 +40,28 @@ export default function Tickets({ page, db, setDb, me, today, canCA, go, onOpen,
     setDb((d) => ({ ...d, [k]: d[k].map((x) => (x.id === payId ? { ...x, pays, pay: pays[0]?.m || null, st: !reste && x.st === 'res' ? 'pay' : reste && x.st === 'pay' ? 'res' : x.st } : x)) }))
     setPayId(null)
   }
-  const head = isF ? ['N° facture', 'Créé par', 'Date', 'Total', 'Payé', 'Reste', 'Client', 'Statut', 'Avoir', 'Paiement'] : ['N° ticket', 'PDV / table', 'Date', 'Client', 'À régler', '']
+  const [order, setOrder] = useState(['no', 1])
+  const [group, setGroup] = useState('')
+  const sumOf = (l) => (l || []).reduce((a, x) => a + (+x.a || 0), 0)
+  const KEY = { no: (x) => x.no, by: (x) => x.b.by || '', place: (x) => place(x.b), date: (x) => x.b.date + hm(x.b.sm), cl: (x) => client(x.b).replace(/^(M\.|Mme|Mtre|Dr|Mme \/ M\.) /, ''),
+    total: (x) => x.total, acompte: (x) => sumOf(x.b.acomptes), arrhes: (x) => sumOf(x.b.arrhes), paye: (x) => x.paye, reste: (x) => x.reste }
+  const cmp = (k) => (a, b) => { const u = KEY[k](a), v = KEY[k](b); return typeof u === 'number' ? u - v : u.localeCompare(v, 'fr', { numeric: true }) }
+  const sorted = [...list].sort((a, b) => (group ? cmp(group)(a, b) : 0) || order[1] * cmp(order[0])(a, b))
+  const head = [['no', isF ? 'N° facture' : 'N° ticket'], ['by', 'Créé par'], ['place', 'N° ch. / box / table / salle'], ['date', 'Date de création'], ['cl', 'Client'],
+    ...(isF ? [['total', 'Total'], ['acompte', 'Acomptes'], ['arrhes', 'Arrhes'], ['paye', 'Payé'], ['reste', 'Reste à payer'], ['', 'Statut'], ['', 'Avoir'], ['', 'Paiement']] : [['reste', 'Montant'], ['', 'Action']])]
+  const patch = (b, p) => { const k = db.bks.some((x) => x.id === b.id) ? 'bks' : 'sales'; setDb((d) => ({ ...d, [k]: d[k].map((x) => (x.id === b.id ? { ...x, ...p } : x)) })) }
+  const bill = (b) => {
+    const n = Math.max(db.counters.fct || 0, ...[...db.bks, ...(db.sales || [])].map((x) => +x.fct || 0)) + 1
+    patch(b, { fct: n, fctYear: +today.slice(0, 4) }); setDb((d) => ({ ...d, counters: { ...d.counters, fct: n } }))
+  }
+  const places = (db.pms?.rooms || []).filter((r) => r.active && r.type !== 'Terrain').map((r) => (r.type === 'Chambre' ? '#' + r.name : r.type === 'SPA' ? r.name.replace(/^Box/, 'BOX') : r.type === 'Table' ? r.name.replace('Table ', '') : r.name))
   return (
     <main className="shop">
       <div className="row"><h2 className="grow">Gestion des {isF ? 'factures' : 'tickets'}</h2>
         <button className="btn" onClick={() => go(isF ? 'notes' : 'factures')}>Voir {isF ? 'tickets' : 'factures'}</button>
         {!isF && <button className="btn blue" onClick={onNew}>+ Nouveau ticket</button>}</div>
       <div className="row gbar">
-        {['TOUS', 'SPA', 'RESTAURANT', 'COMPTOIR'].map((k) => <button key={k} className={'btn' + (p === k ? ' blue' : '')} onClick={() => setP(k)}>{k === 'TOUS' ? 'Tous' : k[0] + k.slice(1).toLowerCase()} ({period.filter((x) => k === 'TOUS' || pdv(x.b) === k).length})</button>)}
+        {['TOUS', 'SPA', 'CHAMBRE', 'RESTAURANT', 'SALLE', 'COMPTOIR'].map((k) => <button key={k} className={'btn' + (p === k ? ' blue' : '')} onClick={() => setP(k)}>{k === 'TOUS' ? 'Tous' : k[0] + k.slice(1).toLowerCase()} ({period.filter((x) => k === 'TOUS' || pdv(x.b) === k).length})</button>)}
         <div className="dates"><label>Du <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label><label>au <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label></div>
       </div>
       <div className="kpis">
@@ -49,18 +69,28 @@ export default function Tickets({ page, db, setDb, me, today, canCA, go, onOpen,
           <div className="kpi" key={l}><i>{i}</i><div><small>{l}</small><b className={c}>{money(v)}</b></div></div>
         ))}
       </div>
-      <div className="rs-scroll"><table className="lst"><thead><tr>{head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead><tbody>
-        {list.map(({ b, no, total, paye, reste, pays }) => (
-          <tr key={b.id}><td><b className="num">{no}</b><small>{pdv(b)} {b.table || ''}</small></td>
-            {isF && <td>{b.by || '-'}</td>}
-            <td>{fr(b.date)}<small>{tm(b.sm)}</small></td>
-            {isF ? <><td><b>{money(total)}</b></td><td><b className="green">{money(paye)}</b></td><td><b className="orange">{money(reste)}</b></td><td>{client(b)}</td>
-              <td><span className={'pill ' + (b.avoir ? 'av' : reste ? 'due' : 'ok')}>{b.avoir ? 'AVOIR' : reste ? 'DÉBIT' : 'SOLDÉ'}</span></td>
-              <td>{!b.avoir && (me.role === 'sup' || me.role === 'resp') && <button className="xs avoir" onClick={() => (ask === b.id ? avoir(b) : setAsk(b.id))}>{ask === b.id ? 'Confirmer' : 'Avoir'}</button>}</td>
-              <td><button className="xs pay" aria-label="Paiement" title="Paiement" onClick={() => setPayId(b.id)}>💳 {pays}</button></td></>
-              : <><td>{client(b)}</td><td><b className="orange">{money(reste)}</b></td><td><button className="xs pay" onClick={() => onOpen(b)}>Ouvrir</button> <button className="xs line" onClick={() => setPayId(b.id)}>Payer</button></td></>}
-          </tr>
-        ))}
+      <div className="row"><label className="grp">Regrouper par <select value={group} onChange={(e) => setGroup(e.target.value)}><option value="">Aucun</option><option value="no">N° {isF ? 'facture' : 'ticket'}</option><option value="place">Chambre / box / table / salle</option><option value="date">Date</option><option value="by">Utilisateur</option><option value="cl">Nom client</option><option value="reste">Montant</option></select></label></div>
+      <div className="rs-scroll"><table className="lst"><thead><tr>{head.map(([k, h], i) => <th key={i} style={k ? { cursor: 'pointer' } : null} onClick={k ? () => setOrder([k, order[0] === k ? -order[1] : 1]) : undefined}>{h}{order[0] === k ? (order[1] > 0 ? ' ▲' : ' ▼') : ''}</th>)}</tr></thead><tbody>
+        {sorted.map((x, i) => {
+          const { b, no, total, paye, reste, pays } = x
+          const g = group && KEY[group](x), ac = sumOf(b.acomptes), ar_ = sumOf(b.arrhes)
+          const label = group === 'date' ? fr(b.date) : group === 'no' ? no : String(g || '—')
+          const prev = sorted[i - 1]
+          const same = prev && (group === 'date' ? prev.b.date === b.date : KEY[group]?.(prev) === g)
+          return (
+            <Fragment key={b.id}>
+              {group && !same && <tr className="grow-row"><td colSpan={head.length}>{label}</td></tr>}
+              <tr><td><b className="num">{no}</b><small>{pdv(b)}</small></td><td>{b.by || '-'}</td><td>{place(b)}</td><td>{fr(b.date)} {hm(b.sm)}</td><td>{client(b)}</td>
+                {isF ? <><td><b>{money(total)}</b></td><td>{money(ac)}</td><td>{money(ar_)}</td><td><b className="green">{money(Math.max(0, paye - ac - ar_))}</b></td><td><b className="orange">{money(reste)}</b></td>
+                  <td><span className={'pill ' + (b.avoir ? 'av' : reste ? 'due' : 'ok')}>{b.avoir ? 'AVOIR' : reste ? 'DÉBIT' : 'SOLDÉ'}</span></td>
+                  <td>{!b.avoir && (me.role === 'sup' || me.role === 'resp') && <button className="xs avoir" onClick={() => (ask === b.id ? avoir(b) : setAsk(b.id))}>{ask === b.id ? 'Confirmer' : 'Avoir'}</button>}</td>
+                  <td><button className="xs pay" aria-label="Paiement" onClick={() => setPayId(b.id)}>💳 {pays}</button></td></>
+                  : <><td><b className="orange">{money(reste)}</b></td><td><button className="xs pay" onClick={() => onOpen(b)}>Ouvrir</button> <button className="xs avoir" onClick={() => bill(b)}>À facturer</button>{' '}
+                    {b.counter && <select className="xs line" aria-label="Transférer" value="" onChange={(e) => e.target.value && patch(b, { table: e.target.value })}><option value="">À transférer…</option>{places.map((p) => <option key={p}>{p}</option>)}</select>}</td></>}
+              </tr>
+            </Fragment>
+          )
+        })}
       </tbody></table>{!list.length && <p>Aucun résultat sur cette période.</p>}</div>
       <div className="lfoot"><span>Nb {isF ? 'factures' : 'tickets'} : <b>{list.length}</b></span>
         {isF && <><span>Avoirs ({list.filter((x) => x.b.avoir).length})</span><span>Paiements ({list.reduce((a, x) => a + x.pays, 0)})</span></>}</div>

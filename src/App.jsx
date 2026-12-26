@@ -733,7 +733,7 @@ function Planning({ me, users, setUsers, onLogout }) {
 
   // ----- VENTE COMPTOIR DIRECT : facturation sans réservation -----
   const newSale = () => ({
-    id: newId(), counter: true, date: clock.iso, sm: clock.min, dm: 0, th: '', cl: COUNTER_ID, q: '', km: '', st: 'pay', pay: 'cash', payNo: '', txn: '',
+    id: newId(), by: me?.name || '', counter: true, date: clock.iso, sm: clock.min, dm: 0, th: '', cl: COUNTER_ID, q: '', km: '', st: 'pay', pay: 'cash', payNo: '', txn: '',
     tk: null, tkYear: null, fct: null, fctYear: null, fctAt: '', mode: db.settings.defMode, lines: []
   })
   const openCounter = (sale) => setModal({ type: 'cd', init: sale ? { ...sale, lines: sale.lines.map((l) => ({ ...l })) } : newSale() })
