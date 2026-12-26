@@ -148,3 +148,7 @@
 .grow-row td{background:#eef1f8;font-weight:700}
 .fld.need{color:#c81e1e}.fld.need input,.fld.need select{border-color:#dc2626}
 .rem{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid #eef1f5}.rem span{flex:1}.rem input{width:70px}
+.gform textarea{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #d5dbe1;border-radius:8px;font:inherit;resize:vertical}
+.orow{display:flex;gap:6px;align-items:center}.orow select{flex:1;min-width:0}
+.obox{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;border:1px dashed #c5d1ca;border-radius:8px;text-transform:none}
+.obox label{display:flex;flex-direction:column;font-size:11px}.obox .orow,.obox .err{grid-column:1/-1;justify-content:flex-end}

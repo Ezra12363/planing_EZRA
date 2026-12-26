@@ -1,5 +1,6 @@
 // Gestion : Fichier clients, Thérapeutes, Utilisateurs (droits selon le rôle)
 import Remise from './Remise'
+import OrgPick from './OrgPick'
 import Secret from './Secret'
 import { POSTES } from '../postes'
 import '../start.css'
@@ -15,7 +16,7 @@ const NAT = () => Object.entries(FLAGS).map(([k, f]) => [k, f.lab])
 const SEX = [['', '—'], ['H', 'Homme'], ['F', 'Femme']]
 
 // les listes à drapeaux ne doivent pas être dans un <label>
-const Wrap = ({ k, children, ...p }) => (k === 'tel' || k === 'fl' ? <div {...p}>{children}</div> : <label {...p}>{children}</label>)
+const Wrap = ({ k, children, ...p }) => (k === 'tel' || k === 'fl' || k === 'attach' ? <div {...p}>{children}</div> : <label {...p}>{children}</label>)
 
 // Activer : utilisateur ; désactiver : utilisateur barré
 const UserIcon = ({ off }) => (
@@ -61,7 +62,9 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
   const fields = isU
     ? [['last', 'Nom'], ['first', 'Prénom'], ['role', 'Rôle', roles], ['poste', 'Poste (menu de démarrage)', Object.entries(POSTES)], ['fl', 'Nationalité', NAT()], ['sex', 'Sexe', SEX], ['tel', 'Téléphone'], ['email', 'E-mail', 'email'], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['address', 'Adresse'], ['cin', 'N° CIN'], ['code', 'Code (1 à 8 chiffres)', 'password'], ['photo', 'Photo de profil', 'img']]
     : isT ? [['last', 'Nom'], ['first', 'Prénom'], ['tel', 'Téléphone'], ['fl', 'Nationalité', NAT()], ['email', 'E-mail', 'email'], ['sex', 'Sexe', SEX], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['address', 'Adresse'], ['zone', 'Quartier'], ['spec', 'Spécialités (séparées par des virgules)'], ['bio', 'Biographie'], ['exp', 'Années d’expérience', 'number'], ['radius', 'Rayon de service (km)', 'number'], ['price', 'Tarif de base', 'number'], ['cin', 'N° CIN'], ['verif', 'Vérification', [['approved', 'Approuvé'], ['pending', 'En attente'], ['rejected', 'Rejeté']]], ['photo', 'Photo de profil', 'img'], ['cinDoc', 'Document CIN', 'img'], ['certif', 'Certificat professionnel', 'img'], ['code', 'Code de connexion (1 à 8 chiffres)', 'password']]
-    : [['last', 'Nom *'], ['first', 'Prénom'], ['kind', 'Type de client *', [['', 'Particulier'], ['Entreprise', 'Entreprise (SOC)'], ['Association', 'Association (ASS)'], ['Tour Operator', 'Tour Operator (TO)'], ['Ministère', 'Ministère (MIN)'], ['Fondation', 'Fondation (FOND)'], ['ONG', 'ONG']]], ['quality', 'Qualité client *', ['NOUVEAU CLIENT', 'HABITUÉ HÔTEL', 'HABITUÉ RESTAURANT', 'HABITUÉ HÔTEL REST.', 'HABITUÉ SPA', 'VIP'].map((q) => [q, q])], ['civ', 'Civilité *', ['', 'M.', 'Mme', 'Mtre', 'Mme / M.', 'Dr'].map((c) => [c, c || '— choisir —'])], ['attach', 'Rattaché à'], ['company', 'Société / organisme'], ['zone', 'Ville / quartier'], ['tel', 'Téléphone *'], ['tel2', 'Téléphone 2'], ['email', 'E-mail', 'email'], ['sex', 'Sexe', SEX], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['fl', 'Nationalité *', NAT()], ['address', 'Adresse'], ['cin', 'N° CIN / passeport'], ['notes', 'Remarques et préférences'], ['photo', 'Photo', 'img'], ['code', 'Code de connexion (1 à 8 chiffres)', 'password']]
+    : [['last', 'Nom *'], ['first', 'Prénom'], ['kind', 'Type de client *', [['', 'Particulier'], ['Entreprise', 'Entreprise (SOC)'], ['Association', 'Association (ASS)'], ['Tour Operator', 'Tour Operator (TO)'], ['Ministère', 'Ministère (MIN)'], ['Fondation', 'Fondation (FOND)'], ['ONG', 'ONG']]], ['quality', 'Qualité client *', ['NOUVEAU CLIENT', 'HABITUÉ HÔTEL', 'HABITUÉ RESTAURANT', 'HABITUÉ HÔTEL REST.', 'HABITUÉ SPA', 'VIP'].map((q) => [q, q])], ['civ', 'Civilité *', ['', 'M.', 'Mme', 'Mtre', 'Mme / M.', 'Dr'].map((c) => [c, c || '— choisir —'])], ['attach', 'Rattaché à'], ['zone', 'Ville / quartier'], ['tel', 'Téléphone *'], ['tel2', 'Téléphone 2'], ['email', 'E-mail', 'email'], ['sex', 'Sexe', SEX], ['dob', 'Date de naissance', 'date'], ['age', 'Âge', 'age'], ['fl', 'Nationalité *', NAT()], ['address', 'Adresse'], ['idType', 'Pièce d’identité', ['', 'Passeport', 'Passeport diplomatique', 'CIN', 'Carte de séjour', 'Carte de résident', 'Carte verte', 'Permis de conduire'].map((v) => [v, v || '— choisir —'])], ['cin', 'N° de la pièce'],
+      ...(form?.kind ? [['nif', 'NIF'], ['stat', 'STAT'], ['rcs', 'RCS'], ['contact', 'Personne à contacter']] : []),
+      ['notes', 'Observations client', 'area'], ['photo', 'Photo', 'img'], ['code', 'Code de connexion (1 à 8 chiffres)', 'password']]
 
   // anciennes fiches : on sépare le nom et le prénom
   const names = (x) => {
@@ -74,7 +77,7 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
     setErr('')
     const base = names(x) || (isU ? { role: 'stag', sex: '', code: '' } : isT ? { fl: 'MG', spec: [], ok: false, verif: 'pending' } : { fl: 'MG', quality: 'NOUVEAU CLIENT' })
     setTab2('form')
-    setForm({ ...base, spec: [...(base.spec || [])] })
+    setForm({ ...base, spec: [...(base.spec || [])], ...(!isU && !isT ? { quality: base.quality || 'NOUVEAU CLIENT', attach: base.attach || base.company || '' } : {}) })
   }
   const write = (fn) => (isU ? setUsers(fn) : setDb((p) => ({ ...p, [isT ? 'th' : 'clients']: fn(p[isT ? 'th' : 'clients']) })))
   const save = (e) => {
@@ -88,6 +91,7 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
       const miss = [!f.quality && 'Qualité', !f.civ && 'Civilité', !last && 'Nom', !f.tel && 'Téléphone', !f.fl && 'Nationalité'].filter(Boolean)
       if (miss.length) return setErr('Zones obligatoires : ' + miss.join(', ') + '.')
     }
+    if (!isU && !isT) f.company = f.attach || ''
     if (isU) {
       if (!/^\d{1,8}$/.test(f.code)) return setErr('Code : 1 à 8 chiffres.')
       if (users.some((u) => u.id !== f.id && u.code === f.code)) return setErr('Ce code est déjà utilisé.')
@@ -240,7 +244,9 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
               </details>
             ) : (
               <Wrap className={'fld' + (String(l).endsWith('*') && k !== 'kind' && !form[k] ? ' need' : '')} key={k} k={k}>{l}
-                {t === 'img'
+                {k === 'attach' ? <OrgPick db={db} setDb={setDb} value={form.attach} onChange={(attach) => setForm((p) => ({ ...p, attach }))} />
+                  : t === 'area' ? <textarea rows={3} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+                  : t === 'img'
                   ? <>{form[k] ? <img src={form[k]} alt="" style={{ width: 90, height: 60, objectFit: 'contain' }} /> : null}<input type="file" accept="image/*" onChange={(e) => upload(k, e.target.files[0])} /></>
                   : k === 'tel' ? <PhoneInput value={form.tel} fl={form.fl} onChange={(tel) => setForm((p) => ({ ...p, tel }))} />
                   : k === 'age' ? <input readOnly tabIndex={-1} className="ro" value={ageOf(form.dob) == null ? '—' : ageOf(form.dob) + ' ans'} />
