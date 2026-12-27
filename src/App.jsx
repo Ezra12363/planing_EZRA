@@ -26,6 +26,7 @@ import Portal from './components/Portal'
 import Home from './components/Home'
 import Gestion from './components/Gestion'
 import Pms from './components/Pms'
+import BoxBoard from './components/BoxBoard'
 import Tickets from './components/Tickets'
 import TablePlan from './components/TablePlan'
 import { withLists } from './demoLists'
@@ -253,7 +254,7 @@ function Planning({ me, users, setUsers, onLogout }) {
   const eff = (b) => (drag && drag.id === b.id ? { ...b, sm: drag.sm, dm: drag.dm, th: drag.th } : b)
   const bkAll = db.bks.filter((b) => b.date === day.iso).map((b) => {
     const e = eff(b)
-    return { ...e, amt: bookingAmt(e), c: clOf(e.cl), t: thOf(e.th), type: e.lines[0] ? e.lines[0].label : '—', bad: !!(drag && drag.id === b.id && !drag.valid) }
+    return { ...e, amt: bookingAmt(e), pc: e.st === 'done' && e.fct ? (settle(e, bookingAmt(e)).reste ? ' debt' : ' paid') : '', c: clOf(e.cl), t: thOf(e.th), type: e.lines[0] ? e.lines[0].label : '—', bad: !!(drag && drag.id === b.id && !drag.valid) }
   })
   const isPer = s.mode === 'periode'
   const perEnd = addDays(s.vs, rng.n - 1)
@@ -354,7 +355,7 @@ function Planning({ me, users, setUsers, onLogout }) {
       const t = totals(b.lines)
       tip = {
         id: b.id, no: b.no ? resNo(db.settings.resPre, b.noYear || db.settings.year, b.no) : '', c: b.c, q: b.q, km: b.km, date: day.full, time: tm(b.sm) + ' – ' + tm(b.sm + b.dm), dur: durTxt(b.dm),
-        lines: b.lines, th: b.t.name, st: b.st, stn: STATUS[b.st].n,
+        lines: b.lines, th: b.t.name, th2: thOf(b.th2)?.name, th3: thOf(b.th3)?.name, st: b.st, stn: STATUS[b.st].n,
         s: settle(b, t.ttc), acomptes: b.acomptes, arrhes: b.arrhes, amt: ar(b.amt), pay: p ? p.n + ' · payé' : 'En attente de paiement', payNo: b.payNo, txn: b.txn,
         tk: b.tk ? docNo(db.settings.tkPre, b.tkYear, b.tk) : 'Non attribué', fct: b.fct ? docNo(db.settings.fctPre, b.fctYear, b.fct) : 'Non émise',
         cum: canCA ? ar(b.c.ca) : null, lv: LV[levelOf(b.c.ca)].n, rect: s.tipR, logs: logLines(b)
@@ -441,6 +442,12 @@ function Planning({ me, users, setUsers, onLogout }) {
       el.removeEventListener('touchcancel', te)
     }
   }, [])
+  // le planning du jour suit l'heure actuelle
+  useEffect(() => {
+    const sc = scrollRef.current
+    if (sc && s.mode === 'jour' && isToday && !drag) sc.scrollLeft = Math.max(0, clock.min - 90 - START * 60) * ppm
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clock.min, page, s.date, s.mode])
   // position initiale : autour de l'heure actuelle (aujourd'hui) ou 08H
   useLayoutEffect(() => {
     if (s.mode !== 'jour') return
@@ -874,9 +881,10 @@ function Planning({ me, users, setUsers, onLogout }) {
           {page === 'home' && <main className="shop work-page"><Work me={me} go={setPage} /></main>}
           {page === 'hotel' && <Pms db={db} setDb={setDb} me={me} today={clock.iso} say={flash} />}
           {page === 'dash' && <Home db={db} setDb={setDb} me={me} users={users} setUsers={setUsers} clock={clock} canCA={canCA} go={setPage} say={flash} />}
+          {page === 'box' && <BoxBoard db={db} today={clock.iso} onOpen={(b) => setModal({ type: 'bk', isNew: false, init: { ...b, lines: b.lines.map((l) => ({ ...l })) } })} />}
           {page === 'mtypes' && <MassageTypes db={db} setDb={setDb} me={me} say={flash} q={sq} />}
           {['clients', 'th', 'users'].includes(page) && <Gestion say={flash} key={page} page={page} db={db} setDb={setDb} users={users} setUsers={setUsers} me={me} canCA={canCA} q={sq} />}
-          {page && !SHOP.includes(page) && !['home', 'dash', 'hotel', 'resto', 'clients', 'th', 'users', 'mtypes', ...REPORTS].includes(page) && <Pages key={page} page={page} db={db} canCA={canCA} q={sq} />}
+          {page && !SHOP.includes(page) && !['home', 'dash', 'hotel', 'resto', 'clients', 'th', 'users', 'mtypes', 'box', ...REPORTS].includes(page) && <Pages key={page} page={page} db={db} canCA={canCA} q={sq} />}
 
           <div className="content">
             <section className="plan" aria-label="Planning" data-opt={optOpen ? '1' : '0'} data-mode={s.mode}>
@@ -934,7 +942,7 @@ function Planning({ me, users, setUsers, onLogout }) {
                             <div className="dwrap">
                 <button className={'ibtn vbtn' + (pop && pop.type === 'view' ? ' act' : '')} aria-haspopup="menu" aria-expanded={!!(pop && pop.type === 'view')} title="Changer la période affichée (semaine, quinzaine, mois…)" onClick={(e) => openPop('view', e)}>
                     <Icon size={15}><path d="M3 5h18l-7 8v6l-4-2v-4z" /></Icon>
-                    {(VIEWS.find((v) => v.k === s.view) || VIEWS[0]).l}
+                    {s.mode === 'jour' ? 'Journée' : viewName}
                     <Icon size={13} sw={2.6}><path d="M6 9l6 6 6-6" /></Icon>
                   </button>
                 <div className="days" ref={daysRef} role="group" aria-label="Choisir le jour">
@@ -958,24 +966,12 @@ function Planning({ me, users, setUsers, onLogout }) {
                     <span className="lg"><span className="sw" style={{ background: v.sw, borderColor: v.bd }} />{v.n}</span>
                   </button>
                 ))}
-                <span className="lg"><span className="sw" style={{ background: '#fff' }} />Libre</span>
-                <span className="lg"><span className="sw" style={{ background: 'repeating-linear-gradient(135deg,#CFD6D2 0 4px,#E3E8E5 4px 8px)' }} />Ne travaille pas</span>
+                <span className="lg"><span className="sw" style={{ background: '#9b1c1c' }} />Check-out payé</span>
+                <span className="lg"><span className="sw" style={{ background: '#a855f7' }} />Check-out débiteur</span>
                 <span className="lg"><span className="dot y" />OK</span>
-                <span className="lg"><span className="dot n" />NON</span>
+                <span className="lg"><span className="dot n" />OUT</span>
               </div>
-              <div className="legend opt-item">
-                <span className="lbl">Paiement</span>
-                <span className="lg"><span className="pay mv">MV</span>MVola</span>
-                <span className="lg"><span className="pay om">OM</span>Orange Money</span>
-                <span className="lg"><span className="pay at">AT</span>Airtel Money</span>
-                <span className="lg"><span className="pay vs">VISA</span>Carte</span>
-                <span className="lg"><span className="pay ca">ESP</span>Espèces</span>
-                <span className="hint day-only">
-                  <Icon><rect x="6" y="2.5" width="12" height="19" rx="6" /><path d="M12 7v4" /></Icon>
-                  <span className="h-mouse">Glisser = déplacer · bords = durée · Ctrl + molette = zoom · double-clic case libre = nouvelle réservation</span>
-                  <span className="h-touch">Appui long puis glisser = déplacer · bords = durée · pincer = zoom · double-tap case libre = nouvelle réservation</span>
-                </span>
-              </div>
+              
 
               {isPer && (
                 <PeriodView
@@ -1029,6 +1025,11 @@ function Planning({ me, users, setUsers, onLogout }) {
                                 Ne travaille pas aujourd'hui
                               </div>
                             )}
+                            {bkAll.filter((b) => b.th2 === t.id || b.th3 === t.id).map((b) => (
+                              <button type="button" key={'x' + b.id} className={'blk extra ' + b.st + b.pc} style={{ left: (b.sm - START * 60) * ppm, width: b.dm * ppm }} onPointerDown={(e) => e.stopPropagation()} onClick={() => setModal({ type: 'bk', isNew: false, init: { ...db.bks.find((o) => o.id === b.id), lines: b.lines.map((l) => ({ ...l })) } })}>
+                                {b.c ? b.c.name : ''} · {b.th3 === t.id ? 'coiffure' : 'masseur 2'}
+                              </button>
+                            ))}
                             {(db.blocks || []).filter((x) => x.th === t.id && day.iso >= x.from && day.iso <= x.to).map((x) => (
                               [['am', x.sm, Math.min(x.em, NOON)], ['pm', Math.max(x.sm, NOON), x.em]].filter(([, a, z]) => z > a).map(([k, a, z], i) => (
                                 <div key={x.id + k} className={'blkd ' + k} style={{ left: (a - START * 60) * ppm, width: (z - a) * ppm }} title={'Indisponible · ' + (k === 'am' ? 'matin' : 'après-midi') + ' ' + tm(x.sm) + ' – ' + tm(x.em) + (x.reason ? ' · ' + x.reason : '')}>
@@ -1050,7 +1051,7 @@ function Planning({ me, users, setUsers, onLogout }) {
                         return (
                           <div
                             key={b.id} role="button" tabIndex={0} data-booking="1"
-                            className={'blk ' + b.st + (s.filter !== 'all' && s.filter !== b.st ? ' dim' : '') + (dragging ? ' drg' : '') + (s.selBk === b.id && s.selBy === 'touch' ? ' sel' : '') + (b.bad ? ' bad' : '') + (hiBk === b.id ? ' found' : '') + (w < 110 ? ' nar' : '') + (w < 56 ? ' tiny' : '')}
+                            className={'blk ' + b.st + b.pc + (s.filter !== 'all' && s.filter !== b.st ? ' dim' : '') + (dragging ? ' drg' : '') + (s.selBk === b.id && s.selBy === 'touch' ? ' sel' : '') + (b.bad ? ' bad' : '') + (hiBk === b.id ? ' found' : '') + (w < 110 ? ' nar' : '') + (w < 56 ? ' tiny' : '')}
                             style={{
                               left: (b.sm - START * 60) * ppm + 2, width: Math.max(6, w - 4),
                               top: 'calc(' + rowIdx[b.th] + ' * 100% / ' + nTh + ' + 3px)', height: 'calc(100% / ' + nTh + ' - 6px)'
@@ -1483,7 +1484,7 @@ function Planning({ me, users, setUsers, onLogout }) {
           onPick={(iso) => { goDate(iso); setPop(null) }} onClose={() => setPop(null)} />
       )}
       {pop && pop.type === 'view' && (
-        <ViewMenu pop={pop} view={s.view} onPick={setView} onCatalog={() => { setPop(null); setModal({ type: 'cat' }) }} onBlock={() => { setPop(null); setModal({ type: 'blk' }) }} onClose={() => setPop(null)} />
+        <ViewMenu pop={pop} view={s.view} onPick={(k) => { if (k !== 'jour') return setView(k); setS((p) => ({ ...p, mode: 'jour' })); setPop(null) }} onCatalog={() => { setPop(null); setModal({ type: 'cat' }) }} onBlock={() => { setPop(null); setModal({ type: 'blk' }) }} onClose={() => setPop(null)} />
       )}
 
       {toast && <div className={'toast ' + toast.kind} role="status" key={toast.k}>{toast.msg}</div>}

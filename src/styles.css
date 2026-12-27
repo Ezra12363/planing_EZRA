@@ -1045,3 +1045,6 @@ form.win{display:flex;flex-direction:column;gap:8px;max-height:90vh;overflow:aut
 .multi-add{display:flex;flex-wrap:wrap;gap:6px}
 .multi-sum{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px}
 .multi-sum .due b{color:#c81e1e}.multi-sum .ok b{color:#15803d}
+
+.blk.done.paid{background:#9b1c1c;border-color:#5f0f0f;color:#fff}.blk.done.debt{background:#d8b4fe;border-color:#7e22ce;color:#3b0764}
+.blk.extra{font-size:10px;text-align:left;overflow:hidden;white-space:nowrap;border-style:dashed;cursor:pointer}

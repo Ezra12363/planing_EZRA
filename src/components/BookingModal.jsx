@@ -1,3 +1,4 @@
+import { BOXES } from './BoxBoard'
 import { PhoneInput, telTxt } from './Phone'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -229,9 +230,26 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
                   {clients.map((c) => <option key={c.id} value={c.id}>{c.name} · {telTxt(c.tel)}</option>)}
                 </select>
               </Field>
-              <Field label="Thérapeute" wide>
+              <Field label="Masseur(se) N°1" wide>
                 <select value={f.th} onChange={(e) => up({ th: e.target.value })}>
                   {okTh.map((x) => <option key={x.id} value={x.id}>{x.name} · {x.age} ans{x.ok ? '' : ' (absente)'}</option>)}
+                </select>
+              </Field>
+              {[['th2', 'Masseur(se) N°2'], ['th3', 'Coiffeur(se) N°1']].map(([k, l]) => (
+                <Field label={l} key={k} wide>
+                  <select value={f[k] || ''} onChange={(e) => up({ [k]: e.target.value })}>
+                    <option value="">— aucun —</option>
+                    {db.th.filter((x) => x.ok && x.id !== f.th && x.id !== f[k === 'th2' ? 'th3' : 'th2']).map((x) => {
+                      const busy = db.bks.some((o) => o.id !== f.id && o.date === f.date && [o.th, o.th2, o.th3].includes(x.id) && o.sm < f.sm + f.dm && o.sm + o.dm > f.sm)
+                      return <option key={x.id} value={x.id} disabled={busy}>{x.name}{busy ? ' (occupé)' : ''}</option>
+                    })}
+                  </select>
+                </Field>
+              ))}
+              <Field label="N° box / coiffeuse" wide>
+                <select value={f.box || ''} onChange={(e) => up({ box: e.target.value })}>
+                  <option value="">— aucune —</option>
+                  {BOXES.map(([b, , ic, form]) => <option key={b} value={b} disabled={db.bks.some((o) => o.id !== f.id && o.box === b && o.date === f.date && o.sm < f.sm + f.dm && o.sm + o.dm > f.sm)}>{ic} {b} · {form}</option>)}
                 </select>
               </Field>
               {nc && (
@@ -263,8 +281,6 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
                 <input type="number" min="1" step="5" value={f.dm} onChange={(e) => setDur(Math.max(1, +e.target.value || 1))} disabled={locked} />
               </Field>
               <Field label="Fin"><input value={tm(f.sm + f.dm)} readOnly /></Field>
-              <Field label="Quartier"><input value={f.q} onChange={(e) => up({ q: e.target.value })} placeholder="Ivandry" /></Field>
-              <Field label="Distance"><input value={f.km} onChange={(e) => up({ km: e.target.value })} placeholder="4,2 km" /></Field>
             </div>
             <div className="fld" style={{ marginTop: 10 }}>
               <label>Statut</label>
@@ -311,6 +327,7 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
                     <tr key={i}>
                       <td>
                         <SearchSelect label={l.label} items={db.catalog} disabled={locked} onPick={(pid) => pickProd(i, pid)} />
+                        <span className="ltime">{['h1', 'h2'].map((k, n) => <label key={k}>{n ? 'à' : 'De'} <input type="time" value={l[k] || ''} disabled={locked} onChange={(e) => up({ lines: f.lines.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)) })} /></label>)}</span>
                         {l.main && <small className="hint2">Ligne principale : la quantité suit la durée</small>}
                         {l.pack && <small className="hint2">Pack / forfait tout compris : seul le prix du pack est imprimé</small>}
                       </td>
@@ -345,7 +362,10 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
             <b>MULTI-PAIEMENTS</b>
             {(() => {
               const l = f.pays || []
-              const put = (pays) => { const x = settle({ ...f, pays, pay: null }, t.ttc); up({ pays, pay: pays.length && !x.reste ? pays[0].m : null }) }
+              const put = (list) => {
+                let other = 0
+                const net = settle(f, t.ttc).net
+                const pays = list.map((p) => { if (p.m === 'cash') return p; const a = Math.min(+p.a || 0, Math.max(0, net - other)); other += a; return { ...p, a } }); const x = settle({ ...f, pays, pay: null }, t.ttc); up({ pays, pay: pays.length && !x.reste ? pays[0].m : null }) }
               const st = settle(f, t.ttc)
               const recu = st.pays.reduce((a, x) => a + (+x.a || 0), 0)
               const cash = st.pays.filter((x) => x.m === 'cash').reduce((a, x) => a + (+x.a || 0), 0)

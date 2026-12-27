@@ -152,3 +152,5 @@
 .orow{display:flex;gap:6px;align-items:center}.orow select{flex:1;min-width:0}
 .obox{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;border:1px dashed #c5d1ca;border-radius:8px;text-transform:none}
 .obox label{display:flex;flex-direction:column;font-size:11px}.obox .orow,.obox .err{grid-column:1/-1;justify-content:flex-end}
+.pms .blk-res{background:#fff0b3}.pms .blk-pay{background:#c9e0fa}.pms .blk-arr{background:#cbebd9}.pms .blk-done{background:#f8d9d6}
+.ltime{display:flex;gap:8px;margin-top:4px;font-size:11px}.ltime input{width:96px}

@@ -292,15 +292,13 @@ export const PAS = [
 ];
 export const STATUS = {
   res:  { n: 'Réservé',            sw: '#FFF0B3', bd: '#D9A400' },   // jaune
-  pay:  { n: 'Réservé Payé',       sw: '#C9E0FA', bd: '#2F6FB5' },   // bleue
-  arr:  { n: 'Thérapeute arrivée', sw: '#CBEBD9', bd: '#247447' },   // vert
-  done: { n: 'Thérapeute partie',  sw: '#F8D9D6', bd: '#C9524A' }    // rouge léger
+  pay:  { n: 'Confirmé (payé)',       sw: '#C9E0FA', bd: '#2F6FB5' },   // bleue
+  arr:  { n: 'Check-in', sw: '#CBEBD9', bd: '#247447' },   // vert
+  done: { n: 'Check-out',  sw: '#F8D9D6', bd: '#C9524A' }    // rouge léger
 };
 export const SORTS = [
   { k: 'az',   l: 'A–Z',      t: 'Ordre alphabétique, de A à Z' },
   { k: 'za',   l: 'Z–A',      t: 'Ordre alphabétique inverse, de Z à A' },
-  { k: 'age+', l: 'Âge 18+',  t: 'Âge croissant : de la plus jeune à la plus âgée' },
-  { k: 'age-', l: 'Âge 35−',  t: 'Âge décroissant : de la plus âgée à la plus jeune' }
 ];
 
 export const TIERS = [
@@ -357,6 +355,7 @@ export const mondayOf = (iso) => addDays(iso, -((dowOf(iso) + 6) % 7));
 export const monthStart = (y, m) => y + '-' + p2(m) + '-01';
 const diffDays = (a, b) => { const [y1, m1, d1] = parseIso(a), [y2, m2, d2] = parseIso(b); return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 864e5); };
 export const VIEWS = [
+  { k: 'jour', l: 'Journée (par heure)', sub: 'Une journée, heure par heure' },
   { k: 'sem',  l: 'Semaine',            sub: 'Vue hebdomadaire · 7 jours' },
   { k: 'q15',  l: 'Quinzaine (15 j)',   sub: '15 jours à partir du lundi' },
   { k: 's21',  l: '3 Semaines (21 j)',  sub: '21 jours à partir du lundi' },
@@ -556,7 +555,9 @@ export const settle = (b, ttc) => {
   const aco = sumA(b.acomptes), arr = sumA(b.arrhes), net = Math.max(0, ttc - aco - arr)
   const pays = b.pays && b.pays.length ? b.pays : b.pay && net ? [{ m: b.pay, a: net }] : []
   const paid = sumA(pays)
-  return { aco, arr, net, pays, rendu: Math.max(0, paid - net), reste: Math.max(0, net - paid) }
+  // on ne rend la monnaie que sur les espèces
+  const cash = sumA(pays.filter((p) => !p.m || p.m === 'cash'))
+  return { aco, arr, net, pays, rendu: Math.min(cash, Math.max(0, paid - net)), reste: Math.max(0, net - paid) }
 }
 export const lineTTC = l => Math.round((l.qty || 0) * (l.pu || 0) * (1 - (l.disc || 0) / 100));
 // éclatement d'une ligne par taux de TVA (un pack est ventilé sur ses composants au prorata)

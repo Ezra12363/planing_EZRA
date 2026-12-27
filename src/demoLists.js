@@ -50,7 +50,11 @@ function demoExample(db, today) {
   return { ...db, sales: [...sales, b], counters: { ...db.counters, fct } }
 }
 
+// prestation coiffure citée dans le planning SPA
+const withHair = (db) => (db.catalog.some((p) => p.id === 'coiff1') ? db : { ...db, catalog: [...db.catalog, { id: 'coiff1', code: 'SRV-COIF', label: 'Coupe et Brushing', fam: 'SOINS', unit: 'u', prices: (db.levels || [0, 0, 0]).map(() => 100000) }] })
+
 export function withLists(source, today) {
+  source = withHair(source)
   const db = demoMulti(demoExample(demoTables(demoInvoices(source, today), today), today))
   const used = new Set()
   let tk = Math.max(db.counters?.tk || 0, ...[...db.bks, ...(db.sales || [])].map((b) => +b.tk || 0))

@@ -34,10 +34,12 @@ export default function Tip({ t }) {
       </div>
       {row('Téléphone', <Phone tel={t.c.tel} />)}
       {row('Nationalité', FLAGS[t.c.fl].lab)}
-      {row('Position', t.q + (t.km ? ' · ' + t.km : ''))}
       {row('Date', t.date)}
       {row('Horaire', t.time + ' (' + t.dur + ')')}
-      {row('Thérapeute', t.th)}
+      {row('Masseur(se) N°1', t.th)}
+      {row('Masseur(se) N°2', t.th2 || '—')}
+      {row('Coiffeur(se) N°1', t.th3 || '—')}
+      {t.lines.filter((l) => l.h1).map((l, i) => <div className="rw" key={'h' + i}><span>{l.h1}–{l.h2 || '?'}</span><b>{l.label}</b></div>)}
       {t.no ? row('Réservation', t.no) : null}
       <hr />
       <div className="tl">
@@ -45,7 +47,6 @@ export default function Tip({ t }) {
           <div className="rw" key={i}><span>{l.label} × {qtyTxt(l.qty)}</span><b>{fmt(lineTTC(l))}</b></div>
         ))}
       </div>
-      <div className="rw tot"><span>Montant TTC</span><b>{t.amt}</b></div>
       {[['Acomptes', t.s.aco, t.acomptes], ['Arrhes', t.s.arr, t.arrhes]].map(([k, v, l]) => (
         <div key={k}>
           {row(k, v ? '-' + ar(v) : ar(0))}
