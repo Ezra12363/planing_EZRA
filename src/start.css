@@ -154,3 +154,6 @@
 .obox label{display:flex;flex-direction:column;font-size:11px}.obox .orow,.obox .err{grid-column:1/-1;justify-content:flex-end}
 .pms .blk-res{background:#fff0b3}.pms .blk-pay{background:#c9e0fa}.pms .blk-arr{background:#cbebd9}.pms .blk-done{background:#f8d9d6}
 .ltime{display:flex;gap:8px;margin-top:4px;font-size:11px}.ltime input{width:96px}
+.folio{max-width:1100px;width:96vw}.folio .lst input[type=number]{width:84px}.folio .btn{display:inline-flex;align-items:center;text-decoration:none}
+.multi-add input,.multi-add select{height:30px}
+@media print{body:has(.doc-print) *{visibility:hidden}body:has(.doc-print) .doc-print,body:has(.doc-print) .doc-print *{visibility:visible}.doc-print{position:fixed;left:0;top:0;width:100%}}
