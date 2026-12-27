@@ -1,8 +1,9 @@
 // PMS : Chambres / SPA / Restaurant / Terrains / Salles, catégories, tarifs, planning, blocages, événements
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import '../start.css'
 import { FLAGS } from '../data'
-import { applyCdc } from '../cdc'
+import { applyCdc, guest, overlapsNight } from '../cdc'
 import { Shape, Recap } from './Cdc'
 import Timeline, { ACTS } from './Timeline'
 import Folio, { PREST, COLORS, status, FRQ } from './Folio'
@@ -13,6 +14,9 @@ const FORMS = { Chambre: ['DBLE', 'TWIN', 'TRIPLE', '2 DBLE', 'Double', 'Simple'
 const ST = { libre: ['Libre propre', '#22c55e'], resa: ['Réservé (arrivée)', '#86efac'], occ: ['Occupé propre', '#fde047'], sale: ['Occupé sale', '#ef4444'], net: ['Nettoyage propre', '#8b5cf6'], blanc: ['Nettoyage léger et à blanc', '#ffffff'], day: ['Day use', '#ec4899'], tsale: ['Très sale', '#111827'] }
 const COL = [['Bleu clair', '#66b0ff'], ['Vert', '#bfff00'], ['Jaune', '#ffff00'], ['Violet', '#660066'], ['Bleu', '#006eff'], ['Marron', '#cc6600'], ['Rouge', '#ff0000']]
 const REASONS = ['Fuite d’eau', 'WC', 'Literie', 'Peinture', 'Rafraîchir', 'Climatisation', 'Chauffage', 'Clé', 'Famille', 'Privatisation', 'TV - Chaîne', 'Wifi', 'Électricité']
+// ordre par défaut de la liste des plannings (day use et nuitée côte à côte)
+const ORDER = ['dayuse', 'nuit', 'spa', 'resto', 'salle', 'terrain']
+const h2 = (m) => String(Math.floor(m / 60)).padStart(2, '0') + 'H' + (m % 60 ? String(m % 60).padStart(2, '0') : '')
 const DAYS = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
 const wd = (d) => new Date(d + 'T12:00').getDay()
@@ -62,14 +66,16 @@ function Form({ title, fields, init, onSave, onClose, onDelete }) {
 
 export default function Pms({ db, setDb, me, today, say, onOpen }) {
   const [folio, setFolio] = useState(null)
-  const [ak, setAk] = useState('spa')
+  const [ak, setAk] = useState(() => db.pms?.pref?.[0] || ORDER[0])
+  const [list, setList] = useState(false)
+  const [bar, setBar] = useState(null)
   const [show, setShow] = useState({ flag: true, tel: true })
   const [p] = useState(() => db.pms || seeded(today))
   const d = pmsData(db, p, today)
   // les données initiales sont enregistrées avant toute réservation
-  const save = (patch) => setDb((s) => ({ ...s, pms: { ...(s.pms || p), v3: true, cdc: 1, archive: d.archive, cats: d.cats, rooms: d.rooms, resas: d.resas, slots: d.slots, ...patch } }))
+  const save = (patch) => setDb((s) => ({ ...s, pms: { ...(s.pms || p), v3: true, cdc: 1, du: 1, archive: d.archive, cats: d.cats, rooms: d.rooms, resas: d.resas, slots: d.slots, ...patch } }))
   const [tab, setTab] = useState('plan')
-  const [type, setType] = useState('SPA')
+  const [type, setType] = useState('Chambre')
   const [start, setStart] = useState(addDays(today, -1))
   const [len, setLen] = useState(7)
   const [tarif, setTarif] = useState(false)
@@ -77,7 +83,7 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
   const [dlg, setDlg] = useState(null)
   const boss = me.role !== 'emp'
   const days = Array.from({ length: len }, (_, i) => addDays(start, i))
-  const rooms = d.rooms.filter((r) => r.type === type).sort((a, b) => (a.ord || 999) - (b.ord || 999))
+  const rooms = d.rooms.filter((r) => r.type === (tab === 'plan' ? 'Chambre' : type)).sort((a, b) => (a.ord || 999) - (b.ord || 999))
   const catOf = (id) => d.cats.find((c) => c.id === id) || {}
   const covers = (r, day) => day >= r.from && day < addDays(r.from, r.nights)
   const stateOf = (room) => {
@@ -154,16 +160,27 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
   const act = acts.find((a) => a.k === ak && a.on !== false) || acts.find((a) => a.on !== false) || acts[0]
   const slots = d.slots || []
   const clash = (s) => slots.some((x) => x.id !== s.id && x.room === s.room && x.from === s.from && x.st !== 'done' && x.h1 < s.h2 && x.h2 > s.h1) ||
-    !!blocked(s.room, s.from) || d.resas.some((x) => x.room === s.room && x.st !== 'done' && covers(x, s.from))
+    !!blocked(s.room, s.from) || d.resas.some((x) => x.st !== 'done' && overlapsNight(s, x))
   const setAct = (k, patch) => save({ act: { ...d.act, [k]: { ...d.act?.[k], ...patch } } })
+  const rank = (k) => { const o = d.pref || ORDER; return o.includes(k) ? o.indexOf(k) : 99 }
+  const plans = acts.filter((a) => a.on !== false).sort((a, b) => rank(a.k) - rank(b.k))
+  const move = (i, n) => { const o = plans.map((a) => a.k); [o[i], o[i + n]] = [o[i + n], o[i]]; save({ pref: o }) }
+  const openPlan = (a) => { setAk(a.k); setTab('plan'); setList(false) }
   const openMenu = (e) => { e.preventDefault(); setMenu({ x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 330) }) }
   return (
     <main className="shop">
-      <div className="row"><h2 className="grow">Chambres / SPA / Salles / Terrains</h2>{[['plan', 'Planning'], ...(boss ? [['rooms', 'Liste'], ['cats', 'Catégories'], ['prest', 'Prestations auto'], ['param', 'Paramétrage']] : [])].map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' blue' : '')} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {tab === 'plan' && <div className="row">{acts.filter((a) => a.on !== false).map((a) => <button key={a.k} className={'btn' + (act.k === a.k ? ' blue' : '')} onClick={() => { setAk(a.k); setType(a.type) }}>{a.label}</button>)}</div>}
+      <div className="cdc-head">
+        <div className="cdc-pick"><button className={'btn' + (tab === 'plan' ? ' blue' : '')} aria-expanded={list} onClick={() => setList(!list)}>📅 Planning : {act.label} ▾</button>
+          {list && <><div className="pms-veil" onClick={() => setList(false)} /><ul className="cdc-list">{plans.map((a, i) => <li key={a.k} className={act.k === a.k ? 'on' : ''}><button onClick={() => openPlan(a)}>{a.label}</button>
+            {boss && <><button className="ord" aria-label={'Monter ' + a.label} disabled={!i} onClick={() => move(i, -1)}>▲</button><button className="ord" aria-label={'Descendre ' + a.label} disabled={i === plans.length - 1} onClick={() => move(i, 1)}>▼</button></>}</li>)}
+            {boss && <li className="hint">▲▼ : ordre préféré du client, le 1er s’ouvre par défaut</li>}</ul></>}</div>
+        <div className="cdc-slot" ref={setBar} />
+        {boss && <button className={'btn' + (tab !== 'plan' ? ' blue' : '')} onClick={() => setTab(tab === 'plan' ? 'param' : 'plan')}>⚙ Paramétrage</button>}
+      </div>
+      {tab !== 'plan' && <div className="row">{[['param', 'Activités'], ['rooms', 'Liste'], ['cats', 'Catégories'], ['prest', 'Prestations auto']].map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' blue' : '')} onClick={() => setTab(k)}>{l}</button>)}</div>}
       {tab === 'rooms' && <div className="row">{TYPES.map((t) => <button key={t} className={'btn' + (type === t ? ' blue' : '')} onClick={() => setType(t)}>{t} ({d.rooms.filter((r) => r.type === t).length})</button>)}</div>}
 
-      {tab === 'plan' && act.k !== 'nuit' && <Timeline act={act} db={db} today={today} slots={slots} cats={d.cats} rooms={d.rooms.filter((r) => r.type === act.type && r.active).sort((a, b) => (a.ord || 999) - (b.ord || 999))}
+      {tab === 'plan' && act.k !== 'nuit' && <Timeline key={act.k} act={act} bar={bar} resas={d.resas} onNight={(room, r) => setFolio({ room, init: r })} db={db} today={today} slots={slots} cats={d.cats} rooms={d.rooms.filter((r) => r.type === act.type && r.active).sort((a, b) => (a.ord || 999) - (b.ord || 999))}
         onNew={(room, from, h1) => setFolio({ room, hourly: act.price, init: { from, h1, h2: Math.min(act.close * 60, h1 + act.dur), nights: 1 } })}
         onOpen={(room, r) => setFolio({ room, hourly: act.price, init: r })}
         onMove={(s, room, from, h1) => { if (s.st === 'in' || s.st === 'done') return; const n = { ...s, room: room.id, from, h1, h2: h1 + s.h2 - s.h1 }; if (clash(n)) return say('Créneau occupé ou bloqué.', 'err'); save({ slots: slots.map((x) => (x.id === s.id ? n : x)) }) }} />}
@@ -179,10 +196,11 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
       </tbody></table><p>Le tarif des nuitées se règle dans « Catégories ».</p></div>}
 
       {tab === 'plan' && act.k === 'nuit' && <>
-        <div className="row"><button className="btn" onClick={() => setStart(addDays(start, -len))}>◀</button><input type="date" value={start} onChange={(e) => e.target.value && setStart(e.target.value)} /><button className="btn" onClick={() => setStart(addDays(start, len))}>▶</button>
-          <button className="btn" onClick={openMenu}>☰ Vues et actions</button>{tarif && boss && <button className="btn blue" onClick={rates}>Appliquer des tarifs</button>}
+        {bar && createPortal(<div className="cdc-tools"><button className="btn" onClick={() => setStart(addDays(start, -len))}>◀</button><input type="date" value={start} onChange={(e) => e.target.value && setStart(e.target.value)} /><button className="btn" onClick={() => setStart(addDays(start, len))}>▶</button>
+          <button className="btn" onClick={openMenu}>☰ Vues et actions</button>{tarif && boss && <button className="btn blue" onClick={rates}>Appliquer des tarifs</button>}</div>, bar)}
+        <div className="row">
           <span className="pms-leg">{Object.values(ST).map(([n, c]) => <small key={n}><i style={{ background: c }} />{n}</small>)}</span></div>
-        {<div className="row"><span className="pms-leg">{Object.values(COLORS).map(([n, c]) => <small key={n}><i style={{ background: c }} />{n}</small>)}</span>
+        {<div className="row"><span className="pms-leg">{Object.values(COLORS).map(([n, c]) => <small key={n}><i style={{ background: c }} />{n}</small>)}<small><i className="du-sw" />☀ Day use</small></span>
           {[['flag', 'Drapeau'], ['tel', 'N° téléphone']].map(([k, l]) => <label key={k}><input type="checkbox" checked={show[k]} onChange={(e) => setShow({ ...show, [k]: e.target.checked })} /> {l}</label>)}</div>}
         <div className="rs-scroll pms-scroll"><table className="pms cdc">
           <thead><tr><th>N° chamb.</th><th>Cat.</th><th>Forme</th><th>Literie</th><th>Cap.</th>{days.map((x) => <th key={x} className={x === today ? 'now' : ''} onContextMenu={openMenu}>{DAYS[wd(x)]} {dm(x)}{d.events.filter((e) => x >= e.from && x <= e.to).map((e) => <div key={e.id} style={{ background: e.bg, color: e.fg }}>{e.name}</div>)}</th>)}</tr></thead>
@@ -196,12 +214,17 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
                   if (tarif) { const i = d.rates[room.catId + '|' + x] || 0; return <td key={x} style={{ background: COL[i][1], color: i === 3 || i >= 4 ? '#fff' : '#111' }}>{(+c['p1_' + i] || 0).toLocaleString('fr-FR')}</td> }
                   const r = d.resas.find((q) => q.room === room.id && covers(q, x)), b = blocked(room.id, x)
                   const col = r ? COLORS[status(r, db, today)][1] : ''
-                  return <td key={x} className="cell" style={{ background: b ? '#9ca3af' : col, color: r && ['paid', 'debt'].includes(status(r, db, today)) ? '#fff' : undefined }} onContextMenu={(e) => r && boss && openCtx(e, room, r)} title={b ? b.reason + ' : ' + b.comment : r ? info(r) : ''} onClick={() => boss && (b ? block(b) : resa(room, x, r))}>{b ? '⛔ ' + b.reason : r ? (() => { const c = db.clients.find((q) => q.id === r.cl); return <><b>{room.name} · {r.pers || 1} pers</b> {r.name} {show.flag && FLAGS[c?.fl] && <i className="fl" style={{ background: FLAGS[c.fl].bg }} />}{show.tel && c?.tel && <div>{c.tel}</div>}</> })() : ''}</td>
+                  const du = slots.filter((s) => s.room === room.id && s.from === x).sort((a, z) => a.h1 - z.h1)
+                  const g = r && guest(r, db), c2 = r && db.clients.find((q) => q.id === r.cl)
+                  return <td key={x} className={'cell' + (du.length ? ' has-du' : '')} style={{ background: b ? '#9ca3af' : col, color: r && ['paid', 'debt'].includes(status(r, db, today)) ? '#fff' : undefined }} onContextMenu={(e) => r && boss && openCtx(e, room, r)} title={b ? b.reason + ' : ' + b.comment : r ? info(r) : ''} onClick={() => boss && (b ? block(b) : resa(room, x, r))}>
+                    {du.map((s) => <button key={s.id} className="du" title={'Day use · ' + guest(s, db).label + ' · ' + h2(s.h1) + ' à ' + h2(s.h2)} onClick={(e) => { e.stopPropagation(); setFolio({ room, hourly: acts.find((a) => a.k === 'dayuse').price, init: s }) }}>☀ DAYUSE {h2(s.h1)}–{h2(s.h2)}</button>)}
+                    {b ? <div>⛔ {b.reason}</div> : r && <div className="who">{show.flag && FLAGS[g.fl] && <i className="fl" style={{ background: FLAGS[g.fl].bg }} />} {g.label} – {r.pers || 1}P{show.tel && c2?.tel ? ' · ' + c2.tel : ''}</div>}
+                  </td>
                 })}
               </tr>
             )
           })}</tbody>
-          <tfoot><tr><th colSpan="5">Disponibles</th>{days.map((x) => <th key={x}>{rooms.filter((r) => r.active && !blocked(r.id, x) && !d.resas.some((q) => q.room === r.id && q.st !== 'done' && covers(q, x))).length}</th>)}</tr>
+          <tfoot><tr><th colSpan="5">☀ Day use</th>{days.map((x) => <th key={x}>{slots.filter((s) => s.from === x && rooms.some((r) => r.id === s.room)).length}</th>)}</tr><tr><th colSpan="5">Disponibles (nuitée)</th>{days.map((x) => <th key={x}>{rooms.filter((r) => r.active && !blocked(r.id, x) && !d.resas.some((q) => q.room === r.id && q.st !== 'done' && covers(q, x))).length}</th>)}</tr>
             {d.cats.filter((c) => rooms.some((r) => r.catId === c.id)).map((c) => <tr key={c.id}><th colSpan="5">{c.label} · ch. / pax</th>{days.map((x) => { const free = rooms.filter((r) => r.active && r.catId === c.id && !blocked(r.id, x) && !d.resas.some((q) => q.room === r.id && q.st !== 'done' && covers(q, x))); return <th key={x}>{free.length} / {free.reduce((a, r) => a + +r.places, 0)}</th> })}</tr>)}
           </tfoot>
         </table></div>
@@ -224,7 +247,7 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
         </tbody></table></div></>}
       {folio && <Folio db={db.pms?.cdc ? db : { ...db, pms: d }} setDb={setDb} me={me} today={today} say={say} {...folio} prest={prest} onClose={() => setFolio(null)} onOpen={(s) => { setFolio(null); onOpen(s) }}
         nightPrice={(x) => folio.hourly ?? price(folio.room, x, 1, folio.init.pers || 1)}
-        busy={(r) => r.h1 != null ? clash({ ...r, room: folio.room.id }) : slots.some((x) => x.room === folio.room.id && x.st !== 'done' && x.from >= r.from && x.from < addDays(r.from, r.nights)) || d.resas.some((x) => x.id !== r.id && x.room === folio.room.id && x.st !== 'done' && x.from < addDays(r.from, r.nights) && addDays(x.from, x.nights) > r.from) || Array.from({ length: r.nights }, (_, i) => addDays(r.from, i)).some((x) => blocked(folio.room.id, x))}
+        busy={(r) => r.h1 != null ? clash({ ...r, room: folio.room.id }) : slots.some((x) => x.st !== 'done' && overlapsNight(x, { ...r, room: folio.room.id })) || d.resas.some((x) => x.id !== r.id && x.room === folio.room.id && x.st !== 'done' && x.from < addDays(r.from, r.nights) && addDays(x.from, x.nights) > r.from) || Array.from({ length: r.nights }, (_, i) => addDays(r.from, i)).some((x) => blocked(folio.room.id, x))}
         onStore={(item) => setDb((s) => { const m = s.pms?.cdc ? s.pms : d; const key = item.h1 != null ? 'slots' : 'resas'; return { ...s, pms: { ...m, [key]: [...(m[key] || []).filter((x) => x.id !== item.id), { ...item, id: item.id || uid() }], rooms: item.st === 'done' ? m.rooms.map((x) => (x.id === item.room ? { ...x, hk: 'net' } : x)) : m.rooms } } })}
         onDelete={folio.init.id && (() => { drop(folio.init.h1 != null ? 'slots' : 'resas', folio.init.id); setFolio(null) })} />}
       {ctx && <div className="pms-veil" onClick={() => setCtx(null)}><div className="pms-menu" style={{ left: ctx.x, top: ctx.y }}>

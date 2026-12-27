@@ -41,3 +41,17 @@ export function Recap({ rooms, cats }) {
     </table>
   )
 }
+
+// disponibilité par jour : heures libres par catégorie sur la semaine affichée
+export function Dispo({ rooms, cats, days, current, freeHours, open }) {
+  const pax = (list) => list.reduce((a, r) => a + +r.places, 0)
+  const cell = (list, i) => { const h = list.reduce((a, r) => a + freeHours[i][r.id], 0), p = Math.round((100 * h) / (list.length * open || 1)); return <td key={i} className={(i === current ? 'now ' : '') + (p < 25 ? 'low' : '')}><b>{h} h</b> <small>{p} %</small></td> }
+  return (
+    <div className="rs-scroll"><table className="recap dispo">
+      <caption>Calcul DISPO par jour (heures libres)</caption>
+      <thead><tr><th>Cat.</th><th>Désignation</th><th>Nbre</th><th>Pax</th>{days.map((d) => <th key={d}>{d}</th>)}</tr></thead>
+      <tbody>{cats.map((c) => { const list = rooms.filter((r) => r.catId === c.id); return <tr key={c.id}><td><span style={{ background: c.color }}>{c.code}</span></td><td>{c.label}</td><td>{list.length}</td><td>{pax(list)}</td>{days.map((_, i) => cell(list, i))}</tr> })}</tbody>
+      <tfoot><tr><th colSpan="2">Total</th><th>{rooms.length}</th><th>{pax(rooms)}</th>{days.map((_, i) => <th key={i}>{rooms.reduce((a, r) => a + freeHours[i][r.id], 0)} h</th>)}</tr></tfoot>
+    </table></div>
+  )
+}

@@ -79,11 +79,49 @@ export function cdcDemo(rooms, today) {
   return { slots, resas }
 }
 
+// ---------- hôtel : nuitée et day use sur la même chambre (arrivée à 14 h, départ à 12 h) ----------
+export const nightSpan = (r, date) => {
+  const end = addDays(r.from, r.nights)
+  return date < r.from || date > end ? null : [date === r.from ? 14 * 60 : 0, date === end ? 12 * 60 : 24 * 60]
+}
+export const overlapsNight = (slot, r) => { const s = r.room === slot.room && nightSpan(r, slot.from); return !!s && slot.h1 < s[1] && slot.h2 > s[0] }
+
+// civilité et drapeau : fiche client, sinon clients de démonstration
+const GUEST = Object.fromEntries(NAMES.map((n, i) => [n, [['M.', 'Mme', 'Mme', 'M.', 'Mme', 'M.', 'M.', 'Mme', 'Mme', 'M.', 'M.', 'Mme', 'Mme', 'Mme', 'M.', 'Mme', 'M.', 'M.', 'Mme', 'M.'][i], { 'MARTIN Claire': 'FR', 'DURAND Paul': 'FR', 'BLANC Philippe': 'FR', 'CHARLES Maryse': 'FR', 'JACQUES Mélanie': 'FR', 'PETIT Julie': 'FR', 'HOARAU Kevin': 'FR', 'CHEN Wei': 'CN', 'SMITH John': 'GB' }[n] || 'MG']]))
+export function guest(r, db) {
+  const c = (db.clients || []).find((x) => x.id === r.cl)
+  if (c) return { label: (c.civ || (c.sex === 'F' ? 'Mme' : 'M.')) + ' ' + c.name, fl: c.fl }
+  const g = GUEST[r.name]
+  return { label: (g ? g[0] + ' ' : '') + r.name, fl: g?.[1] }
+}
+
+// day use de démonstration, sans chevaucher les nuitées
+function dayUse(rooms, resas, slots, today) {
+  const r = rng(2712), now = mgNow().min, out = []
+  for (let o = -7; o <= 30; o++) {
+    const day = addDays(today, o)
+    for (const room of rooms.filter((x) => x.type === 'Chambre')) {
+      const [a, b] = pick(r, [[8, 11], [9, 12], [8, 12], [13, 16], [14, 17], [15, 18]]), x = r()
+      const s = { id: 'du' + o + '-' + room.id, room: room.id, from: day, h1: a * 60, h2: b * 60, nights: 1 }
+      if (x > 0.85 || resas.some((n) => overlapsNight(s, n)) || slots.some((y) => y.room === s.room && y.from === day && y.h1 < s.h2 && y.h2 > s.h1)) continue
+      out.push({ ...s, name: pick(r, NAMES), ...who(r, room.places), ...state(r, day, today, 40000, day < today || (o === 0 && s.h2 <= now), o === 0 && s.h1 <= now) })
+    }
+  }
+  return out
+}
+
 // remplace les anciennes ressources par celles du cahier de charge ; les réservations déjà saisies sont conservées
 let cache = {}
 export function applyCdc(base, today) {
-  if (base.cdc) return base
+  if (base.cdc && base.du) return base
   if (cache.base === base && cache.today === today) return cache.out
+  const res = base.cdc ? base : migrate(base, today)
+  const out = { ...res, du: 1, slots: [...res.slots, ...dayUse(res.rooms, res.resas, res.slots, today)] }
+  cache = { base, today, out }
+  return out
+}
+
+function migrate(base, today) {
   const rooms = [...cdcRooms(), ...base.rooms.filter((x) => x.type === 'Terrain')]
   const ids = new Set(rooms.map((x) => x.id))
   const demo = cdcDemo(rooms, today)
@@ -96,6 +134,5 @@ export function applyCdc(base, today) {
     resas: [...real, ...demo.resas.filter((d) => !real.some((x) => x.room === d.room && x.from < end(d) && end(x) > d.from))],
     slots: [...realSlots, ...demo.slots.filter((d) => !realSlots.some((x) => x.room === d.room && x.from === d.from && x.h1 < d.h2 && x.h2 > d.h1))],
     archive: { resas: (base.resas || []).filter((x) => !ids.has(x.room)), slots: (base.slots || []).filter((x) => !ids.has(x.room)) } }
-  cache = { base, today, out }
   return out
 }

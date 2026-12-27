@@ -1,24 +1,50 @@
 /* Planning selon le cahier de charge */
 .shape{display:block;margin:auto}.shape .m{fill:#31859c}.shape .s{fill:#8fb9c4}.shape .p{fill:#fff}.shape .w{fill:none;stroke:#31859c;stroke-width:2}.shape .l{stroke:#31859c;stroke-width:1.5}
 
-/* planning horaire : lignes aérées, colonnes N° / Cat. / Forme / (Lieu) / Cap. figées */
-.tl.cdc{max-height:70vh;min-height:360px}
-.tl.cdc .tl-row{min-height:68px}.tl.cdc .tl-head,.tl.cdc .tl-foot{min-height:46px}
-.tl.cdc .tl-name{display:grid;grid-template-columns:104px 72px 58px 42px;width:296px;flex-basis:296px;padding:0 10px;align-items:center;gap:0 4px}
-.tl.cdc.lieu .tl-name{grid-template-columns:86px 72px 58px 92px 42px;width:386px;flex-basis:386px}
-.tl.cdc .tl-name b{font-size:13px}.tl.cdc .tl-name>span{justify-self:start;font-size:11px}
+/* en-tête : liste des plannings, barre de date, paramétrage */
+.cdc-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}
+.cdc-slot{flex:1;display:flex;justify-content:flex-end;min-width:0}
+.cdc-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px}
+.cdc-tools input[type=range]{width:90px}
+.cdc-pick{position:relative}
+.cdc-list{position:absolute;top:calc(100% + 4px);left:0;z-index:60;background:#fff;color:#111;border:1px solid #dfe4ea;border-radius:10px;box-shadow:0 10px 30px #0003;list-style:none;margin:0;padding:6px;min-width:250px}
+.cdc-list li{display:flex;gap:4px}.cdc-list button{border:0;background:none;color:inherit;padding:9px 10px;cursor:pointer;border-radius:6px;font:inherit}
+.cdc-list li button:first-child{flex:1;text-align:left}.cdc-list li.on button:first-child{background:#31859c;color:#fff}
+.cdc-list button:hover{background:#eef4f7}.cdc-list button.ord{font-size:10px;padding:4px 7px}.cdc-list button:disabled{opacity:.25}
+.cdc-list .hint{font-size:11px;color:#667;padding:6px 10px 2px}
+.tl-days.cdc-days button{padding-top:4px;padding-bottom:4px}
+
+/* planning horaire : lignes basses, colonnes N° / Cat. / Forme / (Lieu | Literie) / Cap. figées */
+.tl.cdc{max-height:70vh;min-height:0}
+.tl.cdc .tl-row{min-height:40px;height:40px}.tl.cdc .tl-head{min-height:42px;height:42px}
+.tl.cdc .tl-name{display:grid;grid-template-columns:96px 70px 46px 34px;width:270px;flex-basis:270px;padding:0 8px;align-items:center;gap:0 4px}
+.tl.cdc.lieu .tl-name{grid-template-columns:70px 70px 46px 88px 34px;width:340px;flex-basis:340px}
+.tl.cdc .tl-name b{font-size:12px}.tl.cdc .tl-name>span{justify-self:start;font-size:11px}
+.tl.cdc .shape{width:34px;height:23px}
 .tl.cdc .cat{padding:2px 6px;border-radius:4px;color:#111}
-.tl.cdc .tl-bk{top:8px;bottom:8px;justify-content:center;gap:2px;font-size:12px;padding:2px 8px}
-.tl.cdc .tl-foot .tl-name{display:flex;flex-direction:row;justify-content:flex-start}
+.tl.cdc .tl-bk{top:2px;bottom:2px;justify-content:center;gap:0;font-size:11px;line-height:1.3;padding:0 6px;overflow:hidden;white-space:nowrap}
+.tl.cdc .tl-bk small{font-size:9.5px}
+.tl.cdc .fl{display:inline-block;width:14px;height:10px;margin-right:4px;vertical-align:-1px}
+.tl.cdc .tl-bk.night{background:repeating-linear-gradient(45deg,#1e3a8a 0 8px,#2b4aa0 8px 16px);color:#fff;border-left:0}
+.tl.cdc .tl-row.tl-foot{position:static;min-height:28px;height:28px}
+.tl.cdc .tl-foot .tl-name{display:grid;grid-template-columns:96px 70px 80px;font-size:11px}
+.tl.cdc.lieu .tl-foot .tl-name{grid-template-columns:100px 100px 80px}
+.tl.cdc .tl-foot u.full{background:#fecaca;color:#991b1b}
+.tl.cdc .tl-row.total{font-weight:700;border-top:2px solid #31859c}
 
-/* planning des nuitées */
+/* planning des nuitées (avec day use) */
 .pms-scroll{max-height:70vh}
-.pms.cdc th,.pms.cdc td{height:56px;padding:4px 8px}
-.pms.cdc thead th{position:sticky;top:0;z-index:3;height:44px}
-.pms.cdc tbody th{position:sticky;left:0;z-index:2;font-size:14px}.pms.cdc thead th:first-child{left:0;z-index:4}
-.pms.cdc tfoot th{height:30px}
-.pms.cdc .cell{min-width:120px;max-width:150px}
+.pms.cdc th,.pms.cdc td{height:38px;padding:2px 6px}
+.pms.cdc thead th{position:sticky;top:0;z-index:3}
+.pms.cdc tbody th{position:sticky;left:0;z-index:2;font-size:13px}.pms.cdc thead th:first-child{left:0;z-index:4}
+.pms.cdc tfoot th{height:26px}
+.pms.cdc .shape{width:34px;height:23px}
+.pms.cdc .cell{min-width:128px;max-width:160px}.pms.cdc .cell .who{font-size:11px;font-weight:600}
+.pms.cdc .has-du{box-shadow:inset 4px 0 0 #db2777}
+.pms.cdc .du{display:block;width:100%;border:0;border-radius:4px;background:#db2777;color:#fff;font-size:10px;font-weight:700;padding:1px 4px;margin:1px 0;cursor:pointer;white-space:nowrap}
+.du-sw{background:#db2777}
 
+.recap.dispo{max-width:none;min-width:720px}.recap.dispo td.now{background:#e3f1f5}.recap.dispo td.low{color:#b91c1c}.recap.dispo small{opacity:.7}
 .recap{border-collapse:collapse;background:#fff;color:#111;font-size:12px;width:100%;max-width:520px;margin:14px 0}
 .recap caption{text-align:left;font-weight:700;padding:0 0 6px;color:inherit}
 .recap th,.recap td{border:1px solid #dfe4ea;padding:6px 10px;text-align:left}
@@ -26,7 +52,8 @@
 .recap span{padding:2px 6px;border-radius:4px}
 
 @media (max-width:760px){
-  .tl.cdc .tl-name,.tl.cdc.lieu .tl-name{grid-template-columns:70px 50px;width:136px;flex-basis:136px;padding:0 6px}
+  .tl.cdc .tl-name,.tl.cdc.lieu .tl-name,.tl.cdc .tl-foot .tl-name,.tl.cdc.lieu .tl-foot .tl-name{grid-template-columns:62px 56px;width:126px;flex-basis:126px;padding:0 4px;font-size:10px}
   .tl.cdc .tl-name .x{display:none}
-  .tl.cdc .tl-foot .tl-name{display:flex}
+  .tl.cdc .tl-foot .tl-name span:nth-child(3){display:none}
+  .cdc-slot{flex-basis:100%;order:3;justify-content:flex-start}
 }

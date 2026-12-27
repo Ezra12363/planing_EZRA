@@ -1,8 +1,10 @@
 // Planning heure par heure (même présentation que le planning des thérapeutes)
 import { useEffect, useRef, useState } from 'react'
-import { addDays, mgNow, tm } from '../data'
+import { createPortal } from 'react-dom'
+import { addDays, mgNow, tm, FLAGS } from '../data'
+import { guest, nightSpan } from '../cdc'
 import { status } from './Folio'
-import { Shape, Recap } from './Cdc'
+import { Shape, Dispo } from './Cdc'
 
 export const ACTS = [
   { k: 'spa', label: 'SPA', type: 'SPA', open: 6, close: 22, dur: 60, price: 50000 },
@@ -15,7 +17,7 @@ const C = { resa: ['Réservé', '#fff0b3'], conf: ['Confirmé (payé)', '#c9e0fa
 const DAY = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
 const label = (d) => DAY[new Date(d + 'T12:00').getDay()] + '. ' + d.slice(8) + '/' + d.slice(5, 7)
 
-export default function Timeline({ act, rooms, slots, db, cats, today, onNew, onOpen, onMove }) {
+export default function Timeline({ act, rooms, slots, db, cats, today, resas, bar, onNew, onOpen, onNight, onMove }) {
   const [date, setDate] = useState(today)
   const [step, setStep] = useState(60)
   const [zoom, setZoom] = useState(100)
@@ -30,36 +32,57 @@ export default function Timeline({ act, rooms, slots, db, cats, today, onNew, on
   useEffect(() => { if (ref.current && live) ref.current.scrollLeft = Math.max(0, (now.min - 90 - act.open * 60) * ppm) }, [act.k, date, zoom, now.min])
   const at = (e, el) => Math.max(act.open * 60, Math.floor((act.open * 60 + (e.clientX - el.getBoundingClientRect().left) / ppm) / step) * step)
   const monday = addDays(date, -((new Date(date + 'T12:00').getDay() + 6) % 7))
-  const lieu = act.type === 'Table'
+  // colonne supplémentaire : lieu (restaurant) ou literie (hôtel)
+  const extra = act.type === 'Table' ? ['Lieu', 'lieu'] : act.type === 'Chambre' ? ['Literie', 'form'] : null
+  const lieu = !!extra
+  const hotel = act.type === 'Chambre'
+  // nuitées qui occupent la chambre ce jour-là (planning day use)
+  const nights = (room, d) => (hotel ? resas.filter((r) => r.room === room.id).map((r) => ({ r, span: nightSpan(r, d) })).filter((x) => x.span) : [])
   const catOf = (id) => cats.find((c) => c.id === id) || {}
   const NUM = { SPA: 'N° box', Salle: 'Nom salle', Table: 'N° tab', Chambre: 'N° #', Terrain: 'Terrain' }
-  const busy = (h) => new Set(day.filter((s) => s.h1 < (h + 1) * 60 && s.h2 > h * 60).map((s) => s.room)).size
+  // disponibilités : par heure (pied du planning) et par jour (tableau du bas)
+  const taken = (room, d, h) => slots.some((s) => s.from === d && s.room === room.id && s.h1 < (h + 1) * 60 && s.h2 > h * 60) || nights(room, d).some(({ span }) => span[0] < (h + 1) * 60 && span[1] > h * 60)
+  const used = cats.filter((c) => rooms.some((r) => r.catId === c.id))
+  const pax = (list) => list.reduce((a, r) => a + +r.places, 0)
+  const free = hours.map((h) => new Set(rooms.filter((r) => !taken(r, date, h)).map((r) => r.id)))
+  const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i))
+  const freeHours = week.map((d) => Object.fromEntries(rooms.map((r) => [r.id, hours.filter((h) => !taken(r, d, h)).length])))
+  const rate = (i) => Math.round((100 * rooms.reduce((a, r) => a + freeHours[i][r.id], 0)) / (rooms.length * hours.length || 1))
+  const tools = (
+    <div className="cdc-tools"><button className="btn" aria-label="Jour précédent" onClick={() => setDate(addDays(date, -1))}>‹</button><button className="btn" onClick={() => setDate(today)}>Aujourd’hui</button><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /><button className="btn" aria-label="Jour suivant" onClick={() => setDate(addDays(date, 1))}>›</button>
+      <span>PAS</span>{[60, 15, 5, 1].map((s) => <button key={s} className={'btn' + (step === s ? ' blue' : '')} onClick={() => setStep(s)}>{s === 60 ? '1 h' : s + ' min'}</button>)}
+      <input type="range" aria-label="Zoom" title={'Zoom ' + zoom + ' %'} min="60" max="300" step="20" value={zoom} onChange={(e) => setZoom(+e.target.value)} /><span>{zoom} %</span></div>
+  )
   return (
     <>
-      <div className="row"><button className="btn" aria-label="Jour précédent" onClick={() => setDate(addDays(date, -1))}>‹</button><button className="btn" onClick={() => setDate(today)}>Aujourd’hui</button><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /><button className="btn" aria-label="Jour suivant" onClick={() => setDate(addDays(date, 1))}>›</button>
-        <span>PAS</span>{[60, 15, 5, 1].map((s) => <button key={s} className={'btn' + (step === s ? ' blue' : '')} onClick={() => setStep(s)}>{s === 60 ? '1 h' : s + ' min'}</button>)}
-        <span>ZOOM</span><input type="range" aria-label="Zoom" min="60" max="300" step="20" value={zoom} onChange={(e) => setZoom(+e.target.value)} /><span>{zoom} %</span></div>
-      <div className="tl-days">{Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((d) => <button key={d} className={d === date ? 'on' : ''} onClick={() => setDate(d)}><b>{label(d)}</b><small>{slots.filter((s) => s.from === d && rooms.some((r) => r.id === s.room)).length} réservations</small></button>)}</div>
+      {bar && createPortal(tools, bar)}
+      <div className="tl-days cdc-days">{week.map((d, i) => <button key={d} className={d === date ? 'on' : ''} onClick={() => setDate(d)}><b>{label(d)}</b><small>{slots.filter((s) => s.from === d && rooms.some((r) => r.id === s.room)).length} rés. · {rate(i)} % libre</small></button>)}</div>
       <div className="row"><span>STATUT</span><button className={'xs ' + (filter ? 'line' : 'dark')} onClick={() => setFilter('')}>Tous</button>{Object.entries(C).map(([k, [n, c]]) => <button key={k} className={'xs ' + (filter === k ? 'dark' : 'line')} onClick={() => setFilter(k)}><i className="tl-sw" style={{ background: c }} />{n}</button>)}</div>
       <div className={'tl cdc' + (lieu ? ' lieu' : '')} ref={ref}>
-        <div className="tl-row tl-head"><div className="tl-name"><span>{NUM[act.type]}</span><span>Cat.</span><span className="x">Forme</span>{lieu && <span className="x">Lieu</span>}<span className="x">Cap.</span></div><div className="tl-track" style={{ width }}>{hours.map((h) => <span key={h} style={{ width: 60 * ppm }}>{String(h).padStart(2, '0')}H<small><em>15</em><em>30</em><em>45</em></small></span>)}</div></div>
+        <div className="tl-row tl-head"><div className="tl-name"><span>{NUM[act.type]}</span><span>Cat.</span><span className="x">Forme</span>{extra && <span className="x">{extra[0]}</span>}<span className="x">Cap.</span></div><div className="tl-track" style={{ width }}>{hours.map((h) => <span key={h} style={{ width: 60 * ppm }}>{String(h).padStart(2, '0')}H<small><em>15</em><em>30</em><em>45</em></small></span>)}</div></div>
         {rooms.map((room) => (
           <div className="tl-row" key={room.id}>
-            <div className="tl-name"><b>{lieu ? room.name.replace('Table ', '') : room.name}</b><span className="cat" style={{ background: catOf(room.catId).color }}>{catOf(room.catId).code}</span><span className="x"><Shape room={room} /></span>{lieu && <span className="x">{room.lieu}</span>}<span className="x">{room.places}P</span></div>
+            <div className="tl-name"><b>{act.type === 'Table' ? room.name.replace('Table ', '') : room.name}</b><span className="cat" style={{ background: catOf(room.catId).color }}>{catOf(room.catId).code}</span><span className="x"><Shape room={room} /></span>{extra && <span className="x">{room[extra[1]]}</span>}<span className="x">{room.places}P</span></div>
             <div className="tl-track" style={{ width, backgroundSize: 15 * ppm + 'px 100%' }} onDoubleClick={(e) => e.target === e.currentTarget && onNew(room, date, at(e, e.currentTarget))}
               onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const [id, off] = e.dataTransfer.getData('text').split('|'); const s = slots.find((x) => x.id === id); if (s) onMove(s, room, date, at({ clientX: e.clientX - +off }, e.currentTarget)) }}>
               {live && <i className="tl-now" style={{ left: (now.min - act.open * 60) * ppm }} />}
+              {nights(room, date).map(({ r, span }) => { const a = Math.max(span[0], act.open * 60), b = Math.min(span[1], act.close * 60); return b > a && <button key={r.id} className="tl-bk night" style={{ left: (a - act.open * 60) * ppm, width: (b - a) * ppm }} title={'Nuitée · ' + guest(r, db).label} onClick={() => onNight(room, r)}><b>🌙 NUITÉE · {guest(r, db).label}</b></button> })}
               {day.filter((s) => s.room === room.id && (!filter || status(s, db, today) === filter)).map((s) => {
                 const st = status(s, db, today)
-                return <button key={s.id} className="tl-bk" draggable={s.st !== 'in' && s.st !== 'done'} onDragStart={(e) => e.dataTransfer.setData('text', s.id + '|' + (e.clientX - e.currentTarget.getBoundingClientRect().left))} onClick={() => onOpen(room, s)} title={s.name + ' · ' + tm(s.h1) + ' – ' + tm(s.h2)}
-                  style={{ left: (s.h1 - act.open * 60) * ppm, width: (s.h2 - s.h1) * ppm, background: C[st][1], color: st === 'paid' ? '#fff' : '#1f2937' }}><b>{s.name}</b><small>{tm(s.h1)} – {tm(s.h2)} · {s.pers} pers</small></button>
+                const g = guest(s, db), who = g.label + ' – ' + s.pers + 'P'
+                return <button key={s.id} className="tl-bk" draggable={s.st !== 'in' && s.st !== 'done'} onDragStart={(e) => e.dataTransfer.setData('text', s.id + '|' + (e.clientX - e.currentTarget.getBoundingClientRect().left))} onClick={() => onOpen(room, s)} title={who + ' · ' + tm(s.h1) + ' – ' + tm(s.h2)}
+                  style={{ left: (s.h1 - act.open * 60) * ppm, width: (s.h2 - s.h1) * ppm, background: C[st][1], color: st === 'paid' ? '#fff' : '#1f2937' }}><b>{FLAGS[g.fl] && <i className="fl" style={{ background: FLAGS[g.fl].bg }} />}{who}</b><small>{tm(s.h1)} – {tm(s.h2)}</small></button>
               })}
             </div>
           </div>
         ))}
-        <div className="tl-row tl-foot"><div className="tl-name">Libres / occupés</div><div className="tl-track" style={{ width }}>{hours.map((h) => <span key={h} style={{ width: 60 * ppm }}><u>{rooms.length - busy(h)}</u><u>{busy(h)}</u></span>)}</div></div>
+        {used.map((c) => { const list = rooms.filter((r) => r.catId === c.id); return (
+          <div className="tl-row tl-foot" key={c.id}><div className="tl-name"><span className="cat" style={{ background: c.color }}>{c.code}</span><span>Nbre {list.length}</span><span>Pax {pax(list)}</span></div>
+            <div className="tl-track" style={{ width }}>{hours.map((h, i) => { const ok = list.filter((r) => free[i].has(r.id)); return <span key={h} style={{ width: 60 * ppm }} title={c.label + ' · ' + h + 'H : ' + ok.length + ' libre(s), ' + pax(ok) + ' pax'}><u className={ok.length ? '' : 'full'}>{ok.length} / {pax(ok)}P</u></span> })}</div></div>
+        ) })}
+        <div className="tl-row tl-foot total"><div className="tl-name"><span>DISPO</span><span>Nbre {rooms.length}</span><span>Pax {pax(rooms)}</span></div><div className="tl-track" style={{ width }}>{hours.map((h, i) => <span key={h} style={{ width: 60 * ppm }}><u>{free[i].size} / {pax(rooms.filter((r) => free[i].has(r.id)))}P</u></span>)}</div></div>
       </div>
-      <Recap rooms={rooms} cats={cats} />
+      <Dispo rooms={rooms} cats={used} days={week.map((d) => label(d))} current={week.indexOf(date)} freeHours={freeHours} open={hours.length} />
       <p>Double-clic sur une case libre = nouvelle réservation · glisser un bloc = déplacer.</p>
     </>
   )
