@@ -1,10 +1,11 @@
 import { BOXES } from './BoxBoard'
 import { PhoneInput, telTxt } from './Phone'
 import { useEffect, useRef, useState } from 'react'
-import {
+import { durQty, unitKey,
   FLAGS, PAY, STATUS, nationOptions, INVOICE_MODES, tm, tmc, parseHM, durTxt, fmt, ar, tkNo, fctNo, qtyTxt,
   settle, lineFields, lineTTC, totals, syncMain, packParts, COUNTER_ID, START, END
 } from '../data'
+import { newPayId } from '../numbering'
 import { CURRENCIES, CUR_FLAGS, setCurrency, useCurrency, moneyIn } from '../currency'
 import { Doc, PrintPortal } from './Doc'
 import { backdrop } from './backdrop'
@@ -131,14 +132,14 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
   const setLine = (i, p) => setF((q) => ({ ...q, lines: q.lines.map((l, j) => (j === i ? { ...l, ...p } : l)) }))
   const pickProd = (i, pid) => {
     const pr = db.catalog.find((x) => x.id === pid)
-    if (pr) setLine(i, lineFields(pr, f.lines[i].lvl ?? 0, db))
+    if (pr) setLine(i, { ...lineFields(pr, f.lines[i].lvl ?? 0, db), ...(f.lines[i].main && !f.fct ? { qty: durQty(f.dm, pr.unit) } : {}) })
   }
   const setLvl = (i, lvl) => {
     const pr = db.catalog.find((x) => x.id === f.lines[i].pid)
     setLine(i, { lvl, ...(pr ? { pu: pr.prices[lvl] ?? f.lines[i].pu, ...(pr.kind === 'pack' ? { parts: packParts(pr, lvl, db) } : {}) } : {}) })
   }
   const addLine = () => {
-    const pr = db.catalog.find((x) => x.unit === 'u' && x.kind !== 'pack') || db.catalog[0]
+    const pr = db.catalog.find((x) => unitKey(x.unit) === 'u' && x.kind !== 'pack') || db.catalog[0]
     setF((q) => ({ ...q, lines: [...q.lines, { ...lineFields(pr, 0, db), lvl: 0, qty: 1, disc: 0 }] }))
   }
   const delLine = (i) => setF((q) => ({ ...q, lines: q.lines.filter((_, j) => j !== i) }))
@@ -396,13 +397,14 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
                   <b title={def}>{lab} ⓘ</b> <small>{def}</small>
                   {l.map((x, i) => (
                     <div className="vrow" key={i}>
+                      {x.no && <small>{x.no}</small>}
                       <input type="date" aria-label="Date" value={x.d} onChange={(e) => put(i, { d: e.target.value })} />
                       <select aria-label="Mode" value={x.m} onChange={(e) => put(i, { m: e.target.value })}>{Object.entries(PAY).map(([id, p]) => <option key={id} value={id}>{p.n}</option>)}</select>
                       <MoneyInput value={x.a} onChange={(a) => put(i, { a })} />
                       <button type="button" className="btn" aria-label="Retirer" onClick={() => up({ [k]: l.filter((_, j) => j !== i) })}>×</button>
                     </div>
                   ))}
-                  <button type="button" className="btn" onClick={() => up({ [k]: [...l, { d: f.date, m: f.pay || Object.keys(PAY)[0], a: 0 }] })}>+ Versement</button>
+                  <button type="button" className="btn" onClick={() => up({ [k]: [...l, { id: newPayId(), d: f.date, m: f.pay || Object.keys(PAY)[0], a: 0 }] })}>+ Versement</button>
                 </div>
               )
             })}

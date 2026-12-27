@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { backdrop } from './backdrop'
 import { CURRENCIES, getRates, getMeta, setRate, resetRates, setAutoRates, refreshRates, rateDateTxt, useCurrency } from '../currency'
 import { INVOICE_MODES, ROLES, ACTS, FLAGS, countryOptions, docNo, resNo, dayInfo, tm } from '../data'
+import { SERIES, serieNo } from '../numbering'
 import { ibanClean, ibanFormat, ibanValid, ibanPlaceholder, IBAN_LEN } from '../iban'
 
 function Fld({ label, children }) {
@@ -59,6 +60,17 @@ export default function SettingsModal({ db, setDb, users, setUsers, me, onClose,
               <div><span>Prochain N° de réservation</span><b>{resNo(st.resPre || 'RESA', st.year, c.res + 1)}</b></div>
             </div>
             <p className="note">Les deux numéros sont chronologiques à partir de 000001 et indépendants : le N° de ticket n’est pas égal au N° de facture. La numérotation est continue : seule l’année change (ex. TK : 2026/000315 puis TK : 2027/000316), le compteur ne repart jamais à 000001.</p>
+          </section>
+
+          <section className="msec">
+            <h3>N° des devis, des arrhes et des acomptes</h3>
+            <div className="grid g4">
+              {SERIES.map(([k, pre, def, lab]) => <Fld key={k} label={'Préfixe ' + lab}><input value={st[pre] ?? def} onChange={(e) => set({ [pre]: e.target.value.toUpperCase() })} /></Fld>)}
+            </div>
+            <div className="numbox">
+              {SERIES.map(([k, , , lab]) => <div key={k}><span>Prochain N° de {lab}</span><b>{serieNo(st, k, (db.counters[k] || 0) + 1)}</b></div>)}
+            </div>
+            <p className="note">Six séries indépendantes et continues, à partir de 0000001 : seule l’année change.</p>
           </section>
 
           {ROLES[me.role].admin && (

@@ -1,10 +1,9 @@
 // Listes des tickets et des factures, en lignes
-import { useState, Fragment, useMemo } from 'react'
-import { pmsData } from './Pms'
-import { tableOf } from './Folio'
+import { useState, Fragment } from 'react'
+import Transfer from './Transfer'
 import '../start.css'
 import PayModal from './PayModal'
-import { ar, tm, addDays, bookingAmt, settle, COUNTER_ID } from '../data'
+import { ar, addDays, bookingAmt, settle, COUNTER_ID } from '../data'
 const fr = (d) => d.split('-').reverse().join('/').replace(/\d\d(\d\d)$/, '$1')
 const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')
 const place = (b) => (!b.table ? '—' : /^(#|BOX|COIFF|Salle|Terrain|Padel)/.test(b.table) ? b.table : 'TB ' + b.table)
@@ -25,7 +24,7 @@ export default function Tickets({ page, db, setDb, me, today, canCA, go, onOpen,
     return { b, total, reste, paye: b.avoir ? 0 : total - reste, no: (isF ? 'FC-' : 'TK-') + String((isF ? b.fct : b.tk) || 0).padStart(8, '0'),
       pays: b.pays?.length || (b.pay && total - reste > 0 ? 1 : 0) }
   })
-  const period = all.filter(({ b }) => (isF ? b.fct : !b.fct) && b.date >= from && b.date <= to)
+  const period = all.filter(({ b }) => (isF ? b.fct : !b.fct && !b.transTo) && b.date >= from && b.date <= to)
   const list = period.filter(({ b, no }) => (p === 'TOUS' || pdv(b) === p) && [no, client(b), b.table].join(' ').toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => b.b.date.localeCompare(a.b.date) || b.b.sm - a.b.sm)
   const sum = (k) => list.reduce((a, x) => a + (x.b.avoir ? 0 : x[k]), 0)
@@ -56,24 +55,19 @@ export default function Tickets({ page, db, setDb, me, today, canCA, go, onOpen,
     const n = Math.max(db.counters.fct || 0, ...[...db.bks, ...(db.sales || [])].map((x) => +x.fct || 0)) + 1
     patch(b, { fct: n, fctYear: +today.slice(0, 4) }); setDb((d) => ({ ...d, counters: { ...d.counters, fct: n } }))
   }
-  // destinations : chambres, box, tables et salles occupés ou réservés aujourd’hui
-  const places = useMemo(() => {
-    if (isF) return []
-    const d = pmsData(db, null, today)
-    const h = (m) => Math.floor(m / 60) + 'H' + (m % 60 ? String(m % 60).padStart(2, '0') : '')
-    const who = (r) => { const c = db.clients.find((x) => x.id === r.cl); return c ? [c.civ || (c.sex === 'F' ? 'Mme' : 'M.'), c.name].join(' ') : r.name }
-    const out = []
-    for (const r of [...(d.resas || []), ...(d.slots || [])]) {
-      const room = d.rooms.find((x) => x.id === r.room)
-      const hourly = r.h1 != null
-      if (!room || r.st === 'done' || (hourly ? r.from !== today : !(r.from <= today && today <= addDays(r.from, r.nights)))) continue
-      const to = tableOf(room)
-      const when = hourly ? 'HA ' + h(r.h1) + ' – HD ' + h(r.h2) + ' : ' + Math.round((r.h2 - r.h1) / 6) / 10 + 'H'
-        : 'DA ' + fr(r.from) + ' – DD ' + fr(addDays(r.from, r.nights)) + ' : ' + r.nights + (r.nights > 1 ? ' NTS' : ' NT')
-      out.push({ id: r.id, to, label: (room.type === 'Table' ? 'TB ' : '') + to + ' – ' + (r.pers || 1) + 'P – ' + when + ' : ' + who(r) })
-    }
-    return out.sort((a, b) => a.label.localeCompare(b.label, 'fr', { numeric: true }))
-  }, [db, today, isF])
+  const [xfer, setXfer] = useState(null)
+  const [undo, setUndo] = useState(null)
+  const transferred = (res, msg) => {
+    setUndo({ msg, before: db, after: res.db })
+    setDb(res.db); setXfer(null)
+  }
+  // annulation possible seulement si rien d'autre n'a été modifié depuis
+  const canUndo = undo && db.bks === undo.after.bks && db.sales === undo.after.sales
+  const cancelTransfer = () => {
+    const { before } = undo
+    setDb((d) => ({ ...d, bks: before.bks, sales: before.sales, pms: before.pms, counters: before.counters }))
+    setUndo(null)
+  }
   return (
     <main className="shop">
       <div className="row"><h2 className="grow">Gestion des {isF ? 'factures' : 'tickets'}</h2>
@@ -105,7 +99,7 @@ export default function Tickets({ page, db, setDb, me, today, canCA, go, onOpen,
                   <td>{!b.avoir && (me.role === 'sup' || me.role === 'resp') && <button className="xs avoir" onClick={() => (ask === b.id ? avoir(b) : setAsk(b.id))}>{ask === b.id ? 'Confirmer' : 'Avoir'}</button>}</td>
                   <td><button className="xs pay" aria-label="Paiement" onClick={() => setPayId(b.id)}>💳 {pays}</button></td></>
                   : <><td><b className="orange">{money(reste)}</b></td><td><button className="xs pay" onClick={() => onOpen(b)}>Ouvrir</button> <button className="xs avoir" onClick={() => bill(b)}>À facturer</button>{' '}
-                    {b.counter && <select className="xs line xfer" aria-label="À transférer vers" value="" onChange={(e) => { const x = places.find((q) => q.id === e.target.value); if (x) patch(b, { table: x.to }) }}><option value="">À transférer vers…</option>{places.length ? <optgroup label="À TRANSFÉRER VERS …">{places.map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}</optgroup> : <option disabled>Aucune réservation aujourd’hui</option>}</select>}</td></>}
+                    <button className="xs line" onClick={() => setXfer(b)}>⇄ Transfert</button></td></>}
               </tr>
             </Fragment>
           )
@@ -113,6 +107,8 @@ export default function Tickets({ page, db, setDb, me, today, canCA, go, onOpen,
       </tbody></table>{!list.length && <p>Aucun résultat sur cette période.</p>}</div>
       <div className="lfoot"><span>Nb {isF ? 'factures' : 'tickets'} : <b>{list.length}</b></span>
         {isF && <><span>Avoirs ({list.filter((x) => x.b.avoir).length})</span><span>Paiements ({list.reduce((a, x) => a + x.pays, 0)})</span></>}</div>
+      {xfer && <Transfer db={db} me={me} today={today} src={xfer} clientName={client} onDone={transferred} onClose={() => setXfer(null)} />}
+      {canUndo && <div className="tf-undo" role="status">{undo.msg}<button onClick={cancelTransfer}>Annuler le transfert</button><button aria-label="Fermer" onClick={() => setUndo(null)}>✕</button></div>}
       {cur && <PayModal b={cur.b} total={cur.total} no={cur.no} onSave={savePays} onClose={() => setPayId(null)} onOpen={() => { setPayId(null); onOpen(cur.b) }} />}
     </main>
   )

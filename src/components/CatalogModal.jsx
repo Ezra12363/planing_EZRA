@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { backdrop } from './backdrop'
 import MoneyInput from './MoneyInput'
-import { fmt, packParts } from '../data'
+import { UNITS, unitKey, fmt, packParts } from '../data'
 
 import iconClass from './iconColor'
 const Ico = ({ d }) => (
@@ -240,8 +240,8 @@ export default function CatalogModal({ db, setDb, onClose }) {
                         </td>
                         <td className="mut">{f.mc || '—'}<small>{f.tva || '—'}</small></td>
                         <td>
-                          <select value={p.unit} onChange={(e) => patch(p.id, { unit: e.target.value })}>
-                            <option value="u">U (unité)</option><option value="h">H (heure)</option>
+                          <select aria-label="Unité" value={unitKey(p.unit)} onChange={(e) => patch(p.id, { unit: e.target.value })}>
+                            {UNITS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                           </select>
                         </td>
                         {p.prices.map((v, k) => (

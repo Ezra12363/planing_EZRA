@@ -118,7 +118,7 @@ export default function Shop({ page, db, setDb, canEdit, canSell, onBill, say, q
     const add = () => {
       if (!nw.label.trim()) return
       const id = newId()
-      setDb((p) => ({ ...p, catalog: [...p.catalog, { id, code: id.slice(-6).toUpperCase(), label: nw.label.trim(), fam, unit: 'U', prices: p.levels.map(() => +nw.price || 0) }] }))
+      setDb((p) => ({ ...p, catalog: [...p.catalog, { id, code: id.slice(-6).toUpperCase(), label: nw.label.trim(), fam, unit: 'u', prices: p.levels.map(() => +nw.price || 0) }] }))
       setNw({ label: '', price: '', fam })
       say('Produit ajouté : ' + nw.label.trim())
     }

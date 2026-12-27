@@ -50,7 +50,7 @@ export default function Tip({ t }) {
       {[['Acomptes', t.s.aco, t.acomptes], ['Arrhes', t.s.arr, t.arrhes]].map(([k, v, l]) => (
         <div key={k}>
           {row(k, v ? '-' + ar(v) : ar(0))}
-          {(l || []).map((x, i) => <div className="rw det" key={i}><span>{(PAY[x.m] || {}).n} le {dm(x.d)}</span><b>{ar(+x.a || 0)}</b></div>)}
+          {(l || []).map((x, i) => <div className="rw det" key={i}><span>{x.no ? x.no + ' · ' : ''}{(PAY[x.m] || {}).n} le {dm(x.d)}</span><b>{ar(+x.a || 0)}</b></div>)}
         </div>
       ))}
       {row('Net à payer', ar(t.s.net))}

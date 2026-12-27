@@ -587,9 +587,14 @@ export function totals(lines) {
   }
   return { ttc, ht, tva: ttc - ht, by: Object.values(by) };
 }
-// la ligne principale suit la durée (qté = heures)
+// Unités de vente : 1 (pièce) · H · 15M · 30M · 45M. Le prix est celui d'UNE unité.
+export const UNITS = [['u', '1'], ['h', 'H'], ['m15', '15M'], ['m30', '30M'], ['m45', '45M']];
+export const UNIT_MIN = { h: 60, m15: 15, m30: 30, m45: 45 };
+export const unitKey = (u) => String(u || 'u').toLowerCase();
+export const durQty = (dm, unit) => Math.round((dm / (UNIT_MIN[unitKey(unit)] || 60)) * 100) / 100;
+// la ligne principale suit la durée (qté = nombre d'unités de temps)
 export const syncMain = (lines, dm) =>
-  lines.map((l, i) => (i === 0 && l.main ? { ...l, qty: Math.round((dm / 60) * 100) / 100 } : l));
+  lines.map((l, i) => (i === 0 && l.main ? { ...l, qty: durQty(dm, l.unit) } : l));
 export const bookingAmt = b => totals(b.lines).ttc;
 
 // ===================== Données de démonstration =====================

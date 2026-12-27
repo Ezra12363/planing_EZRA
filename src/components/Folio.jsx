@@ -1,5 +1,6 @@
 // Réservation hôtel : prestations automatiques, arrhes, pré-facturation, devis, check-in, facture
 import { useState } from 'react'
+import { DEVIS_SERIES, serieNo, newPayId } from '../numbering'
 import { amountInWords } from '../words'
 import { ar, addDays, bookingAmt, settle, PAY } from '../data'
 
@@ -60,7 +61,8 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
   const total = lines.reduce((a, l) => a + amt(l), 0)
   const arrhes = r.arr.reduce((a, x) => a + x.a, 0)
   const sale = (db.sales || []).find((x) => x.id === r.sale)
-  const no = r.no || PREFIX[room.type] + '-' + today.slice(0, 4) + '/' + String((db.pms?.devis || 0) + 1).padStart(5, '0')
+  const serie = DEVIS_SERIES[room.type] || 'dl'
+  const no = r.no || serieNo(db.settings, serie, (db.counters[serie] || 0) + 1)
 
   const check = () => {
     if (!r.cl && !r.name) return 'Choisissez un client.'
@@ -73,7 +75,7 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
   const addArr = () => {
     const a = Math.min(+pay.a || 0, total - arrhes)
     if (a <= 0) return say('Montant invalide.', 'err')
-    set({ arr: [...r.arr, { m: pay.m, a, d: pay.d, ref: pay.ref || '' }] }); setPay({ ...pay, a: '', ref: '' }); setPad(false)
+    set({ arr: [...r.arr, { id: newPayId(), m: pay.m, a, d: pay.d, ref: pay.ref || '' }] }); setPay({ ...pay, a: '', ref: '' }); setPad(false)
   }
   const checkIn = () => {
     const e = check(); if (e) return say(e, 'err')
@@ -96,7 +98,7 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
     }
     store({ st: 'done' })
   }
-  const devis = () => { if (!r.no) { setDb((p) => ({ ...p, pms: { ...p.pms, devis: (p.pms?.devis || 0) + 1 } })); set({ no }) } setView('devis') }
+  const devis = () => { if (!r.no) { setDb((p) => ({ ...p, counters: { ...p.counters, [serie]: (p.counters[serie] || 0) + 1 } })); set({ no }) } setView('devis') }
   const ht = lines.reduce((a, l) => a + htOf(l), 0)
   const dates = [...new Set(lines.map((l) => l.date))]
   const co = db.settings.company
@@ -148,7 +150,7 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
               <td><input type="checkbox" aria-label="Extra" checked={x.extra} disabled={locked} onChange={(e) => row(i, { extra: e.target.checked })} /></td></tr>)}
           </tbody></table></div>
           <div className="multi"><b>ARRHES · {ar(arrhes)} / {ar(total)}</b>
-            {r.arr.map((x, i) => <div key={i}>{fr(x.d)} · {PAY[x.m]?.n} · {ar(x.a)} {x.ref} {!locked && <button className="xs line" onClick={() => set({ arr: r.arr.filter((_, j) => j !== i) })}>×</button>}</div>)}
+            {r.arr.map((x, i) => <div key={i}>{x.no ? x.no + ' · ' : ''}{fr(x.d)} · {PAY[x.m]?.n} · {ar(x.a)} {x.ref} {!locked && <button className="xs line" onClick={() => set({ arr: r.arr.filter((_, j) => j !== i) })}>×</button>}</div>)}
             {!locked && !pad && <button className="btn" onClick={() => setPad(true)}>Ajouter des arrhes</button>}
             {!locked && pad && <div className="pad">
               <b>Reste à payer : {ar(total - arrhes)}</b>

@@ -142,7 +142,7 @@ export function Doc({ kind, b, db }) {
         {[['Acomptes', st.aco, b.acomptes], ['Arrhes', st.arr, b.arrhes]].map(([k, v, l]) => (
           <React.Fragment key={k}>
             <div><span>{k}</span><b>{v ? '-' + ar(v) : ar(0)}</b></div>
-            {(l || []).map((x, i) => <div key={i}><small>{(PAY[x.m] || {}).n} le {x.d ? dayInfo(x.d).dm : '—'}</small><small>{ar(+x.a || 0)}</small></div>)}
+            {(l || []).map((x, i) => <div key={i}><small>{x.no ? x.no + ' · ' : ''}{(PAY[x.m] || {}).n} le {x.d ? dayInfo(x.d).dm : '—'}</small><small>{ar(+x.a || 0)}</small></div>)}
           </React.Fragment>
         ))}
         <div><span>Net à payer</span><b>{ar(st.net)}</b></div>

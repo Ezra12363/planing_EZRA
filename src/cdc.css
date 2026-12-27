@@ -17,8 +17,8 @@
 /* planning horaire : lignes basses, colonnes N° / Cat. / Forme / (Lieu | Literie) / Cap. figées */
 .tl.cdc{max-height:70vh;min-height:0}
 .tl.cdc .tl-row{min-height:40px;height:40px}.tl.cdc .tl-head{min-height:42px;height:42px}
-.tl.cdc .tl-name{display:grid;grid-template-columns:96px 70px 46px 34px;width:270px;flex-basis:270px;padding:0 8px;align-items:center;gap:0 4px}
-.tl.cdc.lieu .tl-name{grid-template-columns:70px 70px 46px 88px 34px;width:340px;flex-basis:340px}
+.tl.cdc .tl-name{display:grid;grid-template-columns:90px 58px 60px 34px;width:270px;flex-basis:270px;padding:0 8px;align-items:center;gap:0 4px}
+.tl.cdc.lieu .tl-name{grid-template-columns:60px 70px 62px 84px 34px;width:342px;flex-basis:342px}
 .tl.cdc .tl-name b{font-size:12px}.tl.cdc .tl-name>span{justify-self:start;font-size:11px}
 .tl.cdc .shape{width:34px;height:23px}
 .tl.cdc .cat{padding:2px 6px;border-radius:4px;color:#111}
@@ -27,8 +27,8 @@
 .tl.cdc .fl{display:inline-block;width:14px;height:10px;margin-right:4px;vertical-align:-1px}
 .tl.cdc .tl-bk.night{background:repeating-linear-gradient(45deg,#1e3a8a 0 8px,#2b4aa0 8px 16px);color:#fff;border-left:0}
 .tl.cdc .tl-row.tl-foot{position:static;min-height:28px;height:28px}
-.tl.cdc .tl-foot .tl-name{display:grid;grid-template-columns:96px 70px 80px;font-size:11px}
-.tl.cdc.lieu .tl-foot .tl-name{grid-template-columns:100px 100px 80px}
+.tl.cdc .tl-foot .tl-name{font-size:11px}
+.tl.cdc .qty{display:flex;align-items:center;gap:4px;font-weight:700}.tl.cdc .qty .shape{width:28px;height:19px;margin:0}
 .tl.cdc .tl-foot u.full{background:#fecaca;color:#991b1b}
 .tl.cdc .tl-row.total{font-weight:700;border-top:2px solid #31859c}
 
@@ -54,6 +54,5 @@
 @media (max-width:760px){
   .tl.cdc .tl-name,.tl.cdc.lieu .tl-name,.tl.cdc .tl-foot .tl-name,.tl.cdc.lieu .tl-foot .tl-name{grid-template-columns:62px 56px;width:126px;flex-basis:126px;padding:0 4px;font-size:10px}
   .tl.cdc .tl-name .x{display:none}
-  .tl.cdc .tl-foot .tl-name span:nth-child(3){display:none}
   .cdc-slot{flex-basis:100%;order:3;justify-content:flex-start}
 }

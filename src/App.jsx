@@ -1,8 +1,9 @@
 import Phone, { telTxt } from './components/Phone'
+import { numberPayments } from './numbering'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { settle,
   FLAGS, PAY, START, END, NH, NOON, ZOOM, PAS, STATUS, SORTS, TIERS, LV, ROLES, USERS0, ACTS, hh,
-  fmt, num, ar, pct, tm, tmc, durTxt, docNo, tkNo, resNo, SETTINGS0, EMPLOYEES0, tierOf, levelOf, mgNow, addDays, dayInfo, VIEWS, viewRange, mondayOf, MONTHS,
+  fmt, num, ar, pct, tm, tmc, durTxt, docNo, tkNo, resNo, durQty, SETTINGS0, EMPLOYEES0, tierOf, levelOf, mgNow, addDays, dayInfo, VIEWS, viewRange, mondayOf, MONTHS,
   totals, syncMain, bookingAmt, lineFields, newId, seedDb, migrateDb, COUNTER_ID, COUNTER_CL
 } from './data'
 import BookingModal from './components/BookingModal'
@@ -43,7 +44,7 @@ import { useCurrency, refreshRates } from './currency'
 const KEY = 'planning-therapeutes-v4'
 // Numérotation CONTINUE : le compteur ne repart jamais à zéro, seule l'année change (2026 → 2027)
 const flatCounters = (c) => {
-  const o = { tk: 0, fct: 0, res: 0 }
+  const o = { tk: 0, fct: 0, res: 0, dh: 0, dr: 0, ds: 0, dl: 0, arrh: 0, ac: 0 }
   Object.entries(c || {}).forEach(([k, v]) => {
     if (v && typeof v === 'object') { o.tk = Math.max(o.tk, v.tk || 0); o.fct = Math.max(o.fct, v.fct || 0) }   // anciens compteurs par année
     else if (k in o) o[k] = Math.max(o[k], +v || 0)
@@ -125,6 +126,8 @@ function Planning({ me, users, setUsers, onLogout }) {
     const d = withLists(withTypes(withDemo(load() || seedDb(mgNow().iso, mgNow().min), mgNow().iso)), mgNow().iso)
     return { ...d, th: withAges(d.th), clients: withAges(d.clients) }
   })
+  // N° des arrhes et des acomptes dès qu’ils sont enregistrés
+  useEffect(() => { setDb((p) => numberPayments(p)) }, [db])
   const [s, setS] = useState({
     date: mgNow().iso, mode: 'jour', view: 'sem', vs: viewRange('sem', mgNow().iso).start, pas: 60, sort: 'az', filter: 'all', panel: 'summary', tab: 'th',
     selTh: null, selCl: null, tip: null, tipR: null
@@ -377,7 +380,7 @@ function Planning({ me, users, setUsers, onLogout }) {
   }
   const mkMain = (dm) => {
     const pr = db.catalog.find((x) => x.unit === 'h') || db.catalog[0]
-    return { ...lineFields(pr, 0, db), lvl: 0, qty: Math.round((dm / 60) * 100) / 100, disc: 0, main: true }
+    return { ...lineFields(pr, 0, db), lvl: 0, qty: durQty(dm, pr.unit), disc: 0, main: true }
   }
   const patchBk = (id, fn) => setDb((p) => ({ ...p, bks: p.bks.map((x) => (x.id === id ? fn(x) : x)) }))
 
