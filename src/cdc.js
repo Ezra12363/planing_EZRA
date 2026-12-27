@@ -1,0 +1,101 @@
+// Cahier de charge « COLONNES POUR PLANNING » : SPA, location de salle, hôtel, restaurant + données de démonstration
+import { addDays, mgNow } from './data'
+
+export const CDC_CATS = {
+  SPA: [['BOX-L', 'BOX 1LIT'], ['BOX-T', 'BOX 2LITS (TWIN)'], ['BOX-C', 'BOX CHAISE'], ['COIFF', 'COIFFEUSE']],
+  Salle: [['SALLE', 'SALLE']],
+  Chambre: [['STAND', 'STANDARD'], ['CONF', 'CONFORT'], ['SUP', 'SUPERIEURE'], ['SUITE', 'SUITE'], ['FAMIL', 'FAMILIALE']],
+  Table: [['RONDE', 'RONDE'], ['CARREE 2', 'CARREE 2P'], ['CARREE 4', 'CARREE 4P'], ['RECT', 'RECTANGLE 6P'], ['SALON', 'SALON 6P'], ['BAR', 'BAR 1P']]
+}
+const PDV = { SPA: 'SPA', Salle: 'SALLE', Chambre: 'HOTEL', Table: 'RESTAURANT' }
+const TINT = { 'BOX-L': '#f6d5e8', 'BOX-T': '#e9d5f6', 'BOX-C': '#d5e6f6', COIFF: '#fde3cc', SALLE: '#dcd8fb', STAND: '#f4f1b0', CONF: '#d3efc4', SUP: '#c5e3f5', SUITE: '#e7d3f0', FAMIL: '#fbd9b8', RONDE: '#d6f0e8', 'CARREE 2': '#e2ecd0', 'CARREE 4': '#d9e4f7', RECT: '#f5e3c3', SALON: '#efd6d6', BAR: '#d8d8e8' }
+const BASE = { 'BOX-L': 50000, 'BOX-T': 90000, 'BOX-C': 35000, COIFF: 30000, SALLE: 400000, STAND: 120000, CONF: 160000, SUP: 220000, SUITE: 320000, FAMIL: 350000 }
+const catId = (code) => 'cdc-' + code
+
+export const cdcCats = () => Object.entries(CDC_CATS).flatMap(([type, list]) => list.map(([code, label]) => ({
+  id: catId(code), code, label, pdv: PDV[type], famille: type.toUpperCase(), persons: 2, adults: 2, kids: 0, color: TINT[code], perPerson: false, active: true,
+  ...Object.fromEntries(Array.from({ length: 7 }, (_, i) => [['p1_' + i, (BASE[code] || 0) + i * 10000], ['p2_' + i, (BASE[code] || 0) + i * 10000]]).flat())
+})))
+
+// [nom, catégorie, forme / literie, capacité, lieu] : l’ordre du tableau = N° d’ordre (caché)
+const RES = {
+  SPA: [['BOX-01', 'BOX-L', 'Box 1 lit', 1], ['BOX-02', 'BOX-L', 'Box 1 lit', 1], ['BOX-03', 'BOX-T', 'Box 2 lits Twin', 2], ['BOX-04', 'BOX-C', 'Box chaise', 1], ['BOX-05', 'BOX-C', 'Box chaise', 1], ['BOX-06', 'BOX-L', 'Box 1 lit', 1], ['COIFF-01', 'COIFF', 'Coiffeuse', 1], ['COIFF-02', 'COIFF', 'Coiffeuse', 1]],
+  Salle: [['SALLE ROVE', 'SALLE', 'Salle', 50], ['SALLE DAGO', 'SALLE', 'Salle', 100], ['SALLE KIRANA', 'SALLE', 'Salle', 30]],
+  Chambre: [['101', 'STAND', 'DBLE', 2], ['102', 'STAND', 'DBLE', 2], ['103', 'CONF', 'TWIN', 2], ['104', 'CONF', 'TWIN', 2], ['201', 'SUP', 'DBLE', 2], ['301', 'SUITE', 'TRIPLE', 3], ['302', 'FAMIL', '2 DBLE', 4], ['303', 'SUITE', 'TRIPLE', 3]],
+  Table: [['01', 'RONDE', 'Table ronde 4P', 4, 'RESTAURANT'], ['02', 'CARREE 2', 'Table carrée 2P', 2, 'RESTAURANT'], ['03', 'CARREE 2', 'Table carrée 2P', 2, 'RESTAURANT'], ['05', 'CARREE 4', 'Table carrée 4P', 4, 'PISCINE'], ['06', 'CARREE 4', 'Table carrée 4P', 4, 'PISCINE'], ['07', 'RECT', 'Table rectangle 6P', 6, 'PISCINE'], ['08', 'RECT', 'Table rectangle 6P', 6, 'PISCINE'], ['10', 'BAR', 'Table bar 1P', 1, 'VIP'], ['11', 'BAR', 'Table bar 1P', 1, 'VIP'], ['12', 'BAR', 'Table bar 1P', 1, 'VIP'], ['12BIS', 'SALON', 'Table salon 6P', 6, 'VIP']]
+}
+
+export const cdcRooms = () => Object.entries(RES).flatMap(([type, list]) => list.map(([n, code, form, places, lieu = ''], i) => {
+  const name = type === 'Table' ? 'Table ' + n : n
+  return { id: name, name, ord: i + 1, type, form, lieu, pdv: PDV[type], places, adults: places, kids: 0, surface: '', building: 'PRINCIPAL', floor: type === 'Chambre' ? n[0] + 'EME' : '', view: '', tv: type === 'Chambre', clim: type === 'Chambre', frigo: false, catId: catId(code), color: TINT[code], text: '#111111', active: true, hk: 'libre', note: '' }
+}))
+
+// ---------- démonstration (identifiants et tirages stables : même résultat à chaque chargement) ----------
+const NAMES = ['RAKOTO Hery', 'RABE Lalaina', 'RANDRIA Fanja', 'RAZAFY Tojo', 'RASOA Miora', 'ANDRIANINA Njaka', 'RASOLOFO Sitraka', 'RAHARISON Voahirana', 'MARTIN Claire', 'DURAND Paul', 'BLANC Philippe', 'CHARLES Maryse', 'JACQUES Mélanie', 'RAVELO Tiana', 'RAMANANA Mamy', 'PETIT Julie', 'CHEN Wei', 'SMITH John', 'RAJAONA Fara', 'HOARAU Kevin']
+const EVENTS = ['MADAGASCAR AIRLINES · séminaire', 'TELMA · formation', 'Mariage RAKOTO', 'BNI · assemblée', 'ORANGE · atelier', 'Anniversaire RABE', 'ONG Ndao · réunion', 'Lions Club · dîner', 'BOA · conférence', 'Baptême RANDRIA']
+const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
+const pick = (r, list) => list[Math.floor(r() * list.length)]
+const who = (r, max) => ({ pers: 1 + Math.floor(r() * max), tel: '034 ' + String(10 + Math.floor(r() * 89)) + ' ' + String(100 + Math.floor(r() * 899)) + ' ' + String(10 + Math.floor(r() * 89)) })
+
+// statut cohérent avec la date : passé = facturé, aujourd’hui = arrivé, futur = réservé / confirmé / option / internet
+// past : créneau terminé ; started : commencé aujourd’hui
+function state(r, day, today, price, past = day < today, started = false) {
+  if (past) return { st: 'done' }
+  if (started) return { st: 'in' }
+  const x = r()
+  if (x < 0.6) return { st: 'resa' }
+  if (x < 0.76) return { st: 'resa', arr: [{ m: 'cash', a: price, d: today }] }
+  if (x < 0.84) return { st: 'opt', optDate: addDays(today, 2) }
+  if (x < 0.89) return { st: 'opt', optDate: addDays(today, -1) }
+  return { st: 'web' }
+}
+
+export function cdcDemo(rooms, today) {
+  const r = rng(20261227), slots = [], resas = [], now = mgNow().min
+  // créneaux horaires : [ouverture, fermeture, durées possibles, pause maximale, prix]
+  const RULE = { SPA: [6, 22, [60, 60, 90, 120], 150, 50000], Table: [10, 23, [60, 90, 120], 240, 0], Salle: [7, 22, [120, 180, 240], 180, 100000] }
+  for (let o = -7; o <= 30; o++) {
+    const day = addDays(today, o)
+    for (const room of rooms.filter((x) => RULE[x.type])) {
+      const [open, close, durs, gap, price] = RULE[room.type]
+      let t = open * 60 + 30 * Math.floor(r() * 6)
+      for (let i = 0; ; i++) {
+        const dur = pick(r, durs)
+        if (t + dur > close * 60) break
+        slots.push({ id: 'cs' + o + '-' + room.id + '-' + i, room: room.id, from: day, h1: t, h2: t + dur, nights: 1, name: pick(r, room.type === 'Salle' ? EVENTS : NAMES), ...who(r, room.places), ...state(r, day, today, price, day < today || (o === 0 && t + dur <= now), o === 0 && t <= now) })
+        t += dur + 30 * Math.floor(r() * (gap / 30 + 1))
+      }
+    }
+  }
+  for (const room of rooms.filter((x) => x.type === 'Chambre')) {
+    let o = -14 + Math.floor(r() * 3)
+    for (let i = 0; o <= 60; i++) {
+      const nights = 1 + Math.floor(r() * 4), from = addDays(today, o), end = addDays(from, nights)
+      const st = end <= today ? { st: 'done' } : from <= today ? { st: 'in' } : state(r, from, today, 100000)
+      resas.push({ id: 'ch' + room.id + '-' + i, room: room.id, from, nights, name: pick(r, NAMES), ...who(r, room.places), ...st })
+      o += nights + Math.floor(r() * 3)
+    }
+  }
+  return { slots, resas }
+}
+
+// remplace les anciennes ressources par celles du cahier de charge ; les réservations déjà saisies sont conservées
+let cache = {}
+export function applyCdc(base, today) {
+  if (base.cdc) return base
+  if (cache.base === base && cache.today === today) return cache.out
+  const rooms = [...cdcRooms(), ...base.rooms.filter((x) => x.type === 'Terrain')]
+  const ids = new Set(rooms.map((x) => x.id))
+  const demo = cdcDemo(rooms, today)
+  const mine = (list) => (list || []).filter((x) => ids.has(x.room))
+  const end = (x) => addDays(x.from, x.nights)
+  const slots = mine(base.slots), resas = mine(base.resas).filter((x) => x.h1 == null)
+  // les anciennes réservations de démo (générées sans client) sont remplacées, les vôtres passent en priorité
+  const real = resas.filter((x) => x.cl), realSlots = slots.filter((x) => x.cl || x.room.startsWith('Terrain') || x.room.startsWith('Padel'))
+  const out = { ...base, cdc: 1, v3: true, rooms, cats: [...cdcCats(), ...base.cats.filter((c) => !String(c.id).startsWith('cdc-'))],
+    resas: [...real, ...demo.resas.filter((d) => !real.some((x) => x.room === d.room && x.from < end(d) && end(x) > d.from))],
+    slots: [...realSlots, ...demo.slots.filter((d) => !realSlots.some((x) => x.room === d.room && x.from === d.from && x.h1 < d.h2 && x.h2 > d.h1))],
+    archive: { resas: (base.resas || []).filter((x) => !ids.has(x.room)), slots: (base.slots || []).filter((x) => !ids.has(x.room)) } }
+  cache = { base, today, out }
+  return out
+}

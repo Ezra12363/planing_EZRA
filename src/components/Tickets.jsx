@@ -1,12 +1,14 @@
 // Listes des tickets et des factures, en lignes
-import { useState, Fragment } from 'react'
+import { useState, Fragment, useMemo } from 'react'
+import { pmsData } from './Pms'
+import { tableOf } from './Folio'
 import '../start.css'
 import PayModal from './PayModal'
 import { ar, tm, addDays, bookingAmt, settle, COUNTER_ID } from '../data'
 const fr = (d) => d.split('-').reverse().join('/').replace(/\d\d(\d\d)$/, '$1')
 const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')
-const place = (b) => (!b.table ? '—' : /^(#|BOX|Salle)/.test(b.table) ? b.table : 'TB ' + b.table)
-const pdv = (b) => (!b.table ? (b.counter ? 'COMPTOIR' : 'SPA') : b.table[0] === '#' ? 'CHAMBRE' : b.table.startsWith('BOX') ? 'SPA' : b.table.startsWith('Salle') ? 'SALLE' : 'RESTAURANT')
+const place = (b) => (!b.table ? '—' : /^(#|BOX|COIFF|Salle|Terrain|Padel)/.test(b.table) ? b.table : 'TB ' + b.table)
+const pdv = (b) => (!b.table ? (b.counter ? 'COMPTOIR' : 'SPA') : b.table[0] === '#' ? 'CHAMBRE' : /^(BOX|COIFF)/.test(b.table) ? 'SPA' : /^(Salle|Terrain|Padel)/.test(b.table) ? 'SALLE' : 'RESTAURANT')
 
 export default function Tickets({ page, db, setDb, me, today, canCA, go, onOpen, onNew, q = '' }) {
   const isF = page === 'factures'
@@ -54,7 +56,24 @@ export default function Tickets({ page, db, setDb, me, today, canCA, go, onOpen,
     const n = Math.max(db.counters.fct || 0, ...[...db.bks, ...(db.sales || [])].map((x) => +x.fct || 0)) + 1
     patch(b, { fct: n, fctYear: +today.slice(0, 4) }); setDb((d) => ({ ...d, counters: { ...d.counters, fct: n } }))
   }
-  const places = (db.pms?.rooms || []).filter((r) => r.active && r.type !== 'Terrain').map((r) => (r.type === 'Chambre' ? '#' + r.name : r.type === 'SPA' ? r.name.replace(/^Box/, 'BOX') : r.type === 'Table' ? r.name.replace('Table ', '') : r.name))
+  // destinations : chambres, box, tables et salles occupés ou réservés aujourd’hui
+  const places = useMemo(() => {
+    if (isF) return []
+    const d = pmsData(db, null, today)
+    const h = (m) => Math.floor(m / 60) + 'H' + (m % 60 ? String(m % 60).padStart(2, '0') : '')
+    const who = (r) => { const c = db.clients.find((x) => x.id === r.cl); return c ? [c.civ || (c.sex === 'F' ? 'Mme' : 'M.'), c.name].join(' ') : r.name }
+    const out = []
+    for (const r of [...(d.resas || []), ...(d.slots || [])]) {
+      const room = d.rooms.find((x) => x.id === r.room)
+      const hourly = r.h1 != null
+      if (!room || r.st === 'done' || (hourly ? r.from !== today : !(r.from <= today && today <= addDays(r.from, r.nights)))) continue
+      const to = tableOf(room)
+      const when = hourly ? 'HA ' + h(r.h1) + ' – HD ' + h(r.h2) + ' : ' + Math.round((r.h2 - r.h1) / 6) / 10 + 'H'
+        : 'DA ' + fr(r.from) + ' – DD ' + fr(addDays(r.from, r.nights)) + ' : ' + r.nights + (r.nights > 1 ? ' NTS' : ' NT')
+      out.push({ id: r.id, to, label: (room.type === 'Table' ? 'TB ' : '') + to + ' – ' + (r.pers || 1) + 'P – ' + when + ' : ' + who(r) })
+    }
+    return out.sort((a, b) => a.label.localeCompare(b.label, 'fr', { numeric: true }))
+  }, [db, today, isF])
   return (
     <main className="shop">
       <div className="row"><h2 className="grow">Gestion des {isF ? 'factures' : 'tickets'}</h2>
@@ -70,7 +89,7 @@ export default function Tickets({ page, db, setDb, me, today, canCA, go, onOpen,
         ))}
       </div>
       <div className="row"><label className="grp">Regrouper par <select value={group} onChange={(e) => setGroup(e.target.value)}><option value="">Aucun</option><option value="no">N° {isF ? 'facture' : 'ticket'}</option><option value="place">Chambre / box / table / salle</option><option value="date">Date</option><option value="by">Utilisateur</option><option value="cl">Nom client</option><option value="reste">Montant</option></select></label></div>
-      <div className="rs-scroll"><table className="lst"><thead><tr>{head.map(([k, h], i) => <th key={i} style={k ? { cursor: 'pointer' } : null} onClick={k ? () => setOrder([k, order[0] === k ? -order[1] : 1]) : undefined}>{h}{order[0] === k ? (order[1] > 0 ? ' ▲' : ' ▼') : ''}</th>)}</tr></thead><tbody>
+      <div className="rs-scroll"><table className={'lst' + (isF ? '' : ' compact')}><thead><tr>{head.map(([k, h], i) => <th key={i} style={k ? { cursor: 'pointer' } : null} onClick={k ? () => setOrder([k, order[0] === k ? -order[1] : 1]) : undefined}>{h}{order[0] === k ? (order[1] > 0 ? ' ▲' : ' ▼') : ''}</th>)}</tr></thead><tbody>
         {sorted.map((x, i) => {
           const { b, no, total, paye, reste, pays } = x
           const g = group && KEY[group](x), ac = sumOf(b.acomptes), ar_ = sumOf(b.arrhes)
@@ -86,7 +105,7 @@ export default function Tickets({ page, db, setDb, me, today, canCA, go, onOpen,
                   <td>{!b.avoir && (me.role === 'sup' || me.role === 'resp') && <button className="xs avoir" onClick={() => (ask === b.id ? avoir(b) : setAsk(b.id))}>{ask === b.id ? 'Confirmer' : 'Avoir'}</button>}</td>
                   <td><button className="xs pay" aria-label="Paiement" onClick={() => setPayId(b.id)}>💳 {pays}</button></td></>
                   : <><td><b className="orange">{money(reste)}</b></td><td><button className="xs pay" onClick={() => onOpen(b)}>Ouvrir</button> <button className="xs avoir" onClick={() => bill(b)}>À facturer</button>{' '}
-                    {b.counter && <select className="xs line" aria-label="Transférer" value="" onChange={(e) => e.target.value && patch(b, { table: e.target.value })}><option value="">À transférer…</option>{places.map((p) => <option key={p}>{p}</option>)}</select>}</td></>}
+                    {b.counter && <select className="xs line xfer" aria-label="À transférer vers" value="" onChange={(e) => { const x = places.find((q) => q.id === e.target.value); if (x) patch(b, { table: x.to }) }}><option value="">À transférer vers…</option>{places.length ? <optgroup label="À TRANSFÉRER VERS …">{places.map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}</optgroup> : <option disabled>Aucune réservation aujourd’hui</option>}</select>}</td></>}
               </tr>
             </Fragment>
           )

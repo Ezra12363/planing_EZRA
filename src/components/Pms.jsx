@@ -1,12 +1,15 @@
 // PMS : Chambres / SPA / Restaurant / Terrains / Salles, catégories, tarifs, planning, blocages, événements
 import { useState } from 'react'
 import '../start.css'
+import { FLAGS } from '../data'
+import { applyCdc } from '../cdc'
+import { Shape, Recap } from './Cdc'
+import Timeline, { ACTS } from './Timeline'
 import Folio, { PREST, COLORS, status, FRQ } from './Folio'
 import { ar, addDays } from '../data'
 
 const TYPES = ['Chambre', 'SPA', 'Table', 'Terrain', 'Salle'], PDV = ['HOTEL', 'SPA', 'RESTAURANT', 'SALLE']
-const FORMS = { Chambre: ['Double', 'Simple', 'Twin (deux lits séparés)', '1 Double + 1 petit lit', 'Double avec canapé', '2 Doubles + 2 lits', '3 Doubles', 'Quad (2 grands lits)', 'Familiale', '3 petits lits', '4 petits lits', '6 lits simples'], SPA: ['Box 1 lit', 'Box 2 lits Twin', 'Box 1 fauteuil', 'Coiffeuse'], Salle: ['Salle'], Table: ['Table'], Terrain: ['Terrain'] }
-const icon = (r) => (r.type === 'SPA' ? (/fauteuil|Coiff/.test(r.form) ? '💺' : /Twin/.test(r.form) ? '🛏️🛏️' : '🛏️') : r.type === 'Salle' ? '👥' : r.type === 'Table' ? '🍽️' : r.type === 'Terrain' ? '🎾' : /Twin|2 |Quad/.test(r.form) ? '🛏️🛏️' : '🛏️')
+const FORMS = { Chambre: ['DBLE', 'TWIN', 'TRIPLE', '2 DBLE', 'Double', 'Simple', 'Twin (deux lits séparés)', '1 Double + 1 petit lit', 'Double avec canapé', '2 Doubles + 2 lits', '3 Doubles', 'Quad (2 grands lits)', 'Familiale', '3 petits lits', '4 petits lits', '6 lits simples'], SPA: ['Box 1 lit', 'Box 2 lits Twin', 'Box chaise', 'Coiffeuse'], Salle: ['Salle'], Table: ['Table ronde 4P', 'Table carrée 2P', 'Table carrée 4P', 'Table rectangle 6P', 'Table salon 6P', 'Table bar 1P'], Terrain: ['Terrain'] }
 const ST = { libre: ['Libre propre', '#22c55e'], resa: ['Réservé (arrivée)', '#86efac'], occ: ['Occupé propre', '#fde047'], sale: ['Occupé sale', '#ef4444'], net: ['Nettoyage propre', '#8b5cf6'], blanc: ['Nettoyage léger et à blanc', '#ffffff'], day: ['Day use', '#ec4899'], tsale: ['Très sale', '#111827'] }
 const COL = [['Bleu clair', '#66b0ff'], ['Vert', '#bfff00'], ['Jaune', '#ffff00'], ['Violet', '#660066'], ['Bleu', '#006eff'], ['Marron', '#cc6600'], ['Rouge', '#ff0000']]
 const REASONS = ['Fuite d’eau', 'WC', 'Literie', 'Peinture', 'Rafraîchir', 'Climatisation', 'Chauffage', 'Clé', 'Famille', 'Privatisation', 'TV - Chaîne', 'Wifi', 'Électricité']
@@ -28,6 +31,14 @@ function seed(today) {
     rates: {}, blocks: [], events: [{ id: 'e1', name: 'NOËL', pdv: 'HOTEL', from: addDays(today, 1), to: addDays(today, 1), bg: '#fcd34d', fg: '#111111' }]
   }
 }
+
+// données PMS à jour (ressources du cahier de charge), lisibles aussi par les tickets
+export function pmsData(db, fallback, today) {
+  return applyCdc(db.pms || fallback || seeded(today), today)
+}
+// même objet à chaque rendu : la démonstration n’est générée qu’une fois
+let memo = {}
+const seeded = (today) => (memo.today === today ? memo.data : (memo = { today, data: seed(today) }).data)
 
 // formulaire générique : [clé, libellé, type ou liste de choix, obligatoire]
 function Form({ title, fields, init, onSave, onClose, onDelete }) {
@@ -51,13 +62,14 @@ function Form({ title, fields, init, onSave, onClose, onDelete }) {
 
 export default function Pms({ db, setDb, me, today, say, onOpen }) {
   const [folio, setFolio] = useState(null)
+  const [ak, setAk] = useState('spa')
   const [show, setShow] = useState({ flag: true, tel: true })
-  const [p] = useState(() => db.pms || seed(today))
-  const d = db.pms || p
+  const [p] = useState(() => db.pms || seeded(today))
+  const d = pmsData(db, p, today)
   // les données initiales sont enregistrées avant toute réservation
-  const save = (patch) => setDb((s) => ({ ...s, pms: { ...(s.pms || p), ...patch } }))
+  const save = (patch) => setDb((s) => ({ ...s, pms: { ...(s.pms || p), v3: true, cdc: 1, archive: d.archive, cats: d.cats, rooms: d.rooms, resas: d.resas, slots: d.slots, ...patch } }))
   const [tab, setTab] = useState('plan')
-  const [type, setType] = useState('Chambre')
+  const [type, setType] = useState('SPA')
   const [start, setStart] = useState(addDays(today, -1))
   const [len, setLen] = useState(7)
   const [tarif, setTarif] = useState(false)
@@ -65,7 +77,7 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
   const [dlg, setDlg] = useState(null)
   const boss = me.role !== 'emp'
   const days = Array.from({ length: len }, (_, i) => addDays(start, i))
-  const rooms = d.rooms.filter((r) => r.type === type)
+  const rooms = d.rooms.filter((r) => r.type === type).sort((a, b) => (a.ord || 999) - (b.ord || 999))
   const catOf = (id) => d.cats.find((c) => c.id === id) || {}
   const covers = (r, day) => day >= r.from && day < addDays(r.from, r.nights)
   const stateOf = (room) => {
@@ -80,7 +92,7 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
   const close = () => setDlg(null)
 
   const roomFields = (f) => [['name', 'Nom / Numéro', 'text', true], ['type', 'Type', TYPES, true], ['form', 'Forme', FORMS[f.type] || [], true], ['catId', 'Catégorie', d.cats.map((c) => [c.id, c.label]), true], ['pdv', 'Point de vente', PDV, true],
-    ['places', 'Places', 'number'], ['adults', 'Adultes max', 'number'], ['kids', 'Enfants max', 'number'], ['surface', 'Surface (m²)', 'number'], ['building', 'Bâtiment'], ['floor', 'Étage'], ['view', 'Vue', ['Jardin', 'Avenue', 'Mer']],
+    ['ord', 'N° d’ordre (caché)', 'number'], ...(f.type === 'Table' ? [['lieu', 'Lieu', ['RESTAURANT', 'PISCINE', 'VIP']]] : []), ['places', 'Places', 'number'], ['adults', 'Adultes max', 'number'], ['kids', 'Enfants max', 'number'], ['surface', 'Surface (m²)', 'number'], ['building', 'Bâtiment'], ['floor', 'Étage'], ['view', 'Vue', ['Jardin', 'Avenue', 'Mer']],
     ['hk', 'Disponibilité', Object.entries(ST).filter(([k]) => k !== 'resa').map(([k, v]) => [k, v[0]]), true], ['tv', 'TV', 'checkbox'], ['clim', 'Clim', 'checkbox'], ['frigo', 'Frigo', 'checkbox'], ['color', 'Couleur fond', 'color'], ['text', 'Couleur texte', 'color'], ['active', 'Active (à la vente)', 'checkbox'], ['note', 'Commentaire interne']]
   const catFields = [['code', 'Code', 'text', true], ['label', 'Libellé', 'text', true], ['pdv', 'Point de vente', PDV, true], ['famille', 'Famille'], ['persons', 'Personnes', 'number'], ['adults', 'Adultes', 'number'], ['kids', 'Enfants', 'number'], ['color', 'Couleur de fond', 'color'], ['perPerson', 'Tarif par personne', 'checkbox'], ['active', 'Activée', 'checkbox'],
     ...COL.flatMap(([n], i) => [['p1_' + i, n + ' · 1 pers / chambre', 'number'], ['p2_' + i, n + ' · 2 pers', 'number']])]
@@ -112,7 +124,8 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
   const editPrest = (x) => setDlg({ title: 'Prestation automatique', fields: [['name', 'Désignation', 'text', true], ['pu', 'Prix unitaire', 'number', true], ['frq', 'Fréquence', Object.entries(FRQ).map(([k, l]) => [k, k + ' · ' + l]), true], ['j1', 'Présentation sur facture à J+1', 'checkbox'], ['perPerson', 'Prix par personne', 'checkbox'], ['on', 'Coché par défaut', 'checkbox'], ['must', 'Obligatoire', 'checkbox']], init: x || { frq: 'J', perPerson: true },
     onSave: (f) => { save({ prest: x ? prest.map((y) => (y.id === x.id ? f : y)) : [...prest, { ...f, id: uid() }] }); close() }, onDelete: x && (() => { save({ prest: prest.filter((y) => y.id !== x.id) }); close() }) })
   const info = (r) => { const c = db.clients.find((x) => x.id === r.cl); return '#' + d.rooms.find((x) => x.id === r.room)?.name + ' · ' + r.pers + ' pers · ' + r.name + (c && show.flag && c.fl ? ' · ' + c.fl : '') + (c && show.tel && c.tel ? ' · ' + c.tel : '') }
-  const resa = (room, day, r) => room.type === 'Chambre' ? setFolio({ room, init: r || { from: day } }) : setDlg({ title: room.name + (r ? ' · ' + r.name + ' · ' + ar(price(room, r.from, r.nights, r.pers)) : ' · nouvelle réservation'), fields: [['name', 'Client', 'text', true], ['from', 'Arrivée', 'date', true], ['nights', 'Nuitées / jours', 'number', true], ['pers', 'Personnes', 'number', true], ['st', 'Statut', [['resa', 'Réservation'], ['in', 'Check-in (arrivé)'], ['done', 'Départ facturé']], true], ...(r ? [['recouche', 'Recouche faite aujourd’hui', 'checkbox']] : [])],
+  const resa = (room, day, r) => setFolio({ room, init: r || { from: day } })
+  const oldResa = (room, day, r) => setDlg({ title: room.name + (r ? ' · ' + r.name + ' · ' + ar(price(room, r.from, r.nights, r.pers)) : ' · nouvelle réservation'), fields: [['name', 'Client', 'text', true], ['from', 'Arrivée', 'date', true], ['nights', 'Nuitées / jours', 'number', true], ['pers', 'Personnes', 'number', true], ['st', 'Statut', [['resa', 'Réservation'], ['in', 'Check-in (arrivé)'], ['done', 'Départ facturé']], true], ...(r ? [['recouche', 'Recouche faite aujourd’hui', 'checkbox']] : [])],
     init: r ? { ...r, recouche: r.clean === today } : { room: room.id, from: day, nights: 1, pers: 1, st: 'resa' },
     onSave: ({ recouche, ...f }) => {
       const end = addDays(f.from, f.nights)
@@ -123,44 +136,81 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
       save({ resas: [...d.resas.filter((x) => x.id !== item.id), item], rooms: f.st === 'done' && r?.st !== 'done' ? d.rooms.map((x) => (x.id === room.id ? { ...x, hk: 'net' } : x)) : d.rooms }); close()
     }, onDelete: r && (() => drop('resas', r.id)) })
 
+  const [ctx, setCtx] = useState(null)
+  const openCtx = (e, room, r) => { e.preventDefault(); setCtx({ room, r, x: Math.min(e.clientX, window.innerWidth - 240), y: Math.min(e.clientY, window.innerHeight - 260) }) }
+  const putResas = (resas) => save({ resas })
+  const duplicate = ({ r, room }) => {
+    const from = addDays(r.from, r.nights)
+    if (d.resas.some((x) => x.room === room.id && x.st !== 'done' && x.from < addDays(from, r.nights) && addDays(x.from, x.nights) > from)) return say('Les dates suivantes sont déjà occupées.', 'err')
+    putResas([...d.resas, { ...r, id: uid(), from, st: 'resa', arr: [], sale: undefined, no: undefined }]); say('Réservation dupliquée à la suite.')
+  }
+  const split = ({ r }) => {
+    if (r.nights < 2 || r.st === 'in' || r.st === 'done') return say('Découpage possible avant check-in, sur 2 nuitées ou plus.', 'err')
+    const a = Math.floor(r.nights / 2)
+    putResas([...d.resas.filter((x) => x.id !== r.id), { ...r, nights: a }, { ...r, id: uid(), from: addDays(r.from, a), nights: r.nights - a, arr: [], no: undefined }])
+  }
+  const cancel = ({ r }) => { if (r.st === 'in' || r.st === 'done') return say('Impossible après le check-in.', 'err'); if ((r.arr || []).length) return say('Des arrhes existent : retirez-les d’abord dans la réservation.', 'err'); putResas(d.resas.filter((x) => x.id !== r.id)) }
+  const acts = ACTS.map((a) => ({ ...a, ...d.act?.[a.k] }))
+  const act = acts.find((a) => a.k === ak && a.on !== false) || acts.find((a) => a.on !== false) || acts[0]
+  const slots = d.slots || []
+  const clash = (s) => slots.some((x) => x.id !== s.id && x.room === s.room && x.from === s.from && x.st !== 'done' && x.h1 < s.h2 && x.h2 > s.h1) ||
+    !!blocked(s.room, s.from) || d.resas.some((x) => x.room === s.room && x.st !== 'done' && covers(x, s.from))
+  const setAct = (k, patch) => save({ act: { ...d.act, [k]: { ...d.act?.[k], ...patch } } })
   const openMenu = (e) => { e.preventDefault(); setMenu({ x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 330) }) }
   return (
     <main className="shop">
-      <div className="row"><h2 className="grow">Chambres / SPA / Salles / Terrains</h2>{[['plan', 'Planning'], ...(boss ? [['rooms', 'Liste'], ['cats', 'Catégories'], ['prest', 'Prestations auto']] : [])].map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' blue' : '')} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {(tab === 'plan' || tab === 'rooms') && <div className="row">{TYPES.map((t) => <button key={t} className={'btn' + (type === t ? ' blue' : '')} onClick={() => setType(t)}>{t} ({d.rooms.filter((r) => r.type === t).length})</button>)}</div>}
+      <div className="row"><h2 className="grow">Chambres / SPA / Salles / Terrains</h2>{[['plan', 'Planning'], ...(boss ? [['rooms', 'Liste'], ['cats', 'Catégories'], ['prest', 'Prestations auto'], ['param', 'Paramétrage']] : [])].map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' blue' : '')} onClick={() => setTab(k)}>{l}</button>)}</div>
+      {tab === 'plan' && <div className="row">{acts.filter((a) => a.on !== false).map((a) => <button key={a.k} className={'btn' + (act.k === a.k ? ' blue' : '')} onClick={() => { setAk(a.k); setType(a.type) }}>{a.label}</button>)}</div>}
+      {tab === 'rooms' && <div className="row">{TYPES.map((t) => <button key={t} className={'btn' + (type === t ? ' blue' : '')} onClick={() => setType(t)}>{t} ({d.rooms.filter((r) => r.type === t).length})</button>)}</div>}
 
-      {tab === 'plan' && <>
+      {tab === 'plan' && act.k !== 'nuit' && <Timeline act={act} db={db} today={today} slots={slots} cats={d.cats} rooms={d.rooms.filter((r) => r.type === act.type && r.active).sort((a, b) => (a.ord || 999) - (b.ord || 999))}
+        onNew={(room, from, h1) => setFolio({ room, hourly: act.price, init: { from, h1, h2: Math.min(act.close * 60, h1 + act.dur), nights: 1 } })}
+        onOpen={(room, r) => setFolio({ room, hourly: act.price, init: r })}
+        onMove={(s, room, from, h1) => { if (s.st === 'in' || s.st === 'done') return; const n = { ...s, room: room.id, from, h1, h2: h1 + s.h2 - s.h1 }; if (clash(n)) return say('Créneau occupé ou bloqué.', 'err'); save({ slots: slots.map((x) => (x.id === s.id ? n : x)) }) }} />}
+
+      {tab === 'param' && boss && <div className="rs-scroll"><table className="lst"><thead><tr>{['Activité', 'Active', 'Ouverture (h)', 'Fermeture (h)', 'Durée par défaut (min)', 'Prix par heure (Ar)', 'Ressources'].map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
+        {acts.map((a) => <tr key={a.k}><td><b>{a.label}</b></td><td><input type="checkbox" aria-label={a.label} checked={a.on !== false} onChange={(e) => setAct(a.k, { on: e.target.checked })} /></td>
+          {['open', 'close', 'dur', 'price'].map((k) => <td key={k}>{a.k === 'nuit' ? '—' : <input type="number" min="0" max={k === 'open' || k === 'close' ? 24 : undefined} aria-label={a.label + ' ' + k} defaultValue={a[k]} style={{ width: 90 }} onBlur={(e) => {
+            const v = +e.target.value
+            if ((k === 'open' && !(v >= 0 && v < a.close)) || (k === 'close' && !(v > a.open && v <= 24)) || (k === 'dur' && v < 1) || v < 0) { e.target.value = a[k]; return say('Valeur invalide.', 'err') }
+            setAct(a.k, { [k]: v })
+          }} />}</td>)}
+          <td><button className="xs pay" onClick={() => { setType(a.type); setTab('rooms') }}>{d.rooms.filter((r) => r.type === a.type).length} · gérer</button></td></tr>)}
+      </tbody></table><p>Le tarif des nuitées se règle dans « Catégories ».</p></div>}
+
+      {tab === 'plan' && act.k === 'nuit' && <>
         <div className="row"><button className="btn" onClick={() => setStart(addDays(start, -len))}>◀</button><input type="date" value={start} onChange={(e) => e.target.value && setStart(e.target.value)} /><button className="btn" onClick={() => setStart(addDays(start, len))}>▶</button>
           <button className="btn" onClick={openMenu}>☰ Vues et actions</button>{tarif && boss && <button className="btn blue" onClick={rates}>Appliquer des tarifs</button>}
           <span className="pms-leg">{Object.values(ST).map(([n, c]) => <small key={n}><i style={{ background: c }} />{n}</small>)}</span></div>
-        {type === 'Chambre' && <div className="row"><span className="pms-leg">{Object.values(COLORS).map(([n, c]) => <small key={n}><i style={{ background: c }} />{n}</small>)}</span>
+        {<div className="row"><span className="pms-leg">{Object.values(COLORS).map(([n, c]) => <small key={n}><i style={{ background: c }} />{n}</small>)}</span>
           {[['flag', 'Drapeau'], ['tel', 'N° téléphone']].map(([k, l]) => <label key={k}><input type="checkbox" checked={show[k]} onChange={(e) => setShow({ ...show, [k]: e.target.checked })} /> {l}</label>)}</div>}
-        <div className="rs-scroll"><table className="pms">
-          <thead><tr><th>{type}</th><th>Cat.</th><th>Forme</th><th>Cap.</th>{days.map((x) => <th key={x} className={x === today ? 'now' : ''} onContextMenu={openMenu}>{DAYS[wd(x)]} {dm(x)}{d.events.filter((e) => x >= e.from && x <= e.to).map((e) => <div key={e.id} style={{ background: e.bg, color: e.fg }}>{e.name}</div>)}</th>)}</tr></thead>
+        <div className="rs-scroll pms-scroll"><table className="pms cdc">
+          <thead><tr><th>N° chamb.</th><th>Cat.</th><th>Forme</th><th>Literie</th><th>Cap.</th>{days.map((x) => <th key={x} className={x === today ? 'now' : ''} onContextMenu={openMenu}>{DAYS[wd(x)]} {dm(x)}{d.events.filter((e) => x >= e.from && x <= e.to).map((e) => <div key={e.id} style={{ background: e.bg, color: e.fg }}>{e.name}</div>)}</th>)}</tr></thead>
           <tbody>{rooms.filter((r) => r.active).map((room) => {
             const c = catOf(room.catId), s = stateOf(room)
             return (
               <tr key={room.id}>
                 <th style={{ background: room.color, color: room.text }}><select aria-label={'État ' + room.name} title={ST[s][0]} className="hk" style={{ background: ST[s][1] }} value={room.hk} onChange={(e) => upsert('rooms', { ...room, hk: e.target.value })}>{Object.entries(ST).filter(([k]) => k !== 'resa').map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select> {room.name}</th>
-                <td style={{ background: c.color }}>{c.code}</td><td title={room.form}>{icon(room)}</td><td>👤 {room.places}</td>
+                <td style={{ background: c.color }}>{c.code}</td><td><Shape room={room} /></td><td>{room.form}</td><td>{room.places}P</td>
                 {days.map((x) => {
                   if (tarif) { const i = d.rates[room.catId + '|' + x] || 0; return <td key={x} style={{ background: COL[i][1], color: i === 3 || i >= 4 ? '#fff' : '#111' }}>{(+c['p1_' + i] || 0).toLocaleString('fr-FR')}</td> }
-                  const r = d.resas.find((q) => q.room === room.id && (q.st !== 'done' || room.type === 'Chambre') && covers(q, x)), b = blocked(room.id, x)
-                  const col = r ? (room.type === 'Chambre' ? COLORS[status(r, db, today)][1] : ST[r.st === 'resa' ? 'resa' : x === today ? s : 'occ'][1]) : ''
-                  return <td key={x} className="cell" style={{ background: b ? '#9ca3af' : col }} title={b ? b.reason + ' : ' + b.comment : r ? info(r) : ''} onClick={() => boss && (b ? block(b) : resa(room, x, r))}>{b ? '⛔ ' + b.reason : r ? (room.type === 'Chambre' ? info(r) : r.name) : ''}</td>
+                  const r = d.resas.find((q) => q.room === room.id && covers(q, x)), b = blocked(room.id, x)
+                  const col = r ? COLORS[status(r, db, today)][1] : ''
+                  return <td key={x} className="cell" style={{ background: b ? '#9ca3af' : col, color: r && ['paid', 'debt'].includes(status(r, db, today)) ? '#fff' : undefined }} onContextMenu={(e) => r && boss && openCtx(e, room, r)} title={b ? b.reason + ' : ' + b.comment : r ? info(r) : ''} onClick={() => boss && (b ? block(b) : resa(room, x, r))}>{b ? '⛔ ' + b.reason : r ? (() => { const c = db.clients.find((q) => q.id === r.cl); return <><b>{room.name} · {r.pers || 1} pers</b> {r.name} {show.flag && FLAGS[c?.fl] && <i className="fl" style={{ background: FLAGS[c.fl].bg }} />}{show.tel && c?.tel && <div>{c.tel}</div>}</> })() : ''}</td>
                 })}
               </tr>
             )
           })}</tbody>
-          <tfoot><tr><th colSpan="4">Disponibles</th>{days.map((x) => <th key={x}>{rooms.filter((r) => r.active && !blocked(r.id, x) && !d.resas.some((q) => q.room === r.id && q.st !== 'done' && covers(q, x))).length}</th>)}</tr>
-            {d.cats.filter((c) => rooms.some((r) => r.catId === c.id)).map((c) => <tr key={c.id}><th colSpan="4">{c.label} · ch. / pax</th>{days.map((x) => { const free = rooms.filter((r) => r.active && r.catId === c.id && !blocked(r.id, x) && !d.resas.some((q) => q.room === r.id && q.st !== 'done' && covers(q, x))); return <th key={x}>{free.length} / {free.reduce((a, r) => a + +r.places, 0)}</th> })}</tr>)}
+          <tfoot><tr><th colSpan="5">Disponibles</th>{days.map((x) => <th key={x}>{rooms.filter((r) => r.active && !blocked(r.id, x) && !d.resas.some((q) => q.room === r.id && q.st !== 'done' && covers(q, x))).length}</th>)}</tr>
+            {d.cats.filter((c) => rooms.some((r) => r.catId === c.id)).map((c) => <tr key={c.id}><th colSpan="5">{c.label} · ch. / pax</th>{days.map((x) => { const free = rooms.filter((r) => r.active && r.catId === c.id && !blocked(r.id, x) && !d.resas.some((q) => q.room === r.id && q.st !== 'done' && covers(q, x))); return <th key={x}>{free.length} / {free.reduce((a, r) => a + +r.places, 0)}</th> })}</tr>)}
           </tfoot>
         </table></div>
+        <Recap rooms={rooms.filter((r) => r.active)} cats={d.cats} />
       </>}
 
       {tab === 'rooms' && boss && <><div className="row"><span className="grow" /><button className="btn blue" onClick={() => editRoom({})}>Ajouter</button><button className="btn" onClick={multi}>Ajout multiple</button></div>
         <div className="rs-scroll"><table className="lst"><thead><tr>{['Point de vente', 'Type', 'Désignation', 'Forme', 'Disponibilité', 'Places', 'Catégorie', 'Vue', 'Statut', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead><tbody>
-          {rooms.map((r) => <tr key={r.id}><td>{r.pdv}</td><td>{r.type}</td><td><b>{r.name}</b></td><td>{icon(r)} {r.form}</td><td>{ST[stateOf(r)][0]}</td><td>{r.places}</td><td>{catOf(r.catId).label}</td><td>{r.view || '-'}</td><td>{r.active ? 'Activé' : 'Désactivé'}</td><td><button className="xs pay" onClick={() => editRoom(r)}>Modifier</button></td></tr>)}
+          {rooms.map((r) => <tr key={r.id}><td>{r.pdv}</td><td>{r.type}</td><td><b>{r.name}</b></td><td><Shape room={r} /> {r.form}</td><td>{ST[stateOf(r)][0]}</td><td>{r.places}</td><td>{catOf(r.catId).label}</td><td>{r.view || '-'}</td><td>{r.active ? 'Activé' : 'Désactivé'}</td><td><button className="xs pay" onClick={() => editRoom(r)}>Modifier</button></td></tr>)}
         </tbody></table></div></>}
 
       {tab === 'cats' && boss && <><div className="row"><span className="grow" /><button className="btn blue" onClick={() => editCat()}>Ajouter</button></div>
@@ -172,11 +222,20 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
         <div className="rs-scroll"><table className="lst"><thead><tr>{['Prestation', 'P.U', 'Frq', 'J+1', 'Par personne', 'Coché par défaut', 'Obligatoire', ''].map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
           {prest.map((x) => <tr key={x.id}><td><b>{x.name}</b></td><td>{ar(x.pu)}</td><td>{x.frq}</td>{['j1', 'perPerson', 'on', 'must'].map((k) => <td key={k}>{x[k] ? 'OUI' : 'NON'}</td>)}<td><button className="xs pay" onClick={() => editPrest(x)}>Modifier</button></td></tr>)}
         </tbody></table></div></>}
-      {folio && <Folio db={db.pms ? db : { ...db, pms: d }} setDb={setDb} me={me} today={today} say={say} {...folio} prest={prest} onClose={() => setFolio(null)} onOpen={(s) => { setFolio(null); onOpen(s) }}
-        nightPrice={(x) => price(folio.room, x, 1, folio.init.pers || 1)}
-        busy={(r) => d.resas.some((x) => x.id !== r.id && x.room === folio.room.id && x.st !== 'done' && x.from < addDays(r.from, r.nights) && addDays(x.from, x.nights) > r.from) || Array.from({ length: r.nights }, (_, i) => addDays(r.from, i)).some((x) => blocked(folio.room.id, x))}
-        onStore={(item) => setDb((s) => { const m = s.pms || d; return { ...s, pms: { ...m, resas: [...m.resas.filter((x) => x.id !== item.id), { ...item, id: item.id || uid() }], rooms: item.st === 'done' ? m.rooms.map((x) => (x.id === item.room ? { ...x, hk: 'net' } : x)) : m.rooms } } })}
-        onDelete={folio.init.id && (() => { drop('resas', folio.init.id); setFolio(null) })} />}
+      {folio && <Folio db={db.pms?.cdc ? db : { ...db, pms: d }} setDb={setDb} me={me} today={today} say={say} {...folio} prest={prest} onClose={() => setFolio(null)} onOpen={(s) => { setFolio(null); onOpen(s) }}
+        nightPrice={(x) => folio.hourly ?? price(folio.room, x, 1, folio.init.pers || 1)}
+        busy={(r) => r.h1 != null ? clash({ ...r, room: folio.room.id }) : slots.some((x) => x.room === folio.room.id && x.st !== 'done' && x.from >= r.from && x.from < addDays(r.from, r.nights)) || d.resas.some((x) => x.id !== r.id && x.room === folio.room.id && x.st !== 'done' && x.from < addDays(r.from, r.nights) && addDays(x.from, x.nights) > r.from) || Array.from({ length: r.nights }, (_, i) => addDays(r.from, i)).some((x) => blocked(folio.room.id, x))}
+        onStore={(item) => setDb((s) => { const m = s.pms?.cdc ? s.pms : d; const key = item.h1 != null ? 'slots' : 'resas'; return { ...s, pms: { ...m, [key]: [...(m[key] || []).filter((x) => x.id !== item.id), { ...item, id: item.id || uid() }], rooms: item.st === 'done' ? m.rooms.map((x) => (x.id === item.room ? { ...x, hk: 'net' } : x)) : m.rooms } } })}
+        onDelete={folio.init.id && (() => { drop(folio.init.h1 != null ? 'slots' : 'resas', folio.init.id); setFolio(null) })} />}
+      {ctx && <div className="pms-veil" onClick={() => setCtx(null)}><div className="pms-menu" style={{ left: ctx.x, top: ctx.y }}>
+        <button onClick={() => resa(ctx.room, ctx.r.from, ctx.r)}>Ouvrir la réservation</button>
+        <button onClick={() => duplicate(ctx)}>Dupliquer la réservation</button>
+        <button onClick={() => split(ctx)}>Découper</button>
+        <button onClick={() => cancel(ctx)}>Annuler la réservation</button>
+        <button onClick={() => resa(ctx.room, ctx.r.from, ctx.r)}>Faire le check-in</button>
+        <button onClick={() => resa(ctx.room, ctx.r.from, { ...ctx.r, view: 'detail' })}>Détails de pré-facturation</button>
+        <button onClick={() => resa(ctx.room, ctx.r.from, { ...ctx.r, view: 'devis' })}>Voir le devis A4</button>
+      </div></div>}
       {menu && <div className="pms-veil" onClick={() => setMenu(null)}><div className="pms-menu" style={{ left: menu.x, top: menu.y }}>
         {[[7, 'Vue hebdomadaire'], [15, 'Quinzaine'], [21, '3 semaines'], [31, 'Vue mensuelle'], [92, 'Vue trimestrielle']].map(([n, l]) => <button key={n} onClick={() => setLen(n)}>{len === n ? '● ' : ''}{l}</button>)}
         {boss && <><button onClick={() => event()}>Gérer les événements</button>{d.events.map((e) => <button key={e.id} onClick={() => event(e)}>✎ {e.name}</button>)}<button onClick={() => block()}>Gérer les blocages</button><button onClick={() => setTarif(!tarif)}>{tarif ? 'Vue planning' : 'Vue tarif'}</button></>}
