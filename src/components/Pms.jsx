@@ -210,15 +210,23 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
               <tr key={room.id}>
                 <th style={{ background: room.color, color: room.text }}><select aria-label={'État ' + room.name} title={ST[s][0]} className="hk" style={{ background: ST[s][1] }} value={room.hk} onChange={(e) => upsert('rooms', { ...room, hk: e.target.value })}>{Object.entries(ST).filter(([k]) => k !== 'resa').map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select> {room.name}</th>
                 <td style={{ background: c.color }}>{c.code}</td><td><Shape room={room} /></td><td>{room.form}</td><td>{room.places}P</td>
-                {days.map((x) => {
-                  if (tarif) { const i = d.rates[room.catId + '|' + x] || 0; return <td key={x} style={{ background: COL[i][1], color: i === 3 || i >= 4 ? '#fff' : '#111' }}>{(+c['p1_' + i] || 0).toLocaleString('fr-FR')}</td> }
-                  const r = d.resas.find((q) => q.room === room.id && covers(q, x)), b = blocked(room.id, x)
+                {days.map((x, i) => {
+                  if (tarif) { const n = d.rates[room.catId + '|' + x] || 0; return <td key={x} style={{ background: COL[n][1], color: n >= 3 ? '#fff' : '#111' }}>{(+c['p1_' + n] || 0).toLocaleString('fr-FR')}</td> }
+                  const stayOn = (day) => (blocked(room.id, day) ? null : d.resas.find((q) => q.room === room.id && covers(q, day)))
+                  const b = blocked(room.id, x), r = d.resas.find((q) => q.room === room.id && covers(q, x))
+                  const stay = stayOn(x)
+                  // un séjour = UNE seule case sur toutes ses nuits affichées
+                  if (stay && i > 0 && stayOn(days[i - 1])?.id === stay.id) return null
+                  let span = 1
+                  while (stay && i + span < days.length && stayOn(days[i + span])?.id === stay.id) span++
                   const col = r ? COLORS[status(r, db, today)][1] : ''
-                  const du = slots.filter((s) => s.room === room.id && s.from === x).sort((a, z) => a.h1 - z.h1)
+                  const dus = days.slice(i, i + span).map((day) => slots.filter((s) => s.room === room.id && s.from === day).sort((a, z) => a.h1 - z.h1))
+                  const hasDu = dus.some((l) => l.length)
+                  const before = stay && i === 0 && covers(stay, addDays(x, -1)), after = stay && i + span === days.length && covers(stay, addDays(x, span))
                   const g = r && guest(r, db), c2 = r && db.clients.find((q) => q.id === r.cl)
-                  return <td key={x} className={'cell' + (du.length ? ' has-du' : '')} style={{ background: b ? '#9ca3af' : col, color: r && ['paid', 'debt'].includes(status(r, db, today)) ? '#fff' : undefined }} onContextMenu={(e) => r && boss && openCtx(e, room, r)} title={b ? b.reason + ' : ' + b.comment : r ? info(r) : ''} onClick={() => boss && (b ? block(b) : resa(room, x, r))}>
-                    {du.map((s) => <button key={s.id} className="du" title={'Day use · ' + guest(s, db).label + ' · ' + h2(s.h1) + ' à ' + h2(s.h2)} onClick={(e) => { e.stopPropagation(); setFolio({ room, hourly: acts.find((a) => a.k === 'dayuse').price, init: s }) }}>☀ DAYUSE {h2(s.h1)}–{h2(s.h2)}</button>)}
-                    {b ? <div>⛔ {b.reason}</div> : r && <div className="who">{show.flag && FLAGS[g.fl] && <i className="fl" style={{ background: FLAGS[g.fl].bg }} />} {g.label} – {r.pers || 1}P{show.tel && c2?.tel ? ' · ' + c2.tel : ''}</div>}
+                  return <td key={x} colSpan={span} className={'cell' + (span > 1 ? ' stay' : hasDu ? ' has-du' : '')} style={{ background: b ? '#9ca3af' : col, color: r && ['paid', 'debt'].includes(status(r, db, today)) ? '#fff' : undefined }} onContextMenu={(e) => r && boss && openCtx(e, room, r)} title={b ? b.reason + ' : ' + b.comment : r ? info(r) : ''} onClick={() => boss && (b ? block(b) : resa(room, x, r))}>
+                    {hasDu && <div className="du-row" style={{ gridTemplateColumns: 'repeat(' + span + ', minmax(0, 1fr))' }}>{dus.map((l, k) => <div key={k}>{l.map((s) => <button key={s.id} className="du" title={'Day use · ' + guest(s, db).label + ' · ' + h2(s.h1) + ' à ' + h2(s.h2)} onClick={(e) => { e.stopPropagation(); setFolio({ room, hourly: acts.find((a) => a.k === 'dayuse').price, init: s }) }}>☀ DAYUSE {h2(s.h1)}–{h2(s.h2)}</button>)}</div>)}</div>}
+                    {b ? <div>⛔ {b.reason}</div> : r && <div className="who">{before && '◀ '}{show.flag && FLAGS[g.fl] && <i className="fl" style={{ background: FLAGS[g.fl].bg }} />} {g.label} – {r.pers || 1}P{r.nights > 1 ? ' · ' + r.nights + ' nuits' : ''}{show.tel && c2?.tel ? ' · ' + c2.tel : ''}{after && ' ▶'}</div>}
                   </td>
                 })}
               </tr>

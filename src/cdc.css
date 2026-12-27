@@ -40,6 +40,8 @@
 .pms.cdc tfoot th{height:26px}
 .pms.cdc .shape{width:34px;height:23px}
 .pms.cdc .cell{min-width:128px;max-width:160px}.pms.cdc .cell .who{font-size:11px;font-weight:600}
+.pms.cdc .cell.stay{max-width:none;text-align:center}
+.pms.cdc .du-row{display:grid;gap:4px}
 .pms.cdc .has-du{box-shadow:inset 4px 0 0 #db2777}
 .pms.cdc .du{display:block;width:100%;border:0;border-radius:4px;background:#db2777;color:#fff;font-size:10px;font-weight:700;padding:1px 4px;margin:1px 0;cursor:pointer;white-space:nowrap}
 .du-sw{background:#db2777}
