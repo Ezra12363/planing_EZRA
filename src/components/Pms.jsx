@@ -99,7 +99,7 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
   const [p] = useState(() => db.pms || seeded(today))
   const d = pmsData(db, p, today)
   // les données initiales sont enregistrées avant toute réservation
-  const save = (patch) => setDb((s) => ({ ...s, pms: { ...(s.pms || p), v3: true, cdc: 1, du: 1, archive: d.archive, sp: 1, cats: d.cats, rooms: d.rooms, resas: d.resas, slots: d.slots, ...patch } }))
+  const save = (patch) => setDb((s) => ({ ...s, pms: { ...(s.pms || p), v3: true, cdc: 1, du: 1, archive: d.archive, sp: 2, cats: d.cats, rooms: d.rooms, resas: d.resas, slots: d.slots, ...patch } }))
   const [tab, setTab] = useState('plan')
   const [type, setType] = useState('Chambre')
   const [date, setDate] = useState(today)
@@ -314,10 +314,10 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
         <div className="rs-scroll"><table className="lst"><thead><tr>{['Prestation', 'P.U', 'Frq', 'J+1', 'Par personne', 'Coché par défaut', 'Obligatoire', ''].map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
           {prest.map((x) => <tr key={x.id}><td><b>{x.name}</b></td><td>{ar(x.pu)}</td><td>{x.frq}</td>{['j1', 'perPerson', 'on', 'must'].map((k) => <td key={k}>{x[k] ? 'OUI' : 'NON'}</td>)}<td><button className="xs pay" onClick={() => editPrest(x)}>Modifier</button></td></tr>)}
         </tbody></table></div></>}
-      {folio && <Folio db={db.pms?.sp ? db : { ...db, pms: d }} setDb={setDb} me={me} today={today} say={say} {...folio} prest={prest} onClose={() => setFolio(null)} onOpen={(s) => { setFolio(null); onOpen(s) }}
+      {folio && <Folio db={db.pms?.sp === 2 ? db : { ...db, pms: d }} setDb={setDb} me={me} today={today} say={say} {...folio} prest={prest} onClose={() => setFolio(null)} onOpen={(s) => { setFolio(null); onOpen(s) }}
         nightPrice={(x) => folio.hourly ?? price(folio.room, x, 1, folio.init.pers || 1)}
         busy={(r) => r.h1 != null ? clash({ ...r, room: folio.room.id }) : slots.some((x) => x.st !== 'done' && overlapsNight(x, { ...r, room: folio.room.id })) || d.resas.some((x) => x.id !== r.id && x.room === folio.room.id && x.st !== 'done' && x.from < addDays(r.from, r.nights) && addDays(x.from, x.nights) > r.from) || Array.from({ length: r.nights }, (_, i) => addDays(r.from, i)).some((x) => blocked(folio.room.id, x))}
-        onStore={(item) => setDb((s) => { const m = s.pms?.sp ? s.pms : d; const key = item.h1 != null ? 'slots' : 'resas'; return { ...s, pms: { ...m, [key]: [...(m[key] || []).filter((x) => x.id !== item.id), { ...item, id: item.id || uid() }], rooms: item.st === 'done' ? m.rooms.map((x) => (x.id === item.room ? { ...x, hk: 'net' } : x)) : m.rooms } } })}
+        onStore={(item) => setDb((s) => { const m = s.pms?.sp === 2 ? s.pms : d; const key = item.h1 != null ? 'slots' : 'resas'; return { ...s, pms: { ...m, [key]: [...(m[key] || []).filter((x) => x.id !== item.id), { ...item, id: item.id || uid() }], rooms: item.st === 'done' ? m.rooms.map((x) => (x.id === item.room ? { ...x, hk: 'net' } : x)) : m.rooms } } })}
         onDelete={folio.init.id && (() => { drop(folio.init.h1 != null ? 'slots' : 'resas', folio.init.id); setFolio(null) })} />}
       {ctx && <div className="pms-veil" onClick={() => setCtx(null)}><div className="pms-menu" style={{ left: ctx.x, top: ctx.y }}>
         <button onClick={() => resa(ctx.room, ctx.r.from, ctx.r)}>Ouvrir la réservation</button>

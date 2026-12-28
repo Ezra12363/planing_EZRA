@@ -98,11 +98,13 @@ export default function Timeline({ act, rooms, slots, db, cats, today, resas, ba
             </div>
           </div>
         ))}
+        <div className="tl-feet">
         <div className="tl-row tl-foot total"><div className="tl-name"><span>DISPO</span><span /><span className="x qty">{rooms.length}</span>{extra && <span className="x" />}<span className="x">{pax(rooms)}P</span></div><div className="tl-track" style={{ width }}>{hours.map((h, i) => <span key={h} style={{ width: 60 * ppm }}><u>{free[i].size} / {pax(rooms.filter((r) => free[i].has(r.id)))}P</u></span>)}</div></div>
         {used.map((c) => { const list = rooms.filter((r) => r.catId === c.id); return (
           <div className="tl-row tl-foot" key={c.id}><div className="tl-name"><span /><span className="cat" style={{ background: c.color }}>{c.code}</span><span className="x qty" title={list.length + ' × ' + c.label}><Shape room={list[0]} />{list.length}</span>{extra && <span className="x" />}<span className="x">{pax(list)}P</span></div>
             <div className="tl-track" style={{ width }}>{hours.map((h, i) => { const ok = list.filter((r) => free[i].has(r.id)); return <span key={h} style={{ width: 60 * ppm }} title={c.label + ' · ' + h + 'H : ' + ok.length + ' libre(s), ' + pax(ok) + ' pax'}><u className={ok.length ? '' : 'full'}>{ok.length} / {pax(ok)}P</u></span> })}</div></div>
         ) })}
+        </div>
       </div>
       <Dispo rooms={rooms} cats={used} days={week.map((d) => label(d))} current={week.indexOf(date)} freeHours={freeHours} open={hours.length} />
       <p>Double-clic sur une case libre = nouvelle réservation · glisser un bloc = déplacer.</p>

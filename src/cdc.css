@@ -68,7 +68,7 @@
   .cdc-slot{flex-basis:100%;order:3;justify-content:flex-start}
 }
 .pms.cdc.serre .has-du{box-shadow:none}
-.pms.cdc.dense tfoot tr:nth-child(2) th{position:sticky;bottom:0;z-index:3;background:#fff;box-shadow:0 -2px 0 #31859c}
+
 
 .pop.vmenu{max-height:calc(100vh - 16px);overflow:auto}
 .pvbtn{white-space:nowrap}
@@ -95,3 +95,13 @@
 .tl.cdc .tl-row{flex:none}
 .tl.cdc .tl-row:not(.tl-head):not(.tl-foot){height:40px}
 .tl.cdc .tl-track{flex:none}
+
+.tl.cdc .tl-feet{flex:none;width:max-content;position:sticky;bottom:0;z-index:4;background:#fff;box-shadow:0 -2px 6px #0002}
+.pms.cdc tfoot{position:sticky;bottom:0;z-index:3;box-shadow:0 -2px 6px #0002}
+.pms.cdc tfoot th{background:#fff}
+@media (max-width:700px),(max-height:600px){.tl.cdc .tl-feet,.pms.cdc tfoot{position:static}}
+.pms.cdc tfoot,.pms.cdc tfoot tr{background:#fff}
+.pms.cdc tfoot th{background:#fff}
+.pms.cdc tbody td,.pms.cdc tbody .rsv,.pms.cdc tbody .du{position:static;z-index:auto}
+.pms.cdc{border-collapse:separate;border-spacing:0}
+.pms.cdc th,.pms.cdc td{border-width:0 1px 1px 0}

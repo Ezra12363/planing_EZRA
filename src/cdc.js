@@ -116,11 +116,11 @@ function dayUse(rooms, resas, slots, today) {
 // remplace les anciennes ressources par celles du cahier de charge ; les réservations déjà saisies sont conservées
 let cache = {}
 export function applyCdc(base, today) {
-  if (base.cdc && base.du && base.sp) return base
+  if (base.cdc && base.du && base.sp === 2) return base
   if (cache.base === base && cache.today === today) return cache.out
   const res = base.cdc ? base : migrate(base, today)
   const du = res.du ? res : { ...res, du: 1, slots: [...res.slots, ...dayUse(res.rooms, res.resas, res.slots, today)] }
-  const out = withSport(du, today)
+  const out = withMore(withSport(du, today), today)
   cache = { base, today, out }
   return out
 }
@@ -137,6 +137,33 @@ function withSport(res, today) {
   const mine = res.slots.filter((s) => !(ids.has(s.room) && String(s.id).startsWith('cs') && !s.cl))
   const demo = sportDemo(rooms, today).filter((d) => !mine.some((s) => s.room === d.room && s.from === d.from && s.h1 < d.h2 && s.h2 > d.h1))
   return { ...res, sp: 1, rooms, cats, slots: [...mine, ...demo] }
+}
+
+// démonstration « grand établissement » : assez de ressources pour remplir chaque planning et le faire défiler
+const many = (from, n, make) => Array.from({ length: n }, (_, i) => make(from + i, i))
+const two = (n) => String(n).padStart(2, '0')
+const MORE = {
+  SPA: [...many(7, 10, (n, i) => ['BOX-' + two(n), ...[['BOX-L', 'Box 1 lit', 1], ['BOX-T', 'Box 2 lits Twin', 2], ['BOX-C', 'Box chaise', 1]][i % 3]]), ...many(3, 2, (n) => ['COIFF-' + two(n), 'COIFF', 'Coiffeuse', 1])],
+  Chambre: ['105', '106', '107', '108', '202', '203', '204', '205', '206', '304', '305', '306', '401', '402', '403', '404'].map((n, i) => [n, ...[['STAND', 'DBLE', 2], ['CONF', 'TWIN', 2], ['SUP', 'DBLE', 2], ['SUITE', 'TRIPLE', 3], ['FAMIL', '2 DBLE', 4]][i % 5]]),
+  Table: ['04', '09', ...many(13, 11, (n) => String(n))].map((n, i) => [n, ...[['RONDE', 'Table ronde 4P', 4, 'RESTAURANT'], ['CARREE 2', 'Table carrée 2P', 2, 'PISCINE'], ['CARREE 4', 'Table carrée 4P', 4, 'VIP'], ['RECT', 'Table rectangle 6P', 6, 'RESTAURANT']][i % 4]]),
+  Salle: ['ZAHANA', 'RAVENSARA', 'VOANIO', 'ORCHIDEE', 'JACARANDA', 'LITCHI', 'VANILLE', 'CANNELLE', 'GIROFLE', 'ILANG', 'BAMBOU', 'PALMIER', 'RAFIA', 'SAPHIR', 'RUBIS', 'EMERAUDE'].map((n, i) => ['SALLE ' + n, 'SALLE', 'Salle', [25, 40, 60, 80, 120][i % 5]]),
+  Terrain: [...many(4, 7, (n, i) => ['TENNIS ' + n, i % 2 ? 'TEN-DUR' : 'TEN-TB', 'Tennis', 4]), ...many(4, 7, (n, i) => ['PADEL ' + n, i % 2 ? 'PAD-EXT' : 'PAD-IN', 'Padel', 4])]
+}
+
+function withMore(res, today) {
+  if (res.sp === 2) return res
+  const extra = Object.entries(MORE).flatMap(([type, list]) => list.map(([n, code, form, places, lieu = '']) => {
+    const name = type === 'Table' ? 'Table ' + n : n
+    return { id: name, name, type, form, lieu, pdv: PDV[type], places, adults: places, kids: 0, surface: '', building: 'PRINCIPAL', floor: type === 'Chambre' ? n[0] + 'EME' : '', view: '', tv: type === 'Chambre', clim: type === 'Chambre', frigo: false, catId: catId(code), color: TINT[code], text: '#111111', active: true, hk: 'libre', note: '' }
+  })).filter((x) => !res.rooms.some((y) => y.id === x.id))
+  extra.forEach((x, i) => { x.ord = 100 + i })
+  // fenêtre courte : la sauvegarde du navigateur reste légère
+  const near = (x) => x.from >= addDays(today, -7) && x.from <= addDays(today, 14)
+  const demo = cdcDemo(extra, today)
+  const resas = demo.resas.filter((x) => x.from >= addDays(today, -14) && x.from <= addDays(today, 30))
+  const slots = [...demo.slots, ...sportDemo(extra, today)].filter(near)
+  const du = dayUse(extra, resas, slots, today).filter(near)
+  return { ...res, sp: 2, rooms: [...res.rooms, ...extra], resas: [...res.resas, ...resas], slots: [...res.slots, ...slots, ...du] }
 }
 
 // blocages d'une ressource pour un jour : [début, fin, blocage] en minutes (journée entière si aucune heure)
