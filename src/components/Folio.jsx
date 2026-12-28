@@ -19,6 +19,7 @@ const rateOf = (l) => (/^(Taxe|Vignette)/i.test(l.label) ? 0 : 20)
 const htOf = (l) => Math.round(amt(l) / (1 + rateOf(l) / 100))
 
 export function status(r, db, today) {
+  if (r.st === 'done' && r.due) return 'debt'
   if (r.st === 'done') { const s = (db.sales || []).find((x) => x.id === r.sale); return s && settle(s, bookingAmt(s)).reste ? 'debt' : 'paid' }
   if (r.st === 'in') return 'in'
   if ((r.arr || []).length) return 'conf'

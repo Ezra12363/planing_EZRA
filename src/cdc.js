@@ -1,15 +1,17 @@
 // Cahier de charge « COLONNES POUR PLANNING » : SPA, location de salle, hôtel, restaurant + données de démonstration
 import { addDays, mgNow } from './data'
+import { sportDemo } from './demoSport'
 
 export const CDC_CATS = {
   SPA: [['BOX-L', 'BOX 1LIT'], ['BOX-T', 'BOX 2LITS (TWIN)'], ['BOX-C', 'BOX CHAISE'], ['COIFF', 'COIFFEUSE']],
   Salle: [['SALLE', 'SALLE']],
+  Terrain: [['TEN-TB', 'TENNIS TERRE BATTUE'], ['TEN-DUR', 'TENNIS DUR'], ['PAD-IN', 'PADEL COUVERT'], ['PAD-EXT', 'PADEL EXTÉRIEUR']],
   Chambre: [['STAND', 'STANDARD'], ['CONF', 'CONFORT'], ['SUP', 'SUPERIEURE'], ['SUITE', 'SUITE'], ['FAMIL', 'FAMILIALE']],
   Table: [['RONDE', 'RONDE'], ['CARREE 2', 'CARREE 2P'], ['CARREE 4', 'CARREE 4P'], ['RECT', 'RECTANGLE 6P'], ['SALON', 'SALON 6P'], ['BAR', 'BAR 1P']]
 }
-const PDV = { SPA: 'SPA', Salle: 'SALLE', Chambre: 'HOTEL', Table: 'RESTAURANT' }
-const TINT = { 'BOX-L': '#f6d5e8', 'BOX-T': '#e9d5f6', 'BOX-C': '#d5e6f6', COIFF: '#fde3cc', SALLE: '#dcd8fb', STAND: '#f4f1b0', CONF: '#d3efc4', SUP: '#c5e3f5', SUITE: '#e7d3f0', FAMIL: '#fbd9b8', RONDE: '#d6f0e8', 'CARREE 2': '#e2ecd0', 'CARREE 4': '#d9e4f7', RECT: '#f5e3c3', SALON: '#efd6d6', BAR: '#d8d8e8' }
-const BASE = { 'BOX-L': 50000, 'BOX-T': 90000, 'BOX-C': 35000, COIFF: 30000, SALLE: 400000, STAND: 120000, CONF: 160000, SUP: 220000, SUITE: 320000, FAMIL: 350000 }
+const PDV = { Terrain: 'HOTEL', SPA: 'SPA', Salle: 'SALLE', Chambre: 'HOTEL', Table: 'RESTAURANT' }
+const TINT = { 'TEN-TB': '#f7d9c4', 'TEN-DUR': '#cfe6f7', 'PAD-IN': '#d7f0d2', 'PAD-EXT': '#f3eab0', 'BOX-L': '#f6d5e8', 'BOX-T': '#e9d5f6', 'BOX-C': '#d5e6f6', COIFF: '#fde3cc', SALLE: '#dcd8fb', STAND: '#f4f1b0', CONF: '#d3efc4', SUP: '#c5e3f5', SUITE: '#e7d3f0', FAMIL: '#fbd9b8', RONDE: '#d6f0e8', 'CARREE 2': '#e2ecd0', 'CARREE 4': '#d9e4f7', RECT: '#f5e3c3', SALON: '#efd6d6', BAR: '#d8d8e8' }
+const BASE = { 'TEN-TB': 30000, 'TEN-DUR': 30000, 'PAD-IN': 40000, 'PAD-EXT': 35000, 'BOX-L': 50000, 'BOX-T': 90000, 'BOX-C': 35000, COIFF: 30000, SALLE: 400000, STAND: 120000, CONF: 160000, SUP: 220000, SUITE: 320000, FAMIL: 350000 }
 const catId = (code) => 'cdc-' + code
 
 export const cdcCats = () => Object.entries(CDC_CATS).flatMap(([type, list]) => list.map(([code, label]) => ({
@@ -20,7 +22,8 @@ export const cdcCats = () => Object.entries(CDC_CATS).flatMap(([type, list]) => 
 // [nom, catégorie, forme / literie, capacité, lieu] : l’ordre du tableau = N° d’ordre (caché)
 const RES = {
   SPA: [['BOX-01', 'BOX-L', 'Box 1 lit', 1], ['BOX-02', 'BOX-L', 'Box 1 lit', 1], ['BOX-03', 'BOX-T', 'Box 2 lits Twin', 2], ['BOX-04', 'BOX-C', 'Box chaise', 1], ['BOX-05', 'BOX-C', 'Box chaise', 1], ['BOX-06', 'BOX-L', 'Box 1 lit', 1], ['COIFF-01', 'COIFF', 'Coiffeuse', 1], ['COIFF-02', 'COIFF', 'Coiffeuse', 1]],
-  Salle: [['SALLE ROVE', 'SALLE', 'Salle', 50], ['SALLE DAGO', 'SALLE', 'Salle', 100], ['SALLE KIRANA', 'SALLE', 'Salle', 30]],
+  Salle: [['SALLE ROVE', 'SALLE', 'Salle', 50], ['SALLE DAGO', 'SALLE', 'Salle', 100], ['SALLE KIRANA', 'SALLE', 'Salle', 30], ['SALLE BAOBAB', 'SALLE', 'Salle', 20], ['SALLE RAVINALA', 'SALLE', 'Salle', 200], ['SALLE VIP', 'SALLE', 'Salle', 12]],
+  Terrain: [['TENNIS 1', 'TEN-TB', 'Tennis', 4], ['TENNIS 2', 'TEN-TB', 'Tennis', 4], ['TENNIS 3', 'TEN-DUR', 'Tennis', 4], ['PADEL 1', 'PAD-IN', 'Padel', 4], ['PADEL 2', 'PAD-IN', 'Padel', 4], ['PADEL 3', 'PAD-EXT', 'Padel', 4]],
   Chambre: [['101', 'STAND', 'DBLE', 2], ['102', 'STAND', 'DBLE', 2], ['103', 'CONF', 'TWIN', 2], ['104', 'CONF', 'TWIN', 2], ['201', 'SUP', 'DBLE', 2], ['301', 'SUITE', 'TRIPLE', 3], ['302', 'FAMIL', '2 DBLE', 4], ['303', 'SUITE', 'TRIPLE', 3]],
   Table: [['01', 'RONDE', 'Table ronde 4P', 4, 'RESTAURANT'], ['02', 'CARREE 2', 'Table carrée 2P', 2, 'RESTAURANT'], ['03', 'CARREE 2', 'Table carrée 2P', 2, 'RESTAURANT'], ['05', 'CARREE 4', 'Table carrée 4P', 4, 'PISCINE'], ['06', 'CARREE 4', 'Table carrée 4P', 4, 'PISCINE'], ['07', 'RECT', 'Table rectangle 6P', 6, 'PISCINE'], ['08', 'RECT', 'Table rectangle 6P', 6, 'PISCINE'], ['10', 'BAR', 'Table bar 1P', 1, 'VIP'], ['11', 'BAR', 'Table bar 1P', 1, 'VIP'], ['12', 'BAR', 'Table bar 1P', 1, 'VIP'], ['12BIS', 'SALON', 'Table salon 6P', 6, 'VIP']]
 }
@@ -44,7 +47,7 @@ function state(r, day, today, price, past = day < today, started = false) {
   if (started) return { st: 'in' }
   const x = r()
   if (x < 0.6) return { st: 'resa' }
-  if (x < 0.76) return { st: 'resa', arr: [{ m: 'cash', a: price, d: today }] }
+  if (x < 0.76) return { st: 'resa', arr: [{ m: 'cash', a: price, d: today, no: 'DÉMO' }] }
   if (x < 0.84) return { st: 'opt', optDate: addDays(today, 2) }
   if (x < 0.89) return { st: 'opt', optDate: addDays(today, -1) }
   return { st: 'web' }
@@ -53,7 +56,7 @@ function state(r, day, today, price, past = day < today, started = false) {
 export function cdcDemo(rooms, today) {
   const r = rng(20261227), slots = [], resas = [], now = mgNow().min
   // créneaux horaires : [ouverture, fermeture, durées possibles, pause maximale, prix]
-  const RULE = { SPA: [6, 22, [60, 60, 90, 120], 150, 50000], Table: [10, 23, [60, 90, 120], 240, 0], Salle: [7, 22, [120, 180, 240], 180, 100000] }
+  const RULE = { SPA: [6, 22, [60, 60, 90, 120], 150, 50000], Table: [10, 23, [60, 90, 120], 240, 0] }
   for (let o = -7; o <= 30; o++) {
     const day = addDays(today, o)
     for (const room of rooms.filter((x) => RULE[x.type])) {
@@ -113,13 +116,34 @@ function dayUse(rooms, resas, slots, today) {
 // remplace les anciennes ressources par celles du cahier de charge ; les réservations déjà saisies sont conservées
 let cache = {}
 export function applyCdc(base, today) {
-  if (base.cdc && base.du) return base
+  if (base.cdc && base.du && base.sp) return base
   if (cache.base === base && cache.today === today) return cache.out
   const res = base.cdc ? base : migrate(base, today)
-  const out = { ...res, du: 1, slots: [...res.slots, ...dayUse(res.rooms, res.resas, res.slots, today)] }
+  const du = res.du ? res : { ...res, du: 1, slots: [...res.slots, ...dayUse(res.rooms, res.resas, res.slots, today)] }
+  const out = withSport(du, today)
   cache = { base, today, out }
   return out
 }
+
+// salles supplémentaires, courts de tennis / padel et leur démonstration ; les saisies personnelles sont conservées
+function withSport(res, today) {
+  if (res.sp) return res
+  const extra = cdcRooms().filter((x) => (x.type === 'Salle' || x.type === 'Terrain') && !res.rooms.some((y) => y.id === x.id))
+  const used = new Set((res.slots || []).map((s) => s.room))
+  const rooms = [...res.rooms.filter((x) => x.id !== 'Terrain 1' || used.has(x.id)), ...extra]
+  const cats = [...res.cats, ...cdcCats().filter((c) => !res.cats.some((y) => y.id === c.id))]
+  const ids = new Set(rooms.filter((x) => x.type === 'Salle' || x.type === 'Terrain').map((x) => x.id))
+  // on retire l'ancienne démonstration des salles (identifiants « cs… », sans client)
+  const mine = res.slots.filter((s) => !(ids.has(s.room) && String(s.id).startsWith('cs') && !s.cl))
+  const demo = sportDemo(rooms, today).filter((d) => !mine.some((s) => s.room === d.room && s.from === d.from && s.h1 < d.h2 && s.h2 > d.h1))
+  return { ...res, sp: 1, rooms, cats, slots: [...mine, ...demo] }
+}
+
+// blocages d'une ressource pour un jour : [début, fin, blocage] en minutes (journée entière si aucune heure)
+const mins = (t, d) => (t ? +t.slice(0, 2) * 60 + +t.slice(3, 5) : d)
+export const blockSpans = (blocks, room, day) => (blocks || [])
+  .filter((b) => b.rooms.includes(room) && day >= b.from && day <= b.to && b.days.includes(new Date(day + 'T12:00').getDay()))
+  .map((b) => [mins(b.h1, 0), mins(b.h2, 1440), b])
 
 function migrate(base, today) {
   const rooms = [...cdcRooms(), ...base.rooms.filter((x) => x.type === 'Terrain')]

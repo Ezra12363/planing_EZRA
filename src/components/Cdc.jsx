@@ -12,6 +12,7 @@ function drawing(room) {
     if (f === '2 DBLE') return [bed(3, 19, 1), bed(26, 19, 2)]
     return bed(12, 24, 1)
   }
+  if (room.type === 'Terrain') return <><rect x="4" y="3" width="40" height="26" rx="2" className={/Padel/.test(f) ? 'w' : 'm'} /><path d={/Padel/.test(f) ? 'M24 3v26M13 3v26M35 3v26M13 16h22' : 'M24 3v26M4 9h40M4 23h40M14 9v14M34 9v14M14 16h20'} className="l" /></>
   if (/chaise/.test(f)) return <><rect x="14" y="4" width="20" height="6" rx="3" className="s" /><rect x="16" y="11" width="16" height="13" rx="4" className="m" /><rect x="11" y="13" width="4" height="10" rx="2" className="s" /><rect x="33" y="13" width="4" height="10" rx="2" className="s" /></>
   if (/Coiff/.test(f)) return <><rect x="10" y="3" width="28" height="4" rx="1" className="p" /><rect x="13" y="7" width="22" height="3" className="s" /><circle cx="24" cy="21" r="8" className="m" /><rect x="18" y="27" width="12" height="4" rx="2" className="s" /></>
   if (/Twin/.test(f)) return [bed(8, 12, 1), bed(28, 12, 2)]
