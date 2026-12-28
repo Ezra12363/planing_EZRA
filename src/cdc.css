@@ -22,7 +22,7 @@
 .tl.cdc .tl-name b{font-size:12px}.tl.cdc .tl-name>span{justify-self:start;font-size:11px}
 .tl.cdc .shape{width:34px;height:23px}
 .tl.cdc .cat{padding:2px 6px;border-radius:4px;color:#111}
-.tl.cdc .tl-bk{top:2px;bottom:2px;justify-content:center;gap:0;font-size:11px;line-height:1.3;padding:0 6px;overflow:hidden;white-space:nowrap}
+.tl.cdc .tl-bk{border:0;border-radius:10px;margin-left:2px;top:3px;bottom:3px;justify-content:center;gap:0;font-size:11px;line-height:1.3;padding:0 6px;overflow:hidden;white-space:nowrap}
 .tl.cdc .tl-bk small{font-size:9.5px}
 .tl.cdc .fl{display:inline-block;width:14px;height:10px;margin-right:4px;vertical-align:-1px}
 .tl.cdc .tl-bk.night{background:repeating-linear-gradient(45deg,#1e3a8a 0 8px,#2b4aa0 8px 16px);color:#fff;border-left:0}
@@ -33,14 +33,23 @@
 .tl.cdc .tl-row.total{font-weight:700;border-top:2px solid #31859c}
 
 /* planning des nuitées (avec day use) */
-.pms-scroll{max-height:70vh}
-.pms.cdc th,.pms.cdc td{height:38px;padding:2px 6px}
-.pms.cdc thead th{position:sticky;top:0;z-index:3}
-.pms.cdc tbody th{position:sticky;left:0;z-index:2;font-size:13px}.pms.cdc thead th:first-child{left:0;z-index:4}
-.pms.cdc tfoot th{height:26px}
+.pms-scroll{max-height:calc(100vh - 230px);min-height:420px}
+.pms.cdc th,.pms.cdc td{height:36px;padding:2px 3px}
+.pms.cdc thead{position:sticky;top:0;z-index:4}
+.pms.cdc thead th{height:22px}.pms.cdc thead .mois{font-size:14px;letter-spacing:.08em;background:#1f5f6f;color:#fff}
+.pms.cdc thead .sem{font-size:11px;background:#d7ebf1;color:#123}.pms.cdc thead .we{background:#27687a}
+.pms.cdc .ev td{height:20px;padding:1px 3px;background:#fff;cursor:pointer}.pms.cdc .ev th{font-size:11px}
+.pms.cdc .ev td div{border-radius:999px;font-size:10px;font-weight:700;line-height:16px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pms.cdc tbody th{position:sticky;left:0;z-index:2;font-size:13px}
+.pms.cdc tfoot th{height:24px}
 .pms.cdc .shape{width:34px;height:23px}
-.pms.cdc .cell{min-width:128px;max-width:160px}.pms.cdc .cell .who{font-size:11px;font-weight:600}
-.pms.cdc .cell.stay{max-width:none;text-align:center}
+.pms.cdc .cell{min-width:120px;max-width:160px}
+.pms.cdc .cell .rsv{display:block;border-radius:999px;padding:4px 10px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pms.cdc .cell .who{font-size:11px;font-weight:600}
+.pms.cdc .cell.stay{max-width:0;text-align:center}
+.pms.cdc.serre .cell{min-width:52px;max-width:52px}.pms.cdc.serre .cell.stay{max-width:0}.pms.cdc.serre .rsv{padding:3px 6px}.pms.cdc.serre .du{font-size:0;height:8px;padding:0}.pms.cdc.serre .du::after{content:'';}
+.pms.cdc.serre .jour{font-size:10px;line-height:1.2}
+.pms.cdc.dense tbody th,.pms.cdc.dense tbody td{height:26px;padding-top:1px;padding-bottom:1px}.pms.cdc.dense tbody .shape{width:24px;height:17px}.pms.cdc.dense .rsv{padding-top:2px;padding-bottom:2px}.pms.cdc.dense .du{margin:0}
 .pms.cdc .du-row{display:grid;gap:4px}
 .pms.cdc .has-du{box-shadow:inset 4px 0 0 #db2777}
 .pms.cdc .du{display:block;width:100%;border:0;border-radius:4px;background:#db2777;color:#fff;font-size:10px;font-weight:700;padding:1px 4px;margin:1px 0;cursor:pointer;white-space:nowrap}
@@ -58,3 +67,5 @@
   .tl.cdc .tl-name .x{display:none}
   .cdc-slot{flex-basis:100%;order:3;justify-content:flex-start}
 }
+.pms.cdc.serre .has-du{box-shadow:none}
+.pms.cdc.dense tfoot tr:nth-child(2) th{position:sticky;bottom:0;z-index:3;background:#fff;box-shadow:0 -2px 0 #31859c}

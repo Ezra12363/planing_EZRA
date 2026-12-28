@@ -21,6 +21,28 @@ const DAYS = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
 const wd = (d) => new Date(d + 'T12:00').getDay()
 const dm = (d) => d.slice(8) + '/' + d.slice(5, 7)
+const MONTH_NAMES = ['JANVIER', 'FÉVRIER', 'MARS', 'AVRIL', 'MAI', 'JUIN', 'JUILLET', 'AOÛT', 'SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DÉCEMBRE']
+// semaine ISO 8601 (lundi = premier jour)
+const isoWeek = (day) => {
+  const t = new Date(day + 'T00:00:00Z')
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7))
+  return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7)
+}
+// jours consécutifs regroupés (mois, semaine)
+const groups = (days, key) => days.reduce((a, x) => { const k = key(x), last = a[a.length - 1]; if (last && last.key === k) last.n++; else a.push({ key: k, first: x, n: 1 }); return a }, [])
+// évènements rangés sur des lignes sans chevauchement, 3 lignes au minimum
+const eventLanes = (events, days) => {
+  const lanes = []
+  for (const e of [...events].sort((a, b) => a.from.localeCompare(b.from))) {
+    const at = days.map((x, i) => (x >= e.from && x <= e.to ? i : -1)).filter((i) => i >= 0)
+    if (!at.length) continue
+    let lane = lanes.find((l) => at.every((i) => !l[i]))
+    if (!lane) lanes.push((lane = Array(days.length).fill(null)))
+    at.forEach((i) => { lane[i] = e })
+  }
+  while (lanes.length < 3) lanes.push(Array(days.length).fill(null))
+  return lanes
+}
 
 function seed(today) {
   const cat = (id, code, label, persons, color, base, pdv = 'HOTEL') => ({ id, code, label, pdv, famille: 'CHAMBRE DIRECTE', persons, adults: persons, kids: 0, color, perPerson: false, active: true, ...Object.fromEntries(COL.flatMap((_, i) => [['p1_' + i, base + i * 10000], ['p2_' + i, base + 50000 + i * 10000]])) })
@@ -124,7 +146,7 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
   const block = (b) => setDlg({ title: 'Blocage', fields: [['from', 'Début', 'date', true], ['to', 'Fin', 'date', true], ['room', 'Chambre', d.rooms.map((r) => [r.id, r.name]), true], ['reason', 'Raison', REASONS, true], ['comment', 'Commentaire', 'text', true]], init: b ? { ...b, room: b.rooms[0] } : { from: today, to: today },
     onSave: (f) => { if (f.to < f.from) return say('Dates invalides.', 'err'); upsert('blocks', { ...f, rooms: [f.room], days: [0, 1, 2, 3, 4, 5, 6] }); close() }, onDelete: b && (() => drop('blocks', b.id)) })
   const event = (e) => setDlg({ title: 'Événement', fields: [['name', 'Nom', 'text', true], ['pdv', 'Point de vente', PDV, true], ['from', 'Début', 'date', true], ['to', 'Fin', 'date', true], ['bg', 'Couleur de fond', 'color'], ['fg', 'Couleur du texte', 'color']], init: e || { pdv: 'HOTEL', from: today, to: today, bg: '#ef4444', fg: '#ffffff' },
-    onSave: (f) => { if (f.to < f.from) return say('Dates invalides.', 'err'); upsert('events', f); close() }, onDelete: e && (() => drop('events', e.id)) })
+    onSave: (f) => { if (f.to < f.from) return say('Dates invalides.', 'err'); upsert('events', f); close() }, onDelete: e?.id && (() => drop('events', e.id)) })
 
   const prest = d.prest || PREST
   const editPrest = (x) => setDlg({ title: 'Prestation automatique', fields: [['name', 'Désignation', 'text', true], ['pu', 'Prix unitaire', 'number', true], ['frq', 'Fréquence', Object.entries(FRQ).map(([k, l]) => [k, k + ' · ' + l]), true], ['j1', 'Présentation sur facture à J+1', 'checkbox'], ['perPerson', 'Prix par personne', 'checkbox'], ['on', 'Coché par défaut', 'checkbox'], ['must', 'Obligatoire', 'checkbox']], init: x || { frq: 'J', perPerson: true },
@@ -202,8 +224,23 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
           <span className="pms-leg">{Object.values(ST).map(([n, c]) => <small key={n}><i style={{ background: c }} />{n}</small>)}</span></div>
         {<div className="row"><span className="pms-leg">{Object.values(COLORS).map(([n, c]) => <small key={n}><i style={{ background: c }} />{n}</small>)}<small><i className="du-sw" />☀ Day use</small></span>
           {[['flag', 'Drapeau'], ['tel', 'N° téléphone']].map(([k, l]) => <label key={k}><input type="checkbox" checked={show[k]} onChange={(e) => setShow({ ...show, [k]: e.target.checked })} /> {l}</label>)}</div>}
-        <div className="rs-scroll pms-scroll"><table className="pms cdc">
-          <thead><tr><th>N° chamb.</th><th>Cat.</th><th>Forme</th><th>Literie</th><th>Cap.</th>{days.map((x) => <th key={x} className={x === today ? 'now' : ''} onContextMenu={openMenu}>{DAYS[wd(x)]} {dm(x)}{d.events.filter((e) => x >= e.from && x <= e.to).map((e) => <div key={e.id} style={{ background: e.bg, color: e.fg }}>{e.name}</div>)}</th>)}</tr></thead>
+        <div className="rs-scroll pms-scroll"><table className={'pms cdc' + (len > 15 ? ' serre' : '') + (rooms.filter((r) => r.active).length > 20 ? ' dense' : '')} style={{ minWidth: '100%' }}>
+          <thead>
+            <tr>{['N° chamb.', 'Cat.', 'Forme', 'Literie', 'Cap.'].map((h) => <th key={h} rowSpan={3}>{h}</th>)}
+              {groups(days, (x) => x.slice(0, 7)).map((m) => <th key={m.key} colSpan={m.n} className="mois">{MONTH_NAMES[+m.key.slice(5) - 1]} {m.key.slice(0, 4)}</th>)}</tr>
+            <tr>{groups(days, isoWeek).map((w) => <th key={w.first} colSpan={w.n} className="sem" title={'Semaine ' + w.key}>{w.n > 1 ? 'Semaine ' : 'S'}{w.key}</th>)}</tr>
+            <tr>{days.map((x) => <th key={x} className={'jour' + (x === today ? ' now' : wd(x) % 6 === 0 ? ' we' : '')} onContextMenu={openMenu}>{DAYS[wd(x)]} {dm(x)}</th>)}</tr>
+            {eventLanes(d.events, days).map((lane, k, all) => <tr key={k} className="ev">
+              {k === 0 && <th colSpan={5} rowSpan={all.length}>Évènements</th>}
+              {days.map((x, i) => {
+                const e = lane[i]
+                if (e && i > 0 && lane[i - 1] === e) return null
+                let span = 1
+                while (e && lane[i + span] === e) span++
+                return <td key={x} colSpan={span} onClick={() => boss && event(e || { pdv: 'HOTEL', from: x, to: x, bg: '#ef4444', fg: '#ffffff', name: '' })} title={e ? e.name + ' · ' + dm(e.from) + ' – ' + dm(e.to) : boss ? 'Ajouter un évènement le ' + dm(x) : ''}>{e && <div style={{ background: e.bg, color: e.fg }}>{e.name}</div>}</td>
+              })}
+            </tr>)}
+          </thead>
           <tbody>{rooms.filter((r) => r.active).map((room) => {
             const c = catOf(room.catId), s = stateOf(room)
             return (
@@ -224,9 +261,9 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
                   const hasDu = dus.some((l) => l.length)
                   const before = stay && i === 0 && covers(stay, addDays(x, -1)), after = stay && i + span === days.length && covers(stay, addDays(x, span))
                   const g = r && guest(r, db), c2 = r && db.clients.find((q) => q.id === r.cl)
-                  return <td key={x} colSpan={span} className={'cell' + (span > 1 ? ' stay' : hasDu ? ' has-du' : '')} style={{ background: b ? '#9ca3af' : col, color: r && ['paid', 'debt'].includes(status(r, db, today)) ? '#fff' : undefined }} onContextMenu={(e) => r && boss && openCtx(e, room, r)} title={b ? b.reason + ' : ' + b.comment : r ? info(r) : ''} onClick={() => boss && (b ? block(b) : resa(room, x, r))}>
+                  return <td key={x} colSpan={span} className={'cell' + (span > 1 ? ' stay' : hasDu ? ' has-du' : '')} onContextMenu={(e) => r && boss && openCtx(e, room, r)} title={b ? b.reason + ' : ' + b.comment : r ? info(r) : ''} onClick={() => boss && (b ? block(b) : resa(room, x, r))}>
                     {hasDu && <div className="du-row" style={{ gridTemplateColumns: 'repeat(' + span + ', minmax(0, 1fr))' }}>{dus.map((l, k) => <div key={k}>{l.map((s) => <button key={s.id} className="du" title={'Day use · ' + guest(s, db).label + ' · ' + h2(s.h1) + ' à ' + h2(s.h2)} onClick={(e) => { e.stopPropagation(); setFolio({ room, hourly: acts.find((a) => a.k === 'dayuse').price, init: s }) }}>☀ DAYUSE {h2(s.h1)}–{h2(s.h2)}</button>)}</div>)}</div>}
-                    {b ? <div>⛔ {b.reason}</div> : r && <div className="who">{before && '◀ '}{show.flag && FLAGS[g.fl] && <i className="fl" style={{ background: FLAGS[g.fl].bg }} />} {g.label} – {r.pers || 1}P{r.nights > 1 ? ' · ' + r.nights + ' nuits' : ''}{show.tel && c2?.tel ? ' · ' + c2.tel : ''}{after && ' ▶'}</div>}
+                    {b ? <div className="rsv" style={{ background: '#9ca3af' }}>⛔ {b.reason}</div> : r && <div className="rsv who" style={{ background: col, color: ['paid', 'debt'].includes(status(r, db, today)) ? '#fff' : '#111' }}>{before && '◀ '}{show.flag && FLAGS[g.fl] && <i className="fl" style={{ background: FLAGS[g.fl].bg }} />} {g.label} – {r.pers || 1}P{r.nights > 1 ? ' · ' + r.nights + ' nuits' : ''}{show.tel && c2?.tel ? ' · ' + c2.tel : ''}{after && ' ▶'}</div>}
                   </td>
                 })}
               </tr>
