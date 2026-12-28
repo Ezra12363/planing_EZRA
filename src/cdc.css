@@ -105,3 +105,14 @@
 .pms.cdc tbody td,.pms.cdc tbody .rsv,.pms.cdc tbody .du{position:static;z-index:auto}
 .pms.cdc{border-collapse:separate;border-spacing:0}
 .pms.cdc th,.pms.cdc td{border-width:0 1px 1px 0}
+.pms.cdc .ev-add{margin-left:8px;border:1px solid #fff8;background:none;color:inherit;border-radius:6px;cursor:pointer;line-height:1;padding:1px 6px}
+
+.srt{background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
+.srt i{font-style:normal;font-size:9px;margin-left:2px;opacity:.6}.srt.on i{opacity:1;color:#fde047}
+.lst .srt{font-weight:inherit}
+.tl.cdc .tl-name{grid-template-columns:84px 58px 62px 42px;width:274px;flex-basis:274px}
+.tl.cdc.lieu .tl-name{grid-template-columns:56px 68px 60px 84px 42px;width:342px;flex-basis:342px}
+.tl.cdc.lieu.etage .tl-name{grid-template-columns:52px 60px 60px 66px 46px 40px;width:360px;flex-basis:360px}
+.pms.cdc .rsv-tel{display:block;font-size:10px;font-weight:600;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pms.cdc .rsv.who{border-radius:13px}
+@media (max-width:700px){.tl.cdc .tl-name,.tl.cdc.lieu .tl-name,.tl.cdc.lieu.etage .tl-name{grid-template-columns:62px 56px;width:126px;flex-basis:126px}}

@@ -3,12 +3,13 @@ import { addDays, mondayOf, MONTHS, FLAGS, tm } from '../data'
 import { guest, blockSpans } from '../cdc'
 import { status } from './Folio'
 import { COLORS } from './slotColors'
+import { Th } from './sort'
 
 const DOW = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
 const dm = (d) => d.slice(8) + '/' + d.slice(5, 7)
 const cap = (s) => s[0].toUpperCase() + s.slice(1)
 
-export default function Period({ act, rooms, slots, resas, blocks, cats, db, today, days, onDay, onOpen }) {
+export default function Period({ act, rooms, slots, resas, blocks, cats, db, today, days, onDay, onOpen, sort, setSort }) {
   const night = act.k === 'nuit'
   const itemsOf = (room, day) => night
     ? resas.filter((r) => r.room === room.id && day >= r.from && day < addDays(r.from, r.nights))
@@ -43,7 +44,7 @@ export default function Period({ act, rooms, slots, resas, blocks, cats, db, tod
     <div className="rs-scroll prd-scroll">
       <table className={'prd' + (detail ? ' detail' : '')}>
         <thead>
-          <tr><th rowSpan={2} className="res">{night ? 'Chambre' : 'Ressource'}</th>{months.map((m) => <th key={m.k} colSpan={m.n} className="mo">{cap(MONTHS[+m.k.slice(5) - 1])} {m.k.slice(0, 4)}</th>)}</tr>
+          <tr><th rowSpan={2} className="res"><Th k="name" label={night ? 'Chambre' : 'Ressource'} sort={sort} setSort={setSort} /> <Th k="cat" label="Cat." sort={sort} setSort={setSort} /> <Th k="places" label="Pers" sort={sort} setSort={setSort} /></th>{months.map((m) => <th key={m.k} colSpan={m.n} className="mo">{cap(MONTHS[+m.k.slice(5) - 1])} {m.k.slice(0, 4)}</th>)}</tr>
           <tr>{cols.map((c) => <th key={c.key} className={c.days.includes(today) ? 'now' : ''}><button type="button" title="Voir cette journée" onClick={() => onDay(c.days.includes(today) ? today : c.days[0])}>{head(c)}</button></th>)}</tr>
         </thead>
         <tbody>

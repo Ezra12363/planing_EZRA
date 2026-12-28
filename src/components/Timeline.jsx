@@ -6,6 +6,7 @@ import { guest, nightSpan, blockSpans } from '../cdc'
 import { COLORS as C } from './slotColors'
 import { status } from './Folio'
 import { Shape, Dispo } from './Cdc'
+import { floorOf, Th } from './sort'
 
 export const ACTS = [
   { k: 'spa', label: 'SPA', type: 'SPA', open: 6, close: 22, dur: 60, price: 50000 },
@@ -17,7 +18,7 @@ export const ACTS = [
 const DAY = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
 const label = (d) => DAY[new Date(d + 'T12:00').getDay()] + '. ' + d.slice(8) + '/' + d.slice(5, 7)
 
-export default function Timeline({ act, rooms, slots, db, cats, today, resas, bar, viewBtn, date, setDate, blocks, onBlock, onNew, onOpen, onNight, onMove }) {
+export default function Timeline({ act, rooms, slots, db, cats, today, resas, bar, viewBtn, sort, setSort, date, setDate, blocks, onBlock, onNew, onOpen, onNight, onMove }) {
   const [step, setStep] = useState(60)
   const [zoom, setZoom] = useState(100)
   const [filter, setFilter] = useState('')
@@ -79,11 +80,11 @@ export default function Timeline({ act, rooms, slots, db, cats, today, resas, ba
         <div className="tl-days cdc-days">{week.map((d, i) => <button key={d} className={d === date ? 'on' : ''} onClick={() => setDate(d)}><b>{label(d)}</b><small>{slots.filter((s) => s.from === d && rooms.some((r) => r.id === s.room)).length} rés. · {rate(i)} % libre</small></button>)}</div>
       </div>
       <div className="row"><span>STATUT</span><button className={'xs ' + (filter ? 'line' : 'dark')} onClick={() => setFilter('')}>Tous</button>{Object.entries(C).map(([k, [n, c]]) => <button key={k} className={'xs ' + (filter === k ? 'dark' : 'line')} onClick={() => setFilter(k)}><i className="tl-sw" style={{ background: c }} />{n}</button>)}</div>
-      <div className={'tl cdc' + (lieu ? ' lieu' : '')} ref={ref}>
-        <div className="tl-row tl-head"><div className="tl-name"><span>{NUM[act.type]}</span><span>Cat.</span><span className="x">Forme</span>{extra && <span className="x">{extra[0]}</span>}<span className="x">Cap.</span></div><div className="tl-track" style={{ width }}>{hours.map((h) => <span key={h} style={{ width: 60 * ppm }}>{String(h).padStart(2, '0')}H<small><em>15</em><em>30</em><em>45</em></small></span>)}</div></div>
+      <div className={'tl cdc' + (lieu ? ' lieu' : '') + (hotel ? ' etage' : '')} ref={ref}>
+        <div className="tl-row tl-head"><div className="tl-name"><span><Th k="name" label={NUM[act.type]} sort={sort} setSort={setSort} /></span><span><Th k="cat" label="Cat." sort={sort} setSort={setSort} /></span><span className="x"><Th k="form" label="Forme" sort={sort} setSort={setSort} /></span>{extra && <span className="x">{extra[1] === 'lieu' ? <Th k="lieu" label="Lieu" sort={sort} setSort={setSort} /> : extra[0]}</span>}{hotel && <span className="x"><Th k="floor" label="Étage" sort={sort} setSort={setSort} /></span>}<span className="x"><Th k="places" label="Pers" sort={sort} setSort={setSort} /></span></div><div className="tl-track" style={{ width }}>{hours.map((h) => <span key={h} style={{ width: 60 * ppm }}>{String(h).padStart(2, '0')}H<small><em>15</em><em>30</em><em>45</em></small></span>)}</div></div>
         {rooms.map((room) => (
           <div className="tl-row" key={room.id}>
-            <div className="tl-name"><b>{act.type === 'Table' ? room.name.replace('Table ', '') : room.name}</b><span className="cat" style={{ background: catOf(room.catId).color }}>{catOf(room.catId).code}</span><span className="x"><Shape room={room} /></span>{extra && <span className="x">{room[extra[1]]}</span>}<span className="x">{room.places}P</span></div>
+            <div className="tl-name"><b>{act.type === 'Table' ? room.name.replace('Table ', '') : room.name}</b><span className="cat" style={{ background: catOf(room.catId).color }}>{catOf(room.catId).code}</span><span className="x"><Shape room={room} /></span>{extra && <span className="x">{room[extra[1]]}</span>}{hotel && <span className="x">{floorOf(room)}</span>}<span className="x">{room.places}P</span></div>
             <div className="tl-track" style={{ width, backgroundSize: 15 * ppm + 'px 100%' }} onDoubleClick={(e) => e.target === e.currentTarget && onNew(room, date, at(e, e.currentTarget))}
               onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const [id, off] = e.dataTransfer.getData('text').split('|'); const s = slots.find((x) => x.id === id); if (s) onMove(s, room, date, at({ clientX: e.clientX - +off }, e.currentTarget)) }}>
               {live && <i className="tl-now" style={{ left: (now.min - act.open * 60) * ppm }} />}
@@ -99,9 +100,9 @@ export default function Timeline({ act, rooms, slots, db, cats, today, resas, ba
           </div>
         ))}
         <div className="tl-feet">
-        <div className="tl-row tl-foot total"><div className="tl-name"><span>DISPO</span><span /><span className="x qty">{rooms.length}</span>{extra && <span className="x" />}<span className="x">{pax(rooms)}P</span></div><div className="tl-track" style={{ width }}>{hours.map((h, i) => <span key={h} style={{ width: 60 * ppm }}><u>{free[i].size} / {pax(rooms.filter((r) => free[i].has(r.id)))}P</u></span>)}</div></div>
+        <div className="tl-row tl-foot total"><div className="tl-name"><span>DISPO</span><span /><span className="x qty">{rooms.length}</span>{extra && <span className="x" />}{hotel && <span className="x" />}<span className="x">{pax(rooms)}P</span></div><div className="tl-track" style={{ width }}>{hours.map((h, i) => <span key={h} style={{ width: 60 * ppm }}><u>{free[i].size} / {pax(rooms.filter((r) => free[i].has(r.id)))}P</u></span>)}</div></div>
         {used.map((c) => { const list = rooms.filter((r) => r.catId === c.id); return (
-          <div className="tl-row tl-foot" key={c.id}><div className="tl-name"><span /><span className="cat" style={{ background: c.color }}>{c.code}</span><span className="x qty" title={list.length + ' × ' + c.label}><Shape room={list[0]} />{list.length}</span>{extra && <span className="x" />}<span className="x">{pax(list)}P</span></div>
+          <div className="tl-row tl-foot" key={c.id}><div className="tl-name"><span /><span className="cat" style={{ background: c.color }}>{c.code}</span><span className="x qty" title={list.length + ' × ' + c.label}><Shape room={list[0]} />{list.length}</span>{extra && <span className="x" />}{hotel && <span className="x" />}<span className="x">{pax(list)}P</span></div>
             <div className="tl-track" style={{ width }}>{hours.map((h, i) => { const ok = list.filter((r) => free[i].has(r.id)); return <span key={h} style={{ width: 60 * ppm }} title={c.label + ' · ' + h + 'H : ' + ok.length + ' libre(s), ' + pax(ok) + ' pax'}><u className={ok.length ? '' : 'full'}>{ok.length} / {pax(ok)}P</u></span> })}</div></div>
         ) })}
         </div>
