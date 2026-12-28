@@ -10,7 +10,7 @@ const DOW = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
 const dm = (d) => d.slice(8) + '/' + d.slice(5, 7)
 const cap = (s) => s[0].toUpperCase() + s.slice(1)
 
-export default function Period({ act, rooms, slots, resas, blocks, cats, db, today, days, onDay, onOpen, sort, setSort }) {
+export default function Period({ act, rooms, slots, resas, blocks, cats, db, today, days, onDay, onOpen, ix, sort, setSort }) {
   const night = act.k === 'nuit'
   const itemsOf = (room, day) => night
     ? resasOf(resas, room.id).filter((r) => day >= r.from && day < addDays(r.from, r.nights))
@@ -59,13 +59,13 @@ export default function Period({ act, rooms, slots, resas, blocks, cats, db, tod
                 }
                 const day = c.key
                 return (
-                  <td key={c.key} onClick={() => onDay(day)}>
+                  <td key={c.key} data-room={room.id} data-day={day} onClick={() => onDay(day)}>
                     {blockSpans(blocks, room.id, day).map(([a, b, k]) => <div key={k.id} className="chip blk" title={k.reason + ' · ' + k.comment}>⛔ {detail ? k.reason : ''}</div>)}
                     {itemsOf(room, day).map((x) => {
                       const st = status(x, db, today), g = who(x), time = night ? '' : tm(x.h1)
                       return (
                         <button type="button" key={x.id} className="chip" style={{ background: COLORS[st][1], color: st === 'paid' ? '#fff' : '#1f2937' }}
-                          title={g.label + ' · ' + (x.pers || 1) + 'P' + (night ? '' : ' · ' + tm(x.h1) + ' – ' + tm(x.h2)) + ' · ' + COLORS[st][0]}
+                          aria-label={g.label} {...ix.bind(x, room)}
                           onClick={(e) => { e.stopPropagation(); onOpen(room, x) }}>
                           {detail ? <>{time && <em>{time}</em>} {FLAGS[g.fl] && <i className="fl" style={{ background: FLAGS[g.fl].bg }} />}{g.label}</> : night ? '●' : time.slice(0, 2) + 'h'}
                         </button>

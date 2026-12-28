@@ -19,7 +19,7 @@ export const ACTS = [
 const DAY = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
 const label = (d) => DAY[new Date(d + 'T12:00').getDay()] + '. ' + d.slice(8) + '/' + d.slice(5, 7)
 
-export default function Timeline({ act, rooms, slots, db, cats, today, resas, bar, viewBtn, sort, setSort, date, setDate, blocks, onBlock, onNew, onOpen, onNight, onMove }) {
+export default function Timeline({ act, rooms, slots, db, cats, today, resas, bar, ix, viewBtn, sort, setSort, date, setDate, blocks, onBlock, onNew, onOpen, onNight }) {
   const [step, setStep] = useState(60)
   const [zoom, setZoom] = useState(100)
   const [filter, setFilter] = useState('')
@@ -85,16 +85,18 @@ export default function Timeline({ act, rooms, slots, db, cats, today, resas, ba
         {rooms.map((room) => (
           <div className="tl-row" key={room.id}>
             <div className="tl-name"><b>{act.type === 'Table' ? room.name.replace('Table ', '') : room.name}</b><span className="cat" style={{ background: catOf(room.catId).color }}>{catOf(room.catId).code}</span><span className="x"><Shape room={room} /></span>{extra && <span className="x">{room[extra[1]]}</span>}{hotel && <span className="x">{floorOf(room)}</span>}<span className="x">{room.places}P</span></div>
-            <div className="tl-track" style={{ width, backgroundSize: 15 * ppm + 'px 100%' }} onDoubleClick={(e) => e.target === e.currentTarget && onNew(room, date, at(e, e.currentTarget))}
-              onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const [id, off] = e.dataTransfer.getData('text').split('|'); const s = slots.find((x) => x.id === id); if (s) onMove(s, room, date, at({ clientX: e.clientX - +off }, e.currentTarget)) }}>
+            <div className="tl-track" style={{ width, backgroundSize: 15 * ppm + 'px 100%' }} onDoubleClick={(e) => e.target === e.currentTarget && onNew(room, date, at(e, e.currentTarget))} data-room={room.id} data-open={act.open * 60} data-close={act.close * 60} data-step={step === 60 ? 15 : step}>
               {live && <i className="tl-now" style={{ left: (now.min - act.open * 60) * ppm }} />}
               {blockSpans(blocks, room.id, date).map(([x, y, k]) => { const a = Math.max(x, act.open * 60), b = Math.min(y, act.close * 60); return b > a && <button key={k.id} className="tl-bk blocked" style={{ left: (a - act.open * 60) * ppm, width: (b - a) * ppm }} title={k.reason + ' · ' + k.comment} onClick={() => onBlock(k)}><b>⛔ {k.reason}</b><small>{k.comment}</small></button> })}
               {nights(room, date).map(({ r, span }) => { const a = Math.max(span[0], act.open * 60), b = Math.min(span[1], act.close * 60); return b > a && <button key={r.id} className="tl-bk night" style={{ left: (a - act.open * 60) * ppm, width: (b - a) * ppm }} title={'Nuitée · ' + guest(r, db).label} onClick={() => onNight(room, r)}><b>🌙 NUITÉE · {guest(r, db).label}</b></button> })}
-              {slotsAt(slots, room.id, date).filter((s) => (!filter || status(s, db, today) === filter)).map((s) => {
+              {slotsAt(slots, room.id, date).filter((s) => (!filter || status(s, db, today) === filter)).map((old) => {
+                // pendant le glissement, le bloc montre déjà sa nouvelle durée / heure
+                const dragging = ix.preview?.id === old.id
+                const s = dragging ? { ...old, ...ix.preview.next, room: old.room } : old
                 const st = status(s, db, today)
                 const g = guest(s, db), who = g.label + ' – ' + s.pers + 'P'
-                return <button key={s.id} className="tl-bk" draggable={s.st !== 'in' && s.st !== 'done'} onDragStart={(e) => e.dataTransfer.setData('text', s.id + '|' + (e.clientX - e.currentTarget.getBoundingClientRect().left))} onClick={() => onOpen(room, s)} title={who + ' · ' + tm(s.h1) + ' – ' + tm(s.h2)}
-                  style={{ left: (s.h1 - act.open * 60) * ppm, width: (s.h2 - s.h1) * ppm, background: C[st][1], color: st === 'paid' ? '#fff' : '#1f2937' }}><b>{FLAGS[g.fl] && <i className="fl" style={{ background: FLAGS[g.fl].bg }} />}{who}</b><small>{tm(s.h1)} – {tm(s.h2)}</small></button>
+                return <button key={s.id} className={'tl-bk' + (dragging ? ' dragging' : '')} {...ix.bind(old, room)} onClick={() => onOpen(room, old)} aria-label={who + ' · ' + tm(s.h1) + ' – ' + tm(s.h2)}
+                  style={{ left: (s.h1 - act.open * 60) * ppm, width: (s.h2 - s.h1) * ppm, background: C[st][1], color: st === 'paid' ? '#fff' : '#1f2937' }}><b>{FLAGS[g.fl] && <i className="fl" style={{ background: FLAGS[g.fl].bg }} />}{who}</b><small>{tm(s.h1)} – {tm(s.h2)}</small>{ix.handles(old, room)}</button>
               })}
             </div>
           </div>
@@ -108,7 +110,7 @@ export default function Timeline({ act, rooms, slots, db, cats, today, resas, ba
         </div>
       </div>
       <Dispo rooms={rooms} cats={used} days={week.map((d) => label(d))} current={week.indexOf(date)} freeHours={freeHours} open={hours.length} />
-      <p>Double-clic sur une case libre = nouvelle réservation · glisser un bloc = déplacer.</p>
+      <p>Survol = détails et boutons · glisser = déplacer · tirer un bord = prolonger ou réduire · double-clic sur une case libre = nouvelle réservation.</p>
     </>
   )
 }
