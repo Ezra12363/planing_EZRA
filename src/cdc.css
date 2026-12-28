@@ -33,7 +33,7 @@
 .tl.cdc .tl-row.total{font-weight:700;border-top:2px solid #31859c}
 
 /* planning des nuitées (avec day use) */
-.pms-scroll{max-height:calc(100vh - 230px);min-height:420px}
+.pms-scroll{max-height:calc(100vh - 230px);min-height:0}
 .pms.cdc th,.pms.cdc td{height:36px;padding:2px 3px}
 .pms.cdc thead{position:sticky;top:0;z-index:4}
 .pms.cdc thead th{height:22px}.pms.cdc thead .mois{font-size:14px;letter-spacing:.08em;background:#1f5f6f;color:#fff}
@@ -73,7 +73,7 @@
 .pop.vmenu{max-height:calc(100vh - 16px);overflow:auto}
 .pvbtn{white-space:nowrap}
 .tl.cdc .tl-bk.blocked{background:#9ca3af;color:#111}
-.prd-scroll{max-height:calc(100vh - 230px);min-height:360px}
+.prd-scroll{max-height:calc(100vh - 230px);min-height:0}
 .prd{border-collapse:separate;border-spacing:0;width:100%;font-size:11px}
 .prd th,.prd td{border-right:1px solid #dbe5e0;border-bottom:1px solid #dbe5e0;padding:3px;text-align:center;vertical-align:top;min-width:34px}
 .prd thead{position:sticky;top:0;z-index:3}.prd thead th{background:#31859c;color:#fff}.prd thead .mo{background:#1f5f6f;font-size:12px}
@@ -90,3 +90,8 @@
 .tl-line .tl-days{flex:1;min-width:0;margin:0}
 .tl-line .pvbtn{flex:none;min-width:130px}
 @media (max-width:700px){.tl-line{flex-wrap:wrap}.tl-line .tl-days{flex-basis:100%}}
+
+.tl.cdc{display:flex;flex-direction:column;max-height:none}
+.tl.cdc .tl-row{flex:none}
+.tl.cdc .tl-row:not(.tl-head):not(.tl-foot){height:40px}
+.tl.cdc .tl-track{flex:none}

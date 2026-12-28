@@ -1,5 +1,5 @@
 // Planning heure par heure (même présentation que le planning des thérapeutes)
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { addDays, mgNow, tm, FLAGS } from '../data'
 import { guest, nightSpan, blockSpans } from '../cdc'
@@ -22,13 +22,33 @@ export default function Timeline({ act, rooms, slots, db, cats, today, resas, ba
   const [zoom, setZoom] = useState(100)
   const [filter, setFilter] = useState('')
   const ref = useRef(null)
-  const ppm = (100 * zoom) / 100 / 60
   const hours = Array.from({ length: act.close - act.open }, (_, i) => act.open + i)
+  // à 100 % les heures remplissent exactement la largeur ; sur petit écran elles gardent 45 px et défilent
+  const [fit, setFit] = useState(100 / 60)
+  const ppm = (fit * zoom) / 100
+  useLayoutEffect(() => {
+    const el = ref.current
+    const size = () => {
+      const name = el.querySelector('.tl-name')
+      if (name && el.clientWidth) setFit(Math.max(0.75, (el.clientWidth - name.offsetWidth - 3) / (hours.length * 60)))
+      // hauteur : tout l'espace jusqu'au bas de l'écran, le reste défile à l'intérieur
+      let top = 0
+      for (let n = el; n; n = n.offsetParent) top += n.offsetTop
+      const ui = parseFloat(getComputedStyle(el.closest('.app') || el).zoom) || 1   // l'application est mise à l'échelle
+      el.style.maxHeight = Math.max(380, window.innerHeight / ui - top - 12) + 'px'   // pas de vide : la hauteur suit les lignes, puis défile
+    }
+    size()
+    const ro = new ResizeObserver(size)
+    ro.observe(el)
+    ro.observe(document.body)
+    window.addEventListener('resize', size)
+    return () => { ro.disconnect(); window.removeEventListener('resize', size) }
+  }, [hours.length, act.type])
   const width = hours.length * 60 * ppm
   const now = mgNow()
   const live = date === now.iso && now.min >= act.open * 60 && now.min <= act.close * 60
   const day = slots.filter((s) => s.from === date && rooms.some((r) => r.id === s.room))
-  useEffect(() => { if (ref.current && live) ref.current.scrollLeft = Math.max(0, (now.min - 90 - act.open * 60) * ppm) }, [act.k, date, zoom, now.min])
+  useEffect(() => { if (ref.current && live) ref.current.scrollLeft = Math.max(0, (now.min - 90 - act.open * 60) * ppm) }, [act.k, date, zoom, now.min, fit])
   const at = (e, el) => Math.max(act.open * 60, Math.floor((act.open * 60 + (e.clientX - el.getBoundingClientRect().left) / ppm) / step) * step)
   const monday = addDays(date, -((new Date(date + 'T12:00').getDay() + 6) % 7))
   // colonne supplémentaire : lieu (restaurant) ou literie (hôtel)
@@ -50,7 +70,7 @@ export default function Timeline({ act, rooms, slots, db, cats, today, resas, ba
   const tools = (
     <div className="cdc-tools"><button className="btn" aria-label="Jour précédent" onClick={() => setDate(addDays(date, -1))}>‹</button><button className="btn" onClick={() => setDate(today)}>Aujourd’hui</button><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /><button className="btn" aria-label="Jour suivant" onClick={() => setDate(addDays(date, 1))}>›</button>
       <span>PAS</span>{[60, 15, 5, 1].map((s) => <button key={s} className={'btn' + (step === s ? ' blue' : '')} onClick={() => setStep(s)}>{s === 60 ? '1 h' : s + ' min'}</button>)}
-      <input type="range" aria-label="Zoom" title={'Zoom ' + zoom + ' %'} min="60" max="300" step="20" value={zoom} onChange={(e) => setZoom(+e.target.value)} /><span>{zoom} %</span></div>
+      <input type="range" aria-label="Zoom" title={'Zoom ' + zoom + ' %'} min="100" max="300" step="20" value={zoom} onChange={(e) => setZoom(+e.target.value)} /><span>{zoom} %</span></div>
   )
   return (
     <>
