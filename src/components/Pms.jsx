@@ -1,6 +1,7 @@
 // PMS : Chambres / SPA / Restaurant / Terrains / Salles, catégories, tarifs, planning, blocages, événements
 import { useState } from 'react'
 import Period from './Period'
+import { slotsAt, resasOf } from '../lookup'
 import { sortRooms, floorOf, Th } from './sort'
 import { ViewMenu } from './Pops'
 import { VIEWS, viewRange } from '../data'
@@ -277,15 +278,15 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
                 <td style={{ background: c.color }}>{c.code}</td><td><Shape room={room} /></td><td>{room.form}</td><td>{floorOf(room)}</td><td>{room.places}P</td>
                 {days.map((x, i) => {
                   if (tarif) { const n = d.rates[room.catId + '|' + x] || 0; return <td key={x} style={{ background: COL[n][1], color: n >= 3 ? '#fff' : '#111' }}>{(+c['p1_' + n] || 0).toLocaleString('fr-FR')}</td> }
-                  const stayOn = (day) => (blocked(room.id, day) ? null : d.resas.find((q) => q.room === room.id && covers(q, day)))
-                  const b = blocked(room.id, x), r = d.resas.find((q) => q.room === room.id && covers(q, x))
+                  const stayOn = (day) => (blocked(room.id, day) ? null : resasOf(d.resas, room.id).find((q) => covers(q, day)))
+                  const b = blocked(room.id, x), r = resasOf(d.resas, room.id).find((q) => covers(q, x))
                   const stay = stayOn(x)
                   // un séjour = UNE seule case sur toutes ses nuits affichées
                   if (stay && i > 0 && stayOn(days[i - 1])?.id === stay.id) return null
                   let span = 1
                   while (stay && i + span < days.length && stayOn(days[i + span])?.id === stay.id) span++
                   const col = r ? COLORS[status(r, db, today)][1] : ''
-                  const dus = days.slice(i, i + span).map((day) => slots.filter((s) => s.room === room.id && s.from === day).sort((a, z) => a.h1 - z.h1))
+                  const dus = days.slice(i, i + span).map((day) => [...slotsAt(slots, room.id, day)].sort((a, z) => a.h1 - z.h1))
                   const hasDu = dus.some((l) => l.length)
                   const before = stay && i === 0 && covers(stay, addDays(x, -1)), after = stay && i + span === days.length && covers(stay, addDays(x, span))
                   const g = r && guest(r, db), c2 = r && db.clients.find((q) => q.id === r.cl)
@@ -297,8 +298,8 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
               </tr>
             )
           })}</tbody>
-          <tfoot><tr><th colSpan="6">☀ Day use</th>{days.map((x) => <th key={x}>{slots.filter((s) => s.from === x && rooms.some((r) => r.id === s.room)).length}</th>)}</tr><tr><th colSpan="6">Disponibles (nuitée)</th>{days.map((x) => <th key={x}>{rooms.filter((r) => r.active && !blocked(r.id, x) && !d.resas.some((q) => q.room === r.id && q.st !== 'done' && covers(q, x))).length}</th>)}</tr>
-            {d.cats.filter((c) => rooms.some((r) => r.catId === c.id)).map((c) => <tr key={c.id}><th colSpan="6">{c.label} · ch. / pax</th>{days.map((x) => { const free = rooms.filter((r) => r.active && r.catId === c.id && !blocked(r.id, x) && !d.resas.some((q) => q.room === r.id && q.st !== 'done' && covers(q, x))); return <th key={x}>{free.length} / {free.reduce((a, r) => a + +r.places, 0)}</th> })}</tr>)}
+          <tfoot><tr><th colSpan="6">☀ Day use</th>{days.map((x) => <th key={x}>{rooms.reduce((a, r) => a + slotsAt(slots, r.id, x).length, 0)}</th>)}</tr><tr><th colSpan="6">Disponibles (nuitée)</th>{days.map((x) => <th key={x}>{rooms.filter((r) => r.active && !blocked(r.id, x) && !resasOf(d.resas, r.id).some((q) => q.st !== 'done' && covers(q, x))).length}</th>)}</tr>
+            {d.cats.filter((c) => rooms.some((r) => r.catId === c.id)).map((c) => <tr key={c.id}><th colSpan="6">{c.label} · ch. / pax</th>{days.map((x) => { const free = rooms.filter((r) => r.active && r.catId === c.id && !blocked(r.id, x) && !resasOf(d.resas, r.id).some((q) => q.st !== 'done' && covers(q, x))); return <th key={x}>{free.length} / {free.reduce((a, r) => a + +r.places, 0)}</th> })}</tr>)}
           </tfoot>
         </table></div>
         <Recap rooms={rooms.filter((r) => r.active)} cats={d.cats} />

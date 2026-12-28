@@ -4,6 +4,7 @@ import { guest, blockSpans } from '../cdc'
 import { status } from './Folio'
 import { COLORS } from './slotColors'
 import { Th } from './sort'
+import { slotsAt, resasOf } from '../lookup'
 
 const DOW = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
 const dm = (d) => d.slice(8) + '/' + d.slice(5, 7)
@@ -12,8 +13,8 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1)
 export default function Period({ act, rooms, slots, resas, blocks, cats, db, today, days, onDay, onOpen, sort, setSort }) {
   const night = act.k === 'nuit'
   const itemsOf = (room, day) => night
-    ? resas.filter((r) => r.room === room.id && day >= r.from && day < addDays(r.from, r.nights))
-    : slots.filter((s) => s.room === room.id && s.from === day).sort((a, b) => a.h1 - b.h1)
+    ? resasOf(resas, room.id).filter((r) => day >= r.from && day < addDays(r.from, r.nights))
+    : [...slotsAt(slots, room.id, day)].sort((a, b) => a.h1 - b.h1)
   // colonnes : un jour, puis une semaine (trimestre), puis un mois (semestre, année)
   const unit = days.length <= 31 ? 'day' : days.length <= 92 ? 'week' : 'month'
   const cols = []

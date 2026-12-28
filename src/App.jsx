@@ -26,7 +26,7 @@ import { fillDb, fillUsers } from './demoFill'
 import Portal from './components/Portal'
 import Home from './components/Home'
 import Gestion from './components/Gestion'
-import Pms from './components/Pms'
+import Pms , { pmsData } from './components/Pms'
 import BoxBoard from './components/BoxBoard'
 import Tickets from './components/Tickets'
 import TablePlan from './components/TablePlan'
@@ -128,6 +128,11 @@ function Planning({ me, users, setUsers, onLogout }) {
   })
   // N° des arrhes et des acomptes dès qu’ils sont enregistrés
   useEffect(() => { setDb((p) => numberPayments(p)) }, [db])
+  // prépare les données des plannings en tâche de fond : le premier clic sur le menu reste immédiat
+  useEffect(() => {
+    const t = setTimeout(() => pmsData(db, null, mgNow().iso), 300)
+    return () => clearTimeout(t)
+  }, [db.pms])
   const [s, setS] = useState({
     date: mgNow().iso, mode: 'jour', view: 'sem', vs: viewRange('sem', mgNow().iso).start, pas: 60, sort: 'az', filter: 'all', panel: 'summary', tab: 'th',
     selTh: null, selCl: null, tip: null, tipR: null
