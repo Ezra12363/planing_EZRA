@@ -4,10 +4,10 @@ import React from 'react'
 import { createPortal } from 'react-dom'
 import qrcode from '../vendor/qrcode.js'
 import { sha256 } from '../sha256'
-import { splitShares, personName } from '../split'
+import { splitShares, personName, allocate } from '../split'
 import { TICKET_TYPES, ticketKind, ticketDetails, simpleName } from '../ticketType'
 import { getCode, getRates, moneyIn, rateDateTxt, curOf } from '../currency'
-import { settle, PAY, ar, qtyTxt, lineTTC, totals, groupByMc, mgNow, COUNTER_ID } from '../data'
+import { settle, PAY, ar, qtyTxt, lineTTC, totals, groupByMc, mgNow, COUNTER_ID, byDay, versText } from '../data'
 import logoDef from '../assets/zebutech.png'
 
 qrcode.stringToBytes = (s) => Array.from(new TextEncoder().encode(s))   // accents dans le QR
@@ -126,7 +126,10 @@ export function Doc({ kind, b, db, person = null, format = 'ticket' }) {
   // parts égales : le ticket individuel montre toute l'addition ; par article : seulement ses articles
   const items = me && b.split.mode === 'art' ? me.items : b.lines.map((l) => ({ l, amount: lineTTC(l), of: 1 }))
   const listed = items.reduce((a, x) => a + x.amount, 0)
-  const due = me ? me.share : st.net
+  // Net à payer (avant versements) − Arrhes − Acomptes − paiements = Reste à payer
+  const net = me ? me.gross : t.ttc
+  // versements réellement déduits (jamais plus que le total) ; pour une part : au prorata
+  const [arr, aco] = allocate(net - (me ? me.share : st.net), [st.arr, st.aco])
   const reste = me ? me.reste : st.reste
   const pays = me ? me.pays : st.pays
   const rates = me ? me.tax : Object.values(t.by.reduce((m, x) => { (m[x.rate] ||= { rate: x.rate, ttc: 0 }).ttc += x.ttc; return m }, {}))
@@ -173,16 +176,24 @@ export function Doc({ kind, b, db, person = null, format = 'ticket' }) {
 
       <div className="rc-row rc-total"><span>TOTAL</span><span>{ar(listed)}</span></div>
       {me && equal && <div className="rc-row rc-total"><span>VOTRE PART (1/{sp.n})</span><span>{ar(me.gross)}</span></div>}
-      {st.aco ? <div className="rc-row rc-total"><span>Acomptes{me ? ' (table)' : ''}</span><span>-{ar(st.aco)}</span></div> : null}
-      {st.arr ? <div className="rc-row rc-total"><span>Arrhes{me ? ' (table)' : ''}</span><span>-{ar(st.arr)}</span></div> : null}
-      <div className="rc-row rc-net"><span>NET A PAYER</span><span>{money(due)}</span></div>
+      <div className="rc-row rc-net"><span>NET A PAYER</span><span>{money(net)}</span></div>
+      {[['Arrhes', arr, b.arrhes], ['Acomptes', aco, b.acomptes]].map(([label, total, list]) => {
+        // une ligne par versement : mode de paiement et date (montant au prorata sur le ticket d'une part)
+        const rows = byDay(list)
+        return allocate(total, rows.map((x) => +x.a)).map((v, i) => v > 0 && (
+          <div className="rc-row" key={label + i}>
+            <span>{versText(label, rows[i])}</span>
+            <span>-{money(v)}</span>
+          </div>
+        ))
+      })}
       {pays.map((x, i) => (
         <div className="rc-row" key={i}>
-          <span>{PAY[x.m]?.n || x.m}{!me && sp && x.who != null && x.who < sp.n ? ' · ' + personName(b.split, x.who) : ''}</span>
+          <span>{versText('Paiement', { ...x, d: x.d || b.date })}{!me && sp && x.who != null && x.who < sp.n ? ' · ' + personName(b.split, x.who) : ''}</span>
           <span>{money(+x.a || 0)}</span>
         </div>
       ))}
-      {!me && st.rendu ? <div className="rc-row"><span>Espèces rendues</span><span>-{money(st.rendu)}</span></div> : null}
+      {!me && st.rendu ? <div className="rc-row"><span>{versText('Rendu', { m: 'cash', d: pays.filter((x) => !x.m || x.m === 'cash').map((x) => x.d || b.date).sort().pop() })}</span><span>-{money(st.rendu)}</span></div> : null}
       {b.payNo && !me ? <div className="rc-row"><span>Numéro payeur</span><span>{b.payNo}</span></div> : null}
       {b.txn && !me ? <div className="rc-row"><span>Transaction</span><span>{b.txn}</span></div> : null}
       <div className={'rc-row rc-reste' + (reste ? ' due' : ' ok')}><span>RESTE À PAYER</span><span>{money(reste)}</span></div>

@@ -2,7 +2,7 @@
 // détails au survol, boutons rapides, glisser pour déplacer, tirer un bord pour prolonger / réduire, toujours confirmé.
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { addDays, ar, tm, settle, bookingAmt, FLAGS, PAY } from '../data'
+import { addDays, ar, tm, settle, bookingAmt, FLAGS, byDay, versText } from '../data'
 import { guest } from '../cdc'
 import { slotsAt, resasOf } from '../lookup'
 import { status, tableOf } from './Folio'
@@ -209,7 +209,7 @@ export function useInteract({ db, setDb, rooms, resas, slots, save, boss, today,
         <hr />
         {row('Montant', ar(total))}
         {row('Arrhes', ar(arrhes))}
-        {(r.arr || []).map((x, i) => <div className="rw det" key={i}><span>{x.no && x.no + ' · '}{PAY[x.m]?.n}</span><b>{ar(+x.a)}</b></div>)}
+        {byDay(sale ? sale.arrhes : r.arr).map((x, i) => <div className="rw det" key={i}><span>{x.no && x.no + ' · '}{versText('Arrhes', x)}</span><b>{ar(+x.a)}</b></div>)}
         <div className="rw tot"><span>Reste à payer</span><b>{ar(reste)}</b></div>
         {sale && row('Ticket', sale.tk)}
       </div>

@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { DEVIS_SERIES, serieNo, newPayId } from '../numbering'
 import { amountInWords } from '../words'
-import { ar, addDays, bookingAmt, settle, PAY } from '../data'
+import { ar, addDays, bookingAmt, settle, PAY, versLines } from '../data'
 
 export const FRQ = { ADE: 'À la demande', ADA: 'À la date d’arrivée', ADD: 'À la date de départ', H: 'Toutes les heures', J: 'Tous les jours', 2: 'Tous les 2 jours', 7: 'Tous les 7 jours', 14: 'Tous les 14 jours', 31: 'Tous les mois' }
 const P = (id, name, pu, frq, on, extra = {}) => ({ id, name, pu, frq, on, j1: false, perPerson: true, must: false, ...extra })
@@ -138,7 +138,7 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
             {shown.map((l, i) => [<tr key={i}><td>{mode === 'complet' || view === 'detail' ? fr(l.date) : ''}</td><td>{l.label}</td><td>{l.qty}</td><td>{ar(l.pu)}</td><td>{l.disc}</td><td>{ar(amt(l))}</td></tr>,
               (mode === 'complet' || view === 'detail') && shown[i + 1]?.date !== l.date && <tr className="grow-row" key={'t' + i}><td colSpan="5">Total du {fr(l.date)}</td><td>{ar(shown.filter((x) => x.date === l.date).reduce((a, x) => a + amt(x), 0))}</td></tr>])}
           </tbody></table>
-          <div className="dv-tot">{[...(tva ? [['Total HT', ht], ['TVA', total - ht]] : []), ['Total TTC', total], ['Arrhes', arrhes], ['Reste à payer', total - arrhes]].map(([l, v]) => <div key={l}><span>{l}</span><b>{ar(v)}</b></div>)}</div>
+          <div className="dv-tot">{[...(tva ? [['Total HT', ht], ['TVA', total - ht]] : []), ['Total TTC', total], ...versLines(r.arr).map((x) => [x.text, -x.a]), ['Reste à payer', total - arrhes]].map(([l, v], i) => <div key={i}><span>{l}</span><b>{ar(v)}</b></div>)}</div>
           {view === 'devis' && <p>Arrêté le présent devis à la somme de : <b>{amountInWords(total, 'MGA')}</b></p>}
           {view === 'devis' && tva && <table className="lst"><thead><tr><th>Taux</th><th>HT</th><th>TVA</th><th>TTC</th></tr></thead><tbody>
             {[0, 20].map((t) => { const s = lines.filter((l) => rateOf(l) === t), h = s.reduce((a, l) => a + htOf(l), 0), c = s.reduce((a, l) => a + amt(l), 0); return <tr key={t}><td>{t} %</td><td>{ar(h)}</td><td>{ar(c - h)}</td><td>{ar(c)}</td></tr> })}

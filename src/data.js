@@ -551,6 +551,11 @@ export const lineFields = (pr, lvl, db) => {
 };
 // Règlement : Net = TTC − Acomptes − Arrhes ; puis paiements, rendu et reste
 export const sumA = (l) => (l || []).reduce((a, x) => a + (+x.a || 0), 0)
+// Historique des versements : une ligne par arrhes / acompte (mode et date), du plus ancien au plus récent
+export const byDay = (l) => (l || []).filter((x) => +x.a).sort((a, b) => String(a.d || '').localeCompare(String(b.d || '')))
+export const versText = (label, x) => label + (label === "Paiement" || label === "Rendu" ? " " : " : ") + (x.m === 'cash' ? 'Esp.' : String(PAY[x.m]?.n || x.m || '').replace(/^Carte /, '')) + (x.d ? ' ' + x.d.slice(8, 10) + '/' + x.d.slice(5, 7) + '/' + x.d.slice(2, 4) : '')
+export const versLines = (arrhes, acomptes) => [['Arrhes', arrhes], ['Acomptes', acomptes]]
+  .flatMap(([label, l]) => byDay(l).map((x) => ({ text: versText(label, x), a: +x.a })))
 export const settle = (b, ttc) => {
   const aco = sumA(b.acomptes), arr = sumA(b.arrhes), net = Math.max(0, ttc - aco - arr)
   const pays = b.pays && b.pays.length ? b.pays : b.pay && net ? [{ m: b.pay, a: net }] : []

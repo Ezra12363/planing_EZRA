@@ -1,7 +1,7 @@
 // Multi-paiements : plusieurs modes sur une même note ou facture
 import { useState } from 'react'
 import '../start.css'
-import { ar, PAY, settle } from '../data'
+import { ar, PAY, settle, versLines, mgNow } from '../data'
 
 export default function PayModal({ b, total, no, onSave, onClose, onOpen }) {
   const [pays, setPays] = useState(() => settle(b, total).pays)
@@ -16,7 +16,7 @@ export default function PayModal({ b, total, no, onSave, onClose, onOpen }) {
     if (!st.reste) return setErr('La note est déjà soldée.')
     // seules les espèces donnent lieu à un rendu
     if (m !== 'cash' && v > st.reste) return setErr(PAY[m].n + ' : au maximum ' + ar(st.reste) + '.')
-    setPays([...pays, { m, a: v }]); setA(''); setErr('')
+    setPays([...pays, { d: mgNow().iso, m, a: v }]); setA(''); setErr('')
   }
   const row = (l, v, c) => <div className="row"><span className="grow">{l}</span><b className={c}>{v}</b></div>
   return (
@@ -24,7 +24,7 @@ export default function PayModal({ b, total, no, onSave, onClose, onOpen }) {
       <div className="card win" role="dialog" aria-label="Multi-paiements" onClick={(e) => e.stopPropagation()}>
         <div className="row"><h3 className="grow">Multi-paiements · {no}</h3><button className="xs line" onClick={onClose}>Fermer</button></div>
         {row('Total de la note', ar(total))}
-        {st.aco + st.arr > 0 && row('Acomptes et arrhes', '-' + ar(st.aco + st.arr))}
+        {versLines(b.arrhes, b.acomptes).map((x, i) => <div key={'v' + i}>{row(x.text, '-' + ar(x.a))}</div>)}
         {pays.map((x, i) => (
           <div className="row" key={i}><span className="grow">{(PAY[x.m] || {}).n || x.m}</span><b>{ar(+x.a || 0)}</b>
             <button className="xs line" aria-label="Retirer ce paiement" onClick={() => setPays(pays.filter((_, j) => j !== i))}>✕</button></div>

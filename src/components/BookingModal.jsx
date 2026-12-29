@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { durQty, unitKey,
   FLAGS, PAY, STATUS, nationOptions, INVOICE_MODES, tm, tmc, parseHM, durTxt, fmt, ar, tkNo, fctNo, qtyTxt,
   settle, lineFields, lineTTC, totals, syncMain, packParts, COUNTER_ID, START, END, mgNow
-} from '../data'
+, versLines } from '../data'
 import { newPayId } from '../numbering'
 import { CURRENCIES, CUR_FLAGS, setCurrency, useCurrency, moneyIn } from '../currency'
 import { Doc, PrintPortal } from './Doc'
@@ -407,7 +407,7 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
               const recu = st.pays.reduce((a, x) => a + (+x.a || 0), 0)
               const cash = st.pays.filter((x) => x.m === 'cash').reduce((a, x) => a + (+x.a || 0), 0)
               return (<>
-                <div className="multi-add">{Object.entries(PAY).map(([id, p]) => <button type="button" className="btn" key={id} onClick={() => put([...l, { d: f.date, m: id, a: l.length ? st.reste : st.net }])}>+ {p.n}</button>)}</div>
+                <div className="multi-add">{Object.entries(PAY).map(([id, p]) => <button type="button" className="btn" key={id} onClick={() => put([...l, { d: mgNow().iso, m: id, a: l.length ? st.reste : st.net }])}>+ {p.n}</button>)}</div>
                 {l.map((x, i) => (
                   <div className="vrow" key={i}>
                     <select aria-label="Mode" value={x.m} onChange={(e) => put(l.map((y, j) => (j === i ? { ...y, m: e.target.value } : y)))}>{Object.entries(PAY).map(([id, p]) => <option key={id} value={id}>{p.n}</option>)}</select>
@@ -416,7 +416,7 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
                   </div>
                 ))}
                 <div className="multi-sum">
-                  <span>Net à payer <b>{ar(st.net)}</b></span><span>Total reçu <b>{ar(recu)}</b></span>
+                  <span>À encaisser <b>{ar(st.net)}</b></span><span>Total reçu <b>{ar(recu)}</b></span>
                   <span>Espèces rendues <b>{ar(st.rendu)}</b></span><span className={st.reste ? 'due' : 'ok'}>Reste à payer <b>{ar(st.reste)}</b></span>
                 </div>
                 {st.rendu > cash && <div className="err" role="alert">Le trop-perçu dépasse les espèces reçues : vérifiez les montants.</div>}
@@ -457,9 +457,8 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
             </div>
             <div className="sum">
               <div className="g"><span>Total TTC</span><b>{ar(t.ttc)}</b></div>
-              <div><span>Acomptes</span><b>-{ar(settle(f, t.ttc).aco)}</b></div>
-              <div><span>Arrhes</span><b>-{ar(settle(f, t.ttc).arr)}</b></div>
-              <div><span>Net à payer</span><b>{ar(settle(f, t.ttc).net)}</b></div>
+              <div className="g"><span>Net à payer</span><b>{ar(t.ttc)}</b></div>
+              {versLines(f.arrhes, f.acomptes).map((x, i) => <div key={i}><span>{x.text}</span><b>-{ar(x.a)}</b></div>)}
               {settle(f, t.ttc).rendu > 0 && <div><span>Espèces rendues</span><b>-{ar(settle(f, t.ttc).rendu)}</b></div>}
               <div className="g"><span>Reste à payer</span><b>{ar(settle(f, t.ttc).reste)}</b></div>
             </div>
