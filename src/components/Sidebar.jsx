@@ -103,14 +103,25 @@ export default function Sidebar({
             <Item label="Dashboard du jour" tone="r" icon={P.plan} on={page === 'dash'} onClick={go(() => setPage('dash'))} />
             {role.ca && <Item label="Dashboard mensuel" tone="v" icon={P.plan} on={page === 'mois'} onClick={go(() => setPage('mois'))} />}
             <div className="sb-sec">Réception</div>
-            <Item label="Chambres & planning" tone="v" icon={P.plan} on={page === 'hotel'} onClick={go(() => setPage('hotel'))} />
+            <Item label="Plannings" tone="v" icon={P.plan} on={page === 'hotel'} onClick={go(() => setPage('hotel'))} />
             <Item label="Planning des box" tone="o" icon={P.plan} on={page === 'box'} onClick={go(() => setPage('box'))} />
             <Item label="Plan de table" tone="o" icon={P.plan} on={page === 'resto'} onClick={go(() => setPage('resto'))} />
             <Item label="Notes en cours" tone="b" icon={P.prods} on={page === 'notes'} onClick={go(() => setPage('notes'))} />
             <Item label="Factures en cours" tone="r" icon={P.cats} on={page === 'factures'} onClick={go(() => setPage('factures'))} />
             <Item label="Fichier clients" tone="g" icon={P.clients} on={page === 'clients'} onClick={go(() => setPage('clients'))} />
-            <Item label="Thérapeutes" tone="o" icon={P.th} on={page === 'th'} onClick={go(() => setPage('th'))} />
             <Item label="Types de massage" tone="v" icon={P.th} on={page === 'mtypes'} onClick={go(() => setPage('mtypes'))} />
+            <div className="sb-sec">États divers</div>
+            {role.ca && <Item label="Encaissements" tone="b" icon={P.pay} on={page === 'pay'} onClick={go(() => setPage('pay'))} />}
+            <Item label="Liste réservations" tone="g" icon={P.prods} on={page === 'resas'} onClick={go(() => setPage('resas'))} />
+            <Item label="Prévisionnel" tone="m" icon={P.plan} on={page === 'prev'} onClick={go(() => setPage('prev'))} />
+            <div className="sb-sec">CA et facturations</div>
+            {role.ca && <Item label="CA réalisé et facturé" tone="b" icon={P.pay} on={page === 'carea'} onClick={go(() => setPage('carea'))} />}
+            <Item label="Statistiques diverses" tone="r" icon={P.cat} on={page === 'stats'} onClick={go(() => setPage('stats'))} />
+            {role.ca && <Item label="Fidélité et primes" tone="o" icon={P.fid} on={page === 'fid'} onClick={go(() => setPage('fid'))} />}
+            <div className="sb-sec">Gestion</div>
+            <Item label="Employé(e)s" tone="o" icon={P.th} on={page === 'th'} onClick={go(() => setPage('th'))} />
+            {role.ca && <Item label="Utilisateurs" tone="t" icon={P.clients} on={page === 'users'} onClick={go(() => setPage('users'))} />}
+            {role.cat && <Item label="Produits et tarifs" tone="o" icon={P.cat} on={modalType === 'cat'} onClick={go(() => setModal({ type: 'cat' }))} />}
             <button type="button" className={'sb-item parent' + (SHOP.includes(page) ? ' on' : '')} aria-label="Articles" title="Articles" aria-expanded={showSub} onClick={articlesClick}>
               <span className="sb-ic m"><Icon size={18}>{P.art}</Icon></span>
               <span className="sb-lbl">Articles</span>
@@ -121,17 +132,6 @@ export default function Sidebar({
                 {subs.map(([k, lab]) => <Item key={k} sub label={lab} icon={P[k]} on={page === k} onClick={go(() => setPage(k))} />)}
               </div>
             )}
-            <div className="sb-sec">États divers</div>
-            {role.ca && <Item label="Encaissements" tone="b" icon={P.pay} on={page === 'pay'} onClick={go(() => setPage('pay'))} />}
-            <Item label="Liste réservations" tone="g" icon={P.prods} on={page === 'resas'} onClick={go(() => setPage('resas'))} />
-            <Item label="Prévisionnel" tone="m" icon={P.plan} on={page === 'prev'} onClick={go(() => setPage('prev'))} />
-            <div className="sb-sec">CA et facturations</div>
-            {role.ca && <Item label="CA réalisé et facturé" tone="b" icon={P.pay} on={page === 'carea'} onClick={go(() => setPage('carea'))} />}
-            <Item label="Statistiques diverses" tone="r" icon={P.cat} on={page === 'stats'} onClick={go(() => setPage('stats'))} />
-            {role.ca && <Item label="Fidélité et primes" tone="o" icon={P.fid} on={page === 'fid'} onClick={go(() => setPage('fid'))} />}
-            <div className="sb-sec">Gestion</div>
-            {role.ca && <Item label="Utilisateurs" tone="t" icon={P.clients} on={page === 'users'} onClick={go(() => setPage('users'))} />}
-            {role.cat && <Item label="Produits et tarifs" tone="o" icon={P.cat} on={modalType === 'cat'} onClick={go(() => setModal({ type: 'cat' }))} />}
             <Item label="Maintenance" tone="b" icon={P.set} on={page === 'maint'} onClick={go(() => setPage('maint'))} />
             {role.ca && <Item label="Réglages" tone="t" icon={P.set} on={modalType === 'set'} title="Réglages : numérotation, facture, devises, entreprise, utilisateurs" onClick={go(() => setModal({ type: 'set' }))} />}
           </div>

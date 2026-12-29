@@ -193,7 +193,7 @@ export function useInteract({ db, setDb, rooms, resas, slots, save, boss, today,
         {act('Modifier', () => open(room, r), <><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></>)}
         {moveable(r) && act('Supprimer', () => remove(r), <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />, 'del')}
       </div>}
-      <div className="ix-tip" role="tooltip" style={{ left: Math.max(8, Math.min(rect.left, window.innerWidth - W - 8)), top, width: W }}>
+      <div className="ix-tip" role="tooltip" style={{ left: Math.max(8, Math.min(rect.left, window.innerWidth - W - 8)), top, width: W, background: COLORS[st][1], borderColor: COLORS[st][1], color: st === 'paid' ? '#fff' : '#111' }}>
         <div className="tn">{FLAGS[g.fl] && <i style={{ background: FLAGS[g.fl].bg }} />}<b>{g.label}</b><em style={{ background: COLORS[st][1], color: st === 'paid' ? '#fff' : '#111' }}>{COLORS[st][0]}</em></div>
         {row('Téléphone', cl?.tel || r.tel ? <Phone tel={cl?.tel || r.tel} /> : '—')}
         {FLAGS[g.fl] && row('Nationalité', FLAGS[g.fl].lab)}

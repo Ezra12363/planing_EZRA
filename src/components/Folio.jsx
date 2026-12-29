@@ -45,7 +45,7 @@ const amt = (l) => Math.round(l.qty * l.pu * (1 - l.disc / 100))
 const fr = (d) => d.split('-').reverse().join('/')
 
 export default function Folio({ db, setDb, me, today, room, init, prest, nightPrice, busy, onStore, onDelete, onClose, onOpen, say }) {
-  const rowsFor = (pers) => (room.type === 'Chambre' && init.h1 == null ? prest : []).map((p) => ({ ...p, on: p.on || p.must, qty: p.perPerson ? pers : 1, rem: 0, grt: false, extra: false }))
+  const rowsFor = (pers) => (room.type === 'Chambre' && init.h1 == null ? prest : []).map((p) => ({ ...p, on: p.on || p.must, qty: p.perPerson ? pers : p.night ? Math.max(1, init.nights || 1) : 1, rem: 0, grt: false, extra: false }))
   const [r, setR] = useState(() => ({ pers: 1, kids: 0, nights: 1, st: 'resa', canal: CANAUX[0], arr: [], rem: 0, note: '', ...init, rows: init.rows || rowsFor(init.pers || 1) }))
   const [view, setView] = useState(init.view || '')
   const [mode, setMode] = useState('complet')

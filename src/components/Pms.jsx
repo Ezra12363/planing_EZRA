@@ -115,9 +115,10 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
   const [dlg, setDlg] = useState(null)
   const boss = me.role !== 'emp'
   // période affichée ; sans choix, l'hôtel montre 7 jours à partir d'hier et les autres plannings la journée
-  const range = (view, nuit) => (view === 'jour' ? { start: date, n: 1 } : view ? viewRange(view, date) : nuit ? { start: addDays(date, -1), n: 7 } : { start: date, n: 1 })
+  const range = (view, nuit) => (view === 'jour' ? { start: date, n: 1 } : view === 'mois' ? { start: date, n: new Date(+date.slice(0, 4), +date.slice(5, 7), 0).getDate() + (date.endsWith('-01') ? 0 : 1) } : view ? viewRange(view, date) : nuit ? { start: addDays(date, -1), n: 7 } : { start: date, n: 1 })
   const curKey = (db.pms?.act?.[ak]?.on === false ? null : ak)
-  const view = views[curKey] || null
+  const allowed = (k) => (curKey === 'nuit' ? k !== 'jour' : ['jour', 'sem', 'q15', 's21'].includes(k))
+  const view = allowed(views[curKey]) ? views[curKey] : null
   const { start, n: len } = range(view, curKey === 'nuit')
   const days = Array.from({ length: len }, (_, i) => addDays(start, i))
   const shift = (dir) => setDate(!view ? addDays(date, dir * (curKey === 'nuit' ? 7 : 1)) : view === 'jour' ? addDays(date, dir) : dir < 0 ? addDays(start, -1) : addDays(start, len))
@@ -167,9 +168,10 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
   const event = (e) => setDlg({ title: 'Événement', fields: [['name', 'Nom', 'text', true], ['pdv', 'Point de vente', PDV, true], ['from', 'Début', 'date', true], ['to', 'Fin', 'date', true], ['bg', 'Couleur de fond', 'color'], ['fg', 'Couleur du texte', 'color']], init: e || { pdv: 'HOTEL', from: today, to: today, bg: '#ef4444', fg: '#ffffff' },
     onSave: (f) => { if (f.to < f.from) return say('Dates invalides.', 'err'); upsert('events', f); close() }, onDelete: e?.id && (() => drop('events', e.id)) })
 
-  const prest = d.prest || PREST
-  const editPrest = (x) => setDlg({ title: 'Prestation automatique', fields: [['name', 'Désignation', 'text', true], ['pu', 'Prix unitaire', 'number', true], ['frq', 'Fréquence', Object.entries(FRQ).map(([k, l]) => [k, k + ' · ' + l]), true], ['j1', 'Présentation sur facture à J+1', 'checkbox'], ['perPerson', 'Prix par personne', 'checkbox'], ['on', 'Coché par défaut', 'checkbox'], ['must', 'Obligatoire', 'checkbox']], init: x || { frq: 'J', perPerson: true },
-    onSave: (f) => { save({ prest: x ? prest.map((y) => (y.id === x.id ? f : y)) : [...prest, { ...f, id: uid() }] }); close() }, onDelete: x && (() => { save({ prest: prest.filter((y) => y.id !== x.id) }); close() }) })
+  const NIGHT = ['tax', 'vig', 'lit']
+  const prest = (d.prest || PREST).map((x) => (x.night !== undefined ? x : { ...x, night: NIGHT.includes(x.id), perPerson: ['tax', 'vig'].includes(x.id) ? false : x.perPerson }))
+  const editPrest = (x) => setDlg({ title: 'Prestation automatique', fields: [['name', 'Désignation', 'text', true], ['pu', 'Prix unitaire', 'number', true], ['frq', 'Fréquence', Object.entries(FRQ).map(([k, l]) => [k, k + ' · ' + l]), true], ['j1', 'Présentation sur facture à J+1', 'checkbox'], ['night', 'Par nuitée (ignoré si par personne)', 'checkbox'], ['perPerson', 'Prix par personne', 'checkbox'], ['on', 'Coché par défaut', 'checkbox'], ['must', 'Obligatoire', 'checkbox']], init: x || { frq: 'J', perPerson: true },
+    onSave: (v) => { const f = { ...v, night: !v.perPerson && !!v.night }; save({ prest: x ? prest.map((y) => (y.id === x.id ? f : y)) : [...prest, { ...f, id: uid() }] }); close() }, onDelete: x && (() => { save({ prest: prest.filter((y) => y.id !== x.id) }); close() }) })
   const info = (r) => { const c = db.clients.find((x) => x.id === r.cl); return '#' + d.rooms.find((x) => x.id === r.room)?.name + ' · ' + r.pers + ' pers · ' + r.name + (c && show.flag && c.fl ? ' · ' + c.fl : '') + (show.tel && (c?.tel || r.tel) ? ' · ' + (c?.tel || r.tel) : '') }
   const resa = (room, day, r) => setFolio({ room, init: r || { from: day } })
   const oldResa = (room, day, r) => setDlg({ title: room.name + (r ? ' · ' + r.name + ' · ' + ar(price(room, r.from, r.nights, r.pers)) : ' · nouvelle réservation'), fields: [['name', 'Client', 'text', true], ['from', 'Arrivée', 'date', true], ['nights', 'Nuitées / jours', 'number', true], ['pers', 'Personnes', 'number', true], ['st', 'Statut', [['resa', 'Réservation'], ['in', 'Check-in (arrivé)'], ['done', 'Départ facturé']], true], ...(r ? [['recouche', 'Recouche faite aujourd’hui', 'checkbox']] : [])],
@@ -184,6 +186,10 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
     }, onDelete: r && (() => drop('resas', r.id)) })
 
   const [ctx, setCtx] = useState(null)
+  const [pdvF, setPdvF] = useState('TOUS')
+  const [off, setOff] = useState([])
+  const [fst, setFst] = useState('')
+  const [colMenu, setColMenu] = useState(null)
   const openCtx = (e, room, r) => { e.preventDefault(); setCtx({ room, r, x: Math.min(e.clientX, window.innerWidth - 240), y: Math.min(e.clientY, window.innerHeight - 260) }) }
   const putResas = (resas) => save({ resas })
   const duplicate = ({ r, room }) => {
@@ -225,7 +231,7 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
           {list && <><div className="pms-veil" onClick={() => setList(false)} /><ul className="cdc-list">{plans.map((a, i) => <li key={a.k} className={act.k === a.k ? 'on' : ''}><button onClick={() => openPlan(a)}>{a.label}</button>
             {boss && <><button className="ord" aria-label={'Monter ' + a.label} disabled={!i} onClick={() => move(i, -1)}>▲</button><button className="ord" aria-label={'Descendre ' + a.label} disabled={i === plans.length - 1} onClick={() => move(i, 1)}>▼</button></>}</li>)}
             {boss && <li className="hint">▲▼ : ordre préféré du client, le 1er s’ouvre par défaut</li>}</ul></>}</div>
-        {tab === 'plan' && act.k === 'nuit' && viewBtn}
+        {tab === 'plan' && viewBtn}
         <div className="cdc-slot" ref={setBar} />
         {boss && <button className={'btn' + (tab !== 'plan' ? ' blue' : '')} onClick={() => setTab(tab === 'plan' ? 'param' : 'plan')}>⚙ Paramétrage</button>}
       </div>
@@ -238,7 +244,7 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
 
       {tab === 'plan' && (act.k === 'nuit' ? len > 92 : len > 1) && <>
         {bar && act.k !== 'nuit' && createPortal(<div className="cdc-tools"><button className="btn" aria-label="Période précédente" onClick={() => shift(-1)}>◀</button><button className="btn" onClick={() => setDate(today)}>Aujourd’hui</button><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /><button className="btn" aria-label="Période suivante" onClick={() => shift(1)}>▶</button></div>, bar)}
-        {act.k !== 'nuit' && <div className="tl-line">{viewBtn}</div>}
+        
         <Period ix={ix} act={act} db={db} today={today} days={days} cats={d.cats} slots={slots} resas={d.resas} blocks={d.blocks} rooms={listOf(act.type)} sort={sort} setSort={setSort}
           onDay={(day) => { setDate(day); setViews({ ...views, [curKey]: 'jour' }) }}
           onOpen={(room, r) => setFolio({ room, hourly: act.k === 'nuit' ? undefined : act.price, init: r })} />
@@ -257,14 +263,15 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
       {tab === 'plan' && act.k === 'nuit' && len <= 92 && <>
         {bar && createPortal(<div className="cdc-tools"><button className="btn" onClick={() => shift(-1)}>◀</button><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /><button className="btn" onClick={() => shift(1)}>▶</button>
           <button className="btn" onClick={openMenu}>☰ Vues et actions</button>{tarif && boss && <button className="btn blue" onClick={rates}>Appliquer des tarifs</button>}</div>, bar)}
-        <div className="row">
-          <span className="pms-leg">{Object.values(ST).map(([n, c]) => <small key={n}><i style={{ background: c }} />{n}</small>)}</span></div>
-        {<div className="row"><span className="pms-leg">{Object.values(COLORS).map(([n, c]) => <small key={n}><i style={{ background: c }} />{n}</small>)}<small><i className="du-sw" />☀ Day use</small></span>
-          {[['flag', 'Drapeau'], ['tel', 'N° téléphone']].map(([k, l]) => <label key={k}><input type="checkbox" checked={show[k]} onChange={(e) => setShow({ ...show, [k]: e.target.checked })} /> {l}</label>)}</div>}
+        <div className="row pms-st"><span>STATUT</span>
+          <button className={'xs ' + (fst ? 'line' : 'dark')} onClick={() => setFst('')}>Tous</button>
+          {[...Object.entries(COLORS), ['du', ['☀ Day use', '#db2777']]].map(([k, [n, c]]) => <button key={k} className={'xs ' + (fst === k ? 'dark' : 'line')} aria-pressed={fst === k} onClick={() => setFst(fst === k ? '' : k)}><i className="tl-sw" style={{ background: c }} />{n}</button>)}
+          {[['flag', 'Drapeau'], ['tel', 'N° téléphone']].map(([k, l]) => <button key={k} className={'xs ' + (show[k] ? 'dark' : 'line')} aria-pressed={!!show[k]} onClick={() => setShow({ ...show, [k]: !show[k] })}>{show[k] ? '☑' : '☐'} {l}</button>)}
+        </div>
         <div className="rs-scroll pms-scroll"><table className={'pms cdc' + (len > 15 ? ' serre' : '') + (rooms.filter((r) => r.active).length > 20 ? ' dense' : '')} style={{ minWidth: '100%' }}>
           <thead>
             {eventLanes(d.events, days).map((lane, k, all) => <tr key={k} className="ev">
-              {k === 0 && <th colSpan={6} rowSpan={all.length}>Évènements{boss && <button type="button" className="ev-add" title="Ajouter un évènement" aria-label="Ajouter un évènement" onClick={() => event()}>＋</button>}</th>}
+              {k === 0 && <th colSpan={6 - off.length} rowSpan={all.length}>Évènements{boss && <button type="button" className="ev-add" title="Ajouter un évènement" aria-label="Ajouter un évènement" onClick={() => event()}>＋</button>}</th>}
               {days.map((x, i) => {
                 const e = lane[i]
                 if (e && i > 0 && lane[i - 1] === e) return null
@@ -273,7 +280,7 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
                 return <td key={x} colSpan={span} onClick={() => boss && event(e || { pdv: 'HOTEL', from: x, to: x, bg: '#ef4444', fg: '#ffffff', name: '' })} title={e ? e.name + ' · ' + dm(e.from) + ' – ' + dm(e.to) : boss ? 'Ajouter un évènement le ' + dm(x) : ''}>{e && <div style={{ background: e.bg, color: e.fg }}>{e.name}</div>}</td>
               })}
             </tr>)}
-            <tr>{[['name', 'N° chamb.'], ['cat', 'Cat.'], ['form', 'Forme'], [null, 'Literie'], ['floor', 'Étage'], ['places', 'Pers']].map(([k, h]) => <th key={h} rowSpan={3}>{k ? <Th k={k} label={h} sort={sort} setSort={setSort} /> : h}</th>)}
+            <tr>{[['name', 'N° chamb.'], ['cat', 'Cat.'], ['form', 'Forme'], ['lit', 'Literie'], ['floor', 'Étage'], ['places', 'Pers']].map(([k, h]) => <th key={h} rowSpan={3} className={'col-' + k} onContextMenu={(e) => { e.preventDefault(); setColMenu({ x: Math.min(e.clientX, window.innerWidth - 180), y: e.clientY }) }}>{k !== 'lit' ? <Th k={k} label={h} sort={sort} setSort={setSort} /> : h}</th>)}
               {groups(days, (x) => x.slice(0, 7)).map((m) => <th key={m.key} colSpan={m.n} className="mois">{MONTH_NAMES[+m.key.slice(5) - 1]} {m.key.slice(0, 4)}</th>)}</tr>
             <tr>{groups(days, isoWeek).map((w) => <th key={w.first} colSpan={w.n} className="sem" title={'Semaine ' + w.key}>{w.n > 1 ? 'Semaine ' : 'S'}{w.key}</th>)}</tr>
             <tr>{days.map((x) => <th key={x} className={'jour' + (x === today ? ' now' : wd(x) % 6 === 0 ? ' we' : '')} onContextMenu={openMenu}>{DAYS[wd(x)]} {dm(x)}</th>)}</tr>
@@ -283,7 +290,7 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
             return (
               <tr key={room.id}>
                 <th style={{ background: room.color, color: room.text }}><select aria-label={'État ' + room.name} title={ST[s][0]} className="hk" style={{ background: ST[s][1] }} value={room.hk} onChange={(e) => upsert('rooms', { ...room, hk: e.target.value })}>{Object.entries(ST).filter(([k]) => k !== 'resa').map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select> {room.name}</th>
-                <td style={{ background: c.color }}>{c.code}</td><td><Shape room={room} /></td><td>{room.form}</td><td>{floorOf(room)}</td><td>{room.places}P</td>
+                <td className="col-cat" style={{ background: c.color }}>{c.code}</td><td className="col-form"><Shape room={room} /></td><td className="col-lit">{room.form}</td><td className="col-floor">{floorOf(room)}</td><td className="col-places">{room.places}P</td>
                 {days.map((x, i) => {
                   if (tarif) { const n = d.rates[room.catId + '|' + x] || 0; return <td key={x} style={{ background: COL[n][1], color: n >= 3 ? '#fff' : '#111' }}>{(+c['p1_' + n] || 0).toLocaleString('fr-FR')}</td> }
                   const stayOn = (day) => (blocked(room.id, day) ? null : resasOf(d.resas, room.id).find((q) => covers(q, day)))
@@ -299,15 +306,15 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
                   const before = stay && i === 0 && covers(stay, addDays(x, -1)), after = stay && i + span === days.length && covers(stay, addDays(x, span))
                   const g = r && guest(r, db), c2 = r && db.clients.find((q) => q.id === r.cl)
                   return <td key={x} colSpan={span} data-room={room.id} data-day={x} data-span={span} className={'cell' + (span > 1 ? ' stay' : hasDu ? ' has-du' : '')} onContextMenu={(e) => r && boss && openCtx(e, room, r)} title={b ? b.reason + ' : ' + b.comment : ''} onClick={() => boss && (b ? block(b) : resa(room, x, r))}>
-                    {hasDu && <div className="du-row" style={{ gridTemplateColumns: 'repeat(' + span + ', minmax(0, 1fr))' }}>{dus.map((l, k) => <div key={k}>{l.map((s) => <button key={s.id} className="du" {...ix.bind(s, room)} onPointerDown={undefined} onClick={(e) => { e.stopPropagation(); setFolio({ room, hourly: acts.find((a) => a.k === 'dayuse').price, init: s }) }}>☀ DAYUSE {h2(s.h1)}–{h2(s.h2)}{show.tel && (db.clients.find((q) => q.id === s.cl)?.tel || s.tel) && <small className="rsv-tel">📞 {db.clients.find((q) => q.id === s.cl)?.tel || s.tel}</small>}</button>)}</div>)}</div>}
-                    {b ? <div className="rsv" style={{ background: '#9ca3af' }}>⛔ {b.reason}</div> : r && <div className="rsv who" {...ix.bind(r, room)} style={{ background: col, color: ['paid', 'debt'].includes(status(r, db, today)) ? '#fff' : '#111' }}>{before && '◀ '}{show.flag && FLAGS[g.fl] && <i className="fl" style={{ background: FLAGS[g.fl].bg }} />} {g.label} – {r.pers || 1}P{r.nights > 1 ? ' · ' + r.nights + ' nuits' : ''}{after && ' ▶'}{show.tel && (c2?.tel || r.tel) && <small className="rsv-tel">📞 {c2?.tel || r.tel}</small>}{ix.handles(r, room)}</div>}
+                    {hasDu && <div className="du-row" style={{ gridTemplateColumns: 'repeat(' + span + ', minmax(0, 1fr))' }}>{dus.map((l, k) => <div key={k}>{l.map((s) => <button key={s.id} {...ix.bind(s, room)} className={'du' + (fst && fst !== 'du' && status(s, db, today) !== fst ? ' dim' : '')} onPointerDown={undefined} onClick={(e) => { e.stopPropagation(); setFolio({ room, hourly: acts.find((a) => a.k === 'dayuse').price, init: s }) }}>☀ DAYUSE {h2(s.h1)}–{h2(s.h2)}{show.tel && (db.clients.find((q) => q.id === s.cl)?.tel || s.tel) && <small className="rsv-tel">📞 {db.clients.find((q) => q.id === s.cl)?.tel || s.tel}</small>}</button>)}</div>)}</div>}
+                    {b ? <div className="rsv" style={{ background: '#9ca3af' }}>⛔ {b.reason}</div> : r && <div {...ix.bind(r, room)} className={'rsv who' + (fst && status(r, db, today) !== fst ? ' dim' : '')} style={{ background: col, color: ['paid', 'debt'].includes(status(r, db, today)) ? '#fff' : '#111' }}>{before && '◀ '}{show.flag && FLAGS[g.fl] && <i className="fl" style={{ background: FLAGS[g.fl].bg }} />} {g.label} – {r.pers || 1}P{r.nights > 1 ? ' · ' + r.nights + ' nuits' : ''}{after && ' ▶'}{show.tel && (c2?.tel || r.tel) && <small className="rsv-tel">📞 {c2?.tel || r.tel}</small>}{ix.handles(r, room)}</div>}
                   </td>
                 })}
               </tr>
             )
           })}</tbody>
-          <tfoot><tr><th colSpan="6">☀ Day use</th>{days.map((x) => <th key={x}>{rooms.reduce((a, r) => a + slotsAt(slots, r.id, x).length, 0)}</th>)}</tr><tr><th colSpan="6">Disponibles (nuitée)</th>{days.map((x) => <th key={x}>{rooms.filter((r) => r.active && !blocked(r.id, x) && !resasOf(d.resas, r.id).some((q) => q.st !== 'done' && covers(q, x))).length}</th>)}</tr>
-            {d.cats.filter((c) => rooms.some((r) => r.catId === c.id)).map((c) => <tr key={c.id}><th colSpan="6">{c.label} · ch. / pax</th>{days.map((x) => { const free = rooms.filter((r) => r.active && r.catId === c.id && !blocked(r.id, x) && !resasOf(d.resas, r.id).some((q) => q.st !== 'done' && covers(q, x))); return <th key={x}>{free.length} / {free.reduce((a, r) => a + +r.places, 0)}</th> })}</tr>)}
+          <tfoot><tr><th colSpan={6 - off.length}>☀ Day use</th>{days.map((x) => <th key={x}>{rooms.reduce((a, r) => a + slotsAt(slots, r.id, x).length, 0)}</th>)}</tr><tr><th colSpan={6 - off.length}>Disponibles (nuitée)</th>{days.map((x) => <th key={x}>{rooms.filter((r) => r.active && !blocked(r.id, x) && !resasOf(d.resas, r.id).some((q) => q.st !== 'done' && covers(q, x))).length}</th>)}</tr>
+            {d.cats.filter((c) => rooms.some((r) => r.catId === c.id)).map((c) => <tr key={c.id}><th colSpan={6 - off.length}>{c.label} · ch. / pax</th>{days.map((x) => { const free = rooms.filter((r) => r.active && r.catId === c.id && !blocked(r.id, x) && !resasOf(d.resas, r.id).some((q) => q.st !== 'done' && covers(q, x))); return <th key={x}>{free.length} / {free.reduce((a, r) => a + +r.places, 0)}</th> })}</tr>)}
           </tfoot>
         </table></div>
         <Recap rooms={rooms.filter((r) => r.active)} cats={d.cats} />
@@ -319,13 +326,14 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
         </tbody></table></div></>}
 
       {tab === 'cats' && boss && <><div className="row"><span className="grow" /><button className="btn blue" onClick={() => editCat()}>Ajouter</button></div>
+        <div className="row">{['TOUS', ...new Set(d.cats.map((c) => c.pdv))].map((p) => <button key={p} className={'btn' + (pdvF === p ? ' blue' : '')} onClick={() => setPdvF(p)}>{p}</button>)}</div>
         <div className="rs-scroll"><table className="lst"><thead><tr>{['Point de vente', 'Code', 'Libellé', 'Personnes', 'Tarification', 'Tarif de base', 'Statut', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead><tbody>
-          {d.cats.map((c) => <tr key={c.id}><td>{c.pdv}</td><td style={{ background: c.color }}>{c.code}</td><td><b>{c.label}</b></td><td>{c.persons}</td><td>{c.perPerson ? 'Par personne' : 'Par chambre'}</td><td>{ar(c.p1_0 || 0)}</td><td>{c.active ? 'Activé' : 'Désactivé'}</td><td><button className="xs pay" onClick={() => editCat(c)}>Modifier</button></td></tr>)}
+          {d.cats.filter((c) => pdvF === 'TOUS' || c.pdv === pdvF).map((c) => <tr key={c.id}><td>{c.pdv}</td><td style={{ background: c.color }}>{c.code}</td><td><b>{c.label}</b></td><td>{c.persons}</td><td>{c.perPerson ? 'Par personne' : 'Par chambre'}</td><td>{ar(c.p1_0 || 0)}</td><td>{c.active ? 'Activé' : 'Désactivé'}</td><td><button className="xs pay" onClick={() => editCat(c)}>Modifier</button></td></tr>)}
         </tbody></table></div></>}
 
       {tab === 'prest' && boss && <><div className="row"><span className="grow" /><button className="btn blue" onClick={() => editPrest()}>Ajouter</button></div>
-        <div className="rs-scroll"><table className="lst"><thead><tr>{['Prestation', 'P.U', 'Frq', 'J+1', 'Par personne', 'Coché par défaut', 'Obligatoire', ''].map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
-          {prest.map((x) => <tr key={x.id}><td><b>{x.name}</b></td><td>{ar(x.pu)}</td><td>{x.frq}</td>{['j1', 'perPerson', 'on', 'must'].map((k) => <td key={k}>{x[k] ? 'OUI' : 'NON'}</td>)}<td><button className="xs pay" onClick={() => editPrest(x)}>Modifier</button></td></tr>)}
+        <div className="rs-scroll"><table className="lst"><thead><tr>{['Prestation', 'P.U', 'Frq', 'J+1', 'Par personne', 'Par nuitée', 'Coché par défaut', 'Obligatoire', ''].map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
+          {prest.map((x) => <tr key={x.id}><td><b>{x.name}</b></td><td>{ar(x.pu)}</td><td>{x.frq}</td>{['j1', 'perPerson', 'night', 'on', 'must'].map((k) => <td key={k}>{x[k] ? 'OUI' : 'NON'}</td>)}<td><button className="xs pay" onClick={() => editPrest(x)}>Modifier</button></td></tr>)}
         </tbody></table></div></>}
       {folio && <Folio db={db.pms?.sp === 2 ? db : { ...db, pms: d }} setDb={setDb} me={me} today={today} say={say} {...folio} prest={prest} onClose={() => setFolio(null)} onOpen={(s) => { setFolio(null); onOpen(s) }}
         nightPrice={(x) => folio.hourly ?? price(folio.room, x, 1, folio.init.pers || 1)}
@@ -341,10 +349,14 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
         <button onClick={() => resa(ctx.room, ctx.r.from, { ...ctx.r, view: 'detail' })}>Détails de pré-facturation</button>
         <button onClick={() => resa(ctx.room, ctx.r.from, { ...ctx.r, view: 'devis' })}>Voir le devis A4</button>
       </div></div>}
+      {off.length > 0 && <style>{off.map((k) => '.pms.cdc .col-' + k).join(',') + '{display:none}'}</style>}
+      {colMenu && <div className="pms-veil" onClick={() => setColMenu(null)}><div className="pms-menu cols" style={{ left: colMenu.x, top: colMenu.y }} onClick={(e) => e.stopPropagation()}>
+        {[['cat', 'Catégorie'], ['form', 'Forme'], ['lit', 'Literie'], ['floor', 'Étage'], ['places', 'Capacité']].map(([k, l]) => <label key={k}><input type="checkbox" checked={!off.includes(k)} onChange={() => setOff(off.includes(k) ? off.filter((x) => x !== k) : [...off, k])} /> {l}</label>)}
+      </div></div>}
       {menu && <div className="pms-veil" onClick={() => setMenu(null)}><div className="pms-menu" style={{ left: menu.x, top: menu.y }}>
         {boss && <><button onClick={() => event()}>Gérer les événements</button>{d.events.map((e) => <button key={e.id} onClick={() => event(e)}>✎ {e.name}</button>)}<button onClick={() => block()}>Gérer les blocages</button><button onClick={() => setTarif(!tarif)}>{tarif ? 'Vue planning' : 'Vue tarif'}</button></>}
       </div></div>}
-      {vpop && <ViewMenu pop={vpop} view={view || (act.k === 'nuit' ? 'sem' : 'jour')} blockLabel="Blocage ressource" blockSub="Dates et heures où elle n’est pas disponible"
+      {vpop && <ViewMenu pop={vpop} view={view || (act.k === 'nuit' ? 'sem' : 'jour')} only={allowed} blockLabel="Blocage ressource" blockSub="Dates et heures où elle n’est pas disponible"
         onPick={(k) => { setViews({ ...views, [curKey]: k }); setVpop(null) }}
         onCatalog={() => { setVpop(null); if (act.k === 'nuit') { setTarif(!tarif); if (len > 92) setViews({ ...views, nuit: 'mois' }) } else setTprice(true) }}
         onBlock={() => { setVpop(null); if (boss) block(undefined, act.type); else say('Réservé au responsable.', 'err') }} onClose={() => setVpop(null)} />}

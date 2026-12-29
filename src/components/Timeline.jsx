@@ -19,6 +19,7 @@ export const ACTS = [
 const DAY = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
 const label = (d) => DAY[new Date(d + 'T12:00').getDay()] + '. ' + d.slice(8) + '/' + d.slice(5, 7)
 
+const HELP = { resa: 'Réservation en attente d’arrhes', conf: 'Réservation confirmée, avec ou sans arrhes', opt: 'Réservation avec doute', expired: 'Date et heure limite dépassées : à supprimer ou à déplacer', web: 'Réservation en ligne (web, Booking…)', in: 'Client arrivé, note ouverte', paid: 'Départ avec facture payée intégralement', debt: 'Départ avec facture payée partiellement ou totalement impayée' }
 export default function Timeline({ act, rooms, slots, db, cats, today, resas, bar, ix, viewBtn, sort, setSort, date, setDate, blocks, onBlock, onNew, onOpen, onNight }) {
   const [step, setStep] = useState(60)
   const [zoom, setZoom] = useState(100)
@@ -75,11 +76,9 @@ export default function Timeline({ act, rooms, slots, db, cats, today, resas, ba
   )
   return (
     <>
-      {bar && createPortal(tools, bar)}
-      <div className="tl-line">{viewBtn}
-        <div className="tl-days cdc-days">{week.map((d, i) => <button key={d} className={d === date ? 'on' : ''} onClick={() => setDate(d)}><b>{label(d)}</b><small>{rooms.reduce((a, r) => a + slotsAt(slots, r.id, d).length, 0)} rés. · {rate(i)} % libre</small></button>)}</div>
-      </div>
-      <div className="row"><span>STATUT</span><button className={'xs ' + (filter ? 'line' : 'dark')} onClick={() => setFilter('')}>Tous</button>{Object.entries(C).map(([k, [n, c]]) => <button key={k} className={'xs ' + (filter === k ? 'dark' : 'line')} onClick={() => setFilter(k)}><i className="tl-sw" style={{ background: c }} />{n}</button>)}</div>
+      {bar && createPortal(<><select className="day-list" aria-label="Choisir le jour" value={date} onChange={(e) => setDate(e.target.value)}>{week.map((d) => <option key={d} value={d}>{label(d)} · {rooms.reduce((n, r) => n + slotsAt(slots, r.id, d).length, 0)} rés.</option>)}</select>{tools}</>, bar)}
+      
+      <div className="row"><span>STATUT</span><button className={'xs ' + (filter ? 'line' : 'dark')} onClick={() => setFilter('')}>Tous</button>{Object.entries(C).map(([k, [n, c]]) => <button key={k} title={HELP[k]} className={'xs ' + (filter === k ? 'dark' : 'line')} onClick={() => setFilter(k)}><i className="tl-sw" style={{ background: c }} />{n}</button>)}</div>
       <div className={'tl cdc' + (lieu ? ' lieu' : '') + (hotel ? ' etage' : '')} ref={ref}>
         <div className="tl-row tl-head"><div className="tl-name"><span><Th k="name" label={NUM[act.type]} sort={sort} setSort={setSort} /></span><span><Th k="cat" label="Cat." sort={sort} setSort={setSort} /></span><span className="x"><Th k="form" label="Forme" sort={sort} setSort={setSort} /></span>{extra && <span className="x">{extra[1] === 'lieu' ? <Th k="lieu" label="Lieu" sort={sort} setSort={setSort} /> : extra[0]}</span>}{hotel && <span className="x"><Th k="floor" label="Étage" sort={sort} setSort={setSort} /></span>}<span className="x"><Th k="places" label="Pers" sort={sort} setSort={setSort} /></span></div><div className="tl-track" style={{ width }}>{hours.map((h) => <span key={h} style={{ width: 60 * ppm }}>{String(h).padStart(2, '0')}H<small><em>15</em><em>30</em><em>45</em></small></span>)}</div></div>
         {rooms.map((room) => (
