@@ -155,3 +155,20 @@
 @media (max-width:700px){.cdc-head>.cdc-pick,.cdc-head>.pvbtn,.cdc-head>.day-list{flex:1 1 0;min-width:0}.cdc-head>.cdc-pick>.btn,.cdc-head>.pvbtn,.cdc-head>.day-list{width:100%;padding:6px 4px;font-size:11.5px}.cdc-head .cdc-tools{margin-left:0;width:100%}}
 .hdr.hd-mute .hd-searchwrap,.hdr.hd-mute .hd-find,.hdr.hd-mute .hd-stats,.hdr.hd-mute .hd-kpis,.hdr.hd-mute .hd-clock{visibility:hidden!important}
 .ix-tip *:not(i){color:inherit}
+.pms.cdc td.cell{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.pms.cdc td.sel{background:#bfdbfe!important;box-shadow:inset 0 0 0 2px #2563eb}
+.rs-modal{position:fixed;inset:0;z-index:300;background:#0007;display:flex;align-items:center;justify-content:center;padding:12px}
+.rs-box{background:#fff;color:#111;border-radius:12px;padding:16px;width:min(440px,100%);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:8px;font-size:13px}
+.rs-box h3{margin:0}.rs-box ul{margin:0;padding-left:18px}
+.rs-act{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+
+/* prise de réservation à la souris ou au doigt, sur tous les plannings */
+.pms.cdc tbody,.tl.cdc .tl-track,.prd tbody{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.tl.cdc .tl-track{position:relative}
+.sel-box{position:absolute;top:2px;bottom:2px;z-index:1;pointer-events:none;border:2px solid #1d6fd8;border-radius:6px;background:#1d6fd845;color:#0b3d7a;font-family:inherit;font-size:10px;font-weight:700;line-height:1.2;font-style:normal;display:grid;place-items:center;overflow:hidden;white-space:nowrap}
+.prd td.sel{background:#b9d6fb;box-shadow:inset 0 0 0 2px #1d6fd8}
+.rs-lines{max-height:38vh;overflow:auto;margin-bottom:8px}
+.rs-hours{display:flex;gap:12px;margin-bottom:8px}
+.rs-box label:not(.fld){display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:6px}
+.rs-box input[type=checkbox],.rs-box input[type=radio]{width:16px;height:16px;min-height:0;flex:none;margin:0}
+.rs-box .lst label{white-space:nowrap}

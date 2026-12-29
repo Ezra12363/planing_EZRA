@@ -44,7 +44,7 @@ const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m %
 const amt = (l) => Math.round(l.qty * l.pu * (1 - l.disc / 100))
 const fr = (d) => d.split('-').reverse().join('/')
 
-export default function Folio({ db, setDb, me, today, room, init, prest, nightPrice, busy, onStore, onDelete, onClose, onOpen, say }) {
+export default function Folio({ db, setDb, me, today, room, init, prest, nightPrice, busy, onStore, onDelete, onClose, onOpen, say, group = [] }) {
   const rowsFor = (pers) => (room.type === 'Chambre' && init.h1 == null ? prest : []).map((p) => ({ ...p, on: p.on || p.must, qty: p.perPerson ? pers : p.night ? Math.max(1, init.nights || 1) : 1, rem: 0, grt: false, extra: false }))
   const [r, setR] = useState(() => ({ pers: 1, kids: 0, nights: 1, st: 'resa', canal: CANAUX[0], arr: [], rem: 0, note: '', ...init, rows: init.rows || rowsFor(init.pers || 1) }))
   const [view, setView] = useState(init.view || '')
@@ -82,17 +82,34 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
     const e = check(); if (e) return say(e, 'err')
     if (!r.cl) return say('Choisissez un client du fichier avant le check-in.', 'err')
     if (r.from > today) return say('La date d’arrivée n’est pas encore atteinte.', 'err')
+    // note en continu (NC) : on garde le même ticket tant qu'il n'est pas facturé
+    const open = (x) => x && (db.sales || []).find((s) => s.id === x.sale && !s.fct && s.cl === r.cl)
+    const own = r.nc ? open(r) : null
+    const host = own || (r.nc ? open(group.find((x) => x.nc && open(x))) : null)
+    const toLines = () => lines.map((l) => ({ pid: 'htl', code: 'HTL', label: fr(l.date).slice(0, 5) + ' · ' + l.label, fam: 'HOTEL', tva: rateOf(l) ? 'TVA 20 %' : 'Exonéré', rate: rateOf(l), unit: 'u', qty: l.qty, pu: l.pu, disc: l.disc }))
+    if (host) {
+      const joined = own ? host : { ...host, lines: [...host.lines, ...toLines()], arrhes: [...(host.arrhes || []), ...r.arr] }
+      setDb((p) => ({ ...p, sales: p.sales.map((x) => (x.id === host.id ? joined : x)) }))
+      store({ st: 'in', sale: host.id })
+      say('Check-in ajouté au ticket ' + host.tk + ' (note en continu).')
+      return onOpen(joined)
+    }
     const tk = Math.max(db.counters.tk || 0, ...[...db.bks, ...(db.sales || [])].map((b) => +b.tk || 0)) + 1
     const id = 'h' + Date.now().toString(36)
     const d = new Date()
     const s = { id, by: me.name, counter: true, date: today, sm: d.getHours() * 60 + d.getMinutes(), cl: r.cl, table: tableOf(room), tk, tkYear: +today.slice(0, 4), fct: null, pay: null, st: 'res', acomptes: [], arrhes: r.arr, pays: [],
-      lines: lines.map((l) => ({ pid: 'htl', code: 'HTL', label: fr(l.date).slice(0, 5) + ' · ' + l.label, fam: 'HOTEL', tva: rateOf(l) ? 'TVA 20 %' : 'Exonéré', rate: rateOf(l), unit: 'u', qty: l.qty, pu: l.pu, disc: l.disc })) }
+      lines: toLines() }
     setDb((p) => ({ ...p, sales: [...(p.sales || []), s], counters: { ...p.counters, tk } }))
     store({ st: 'in', sale: id })
     onOpen(s)
   }
   const checkOut = () => {
     if (!sale) return store({ st: 'done' })
+    // la note continue reste ouverte jusqu'au dernier départ
+    if (r.nc && !sale.fct && group.some((x) => x.nc && x.st !== 'done' && x.cl === r.cl)) {
+      store({ st: 'done' })
+      return say('Départ enregistré. Le ticket ' + sale.tk + ' sera facturé au dernier départ (note en continu).')
+    }
     if (!sale.fct) {
       const fct = Math.max(db.counters.fct || 0, ...[...db.bks, ...db.sales].map((b) => +b.fct || 0)) + 1
       setDb((p) => ({ ...p, sales: p.sales.map((x) => (x.id === sale.id ? { ...x, fct, fctYear: +today.slice(0, 4) } : x)), counters: { ...p.counters, fct } }))

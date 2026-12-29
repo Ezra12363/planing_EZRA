@@ -84,7 +84,7 @@ export default function Timeline({ act, rooms, slots, db, cats, today, resas, ba
         {rooms.map((room) => (
           <div className="tl-row" key={room.id}>
             <div className="tl-name"><b>{act.type === 'Table' ? room.name.replace('Table ', '') : room.name}</b><span className="cat" style={{ background: catOf(room.catId).color }}>{catOf(room.catId).code}</span><span className="x"><Shape room={room} /></span>{extra && <span className="x">{room[extra[1]]}</span>}{hotel && <span className="x">{floorOf(room)}</span>}<span className="x">{room.places}P</span></div>
-            <div className="tl-track" style={{ width, backgroundSize: 15 * ppm + 'px 100%' }} onDoubleClick={(e) => e.target === e.currentTarget && onNew(room, date, at(e, e.currentTarget))} data-room={room.id} data-open={act.open * 60} data-close={act.close * 60} data-step={step === 60 ? 15 : step}>
+            <div className="tl-track" style={{ width, backgroundSize: 15 * ppm + 'px 100%' }} onDoubleClick={(e) => e.target === e.currentTarget && onNew(room, date, at(e, e.currentTarget))} data-room={room.id} data-day={date} data-pas={step} data-open={act.open * 60} data-close={act.close * 60} data-step={step === 60 ? 15 : step}>
               {live && <i className="tl-now" style={{ left: (now.min - act.open * 60) * ppm }} />}
               {blockSpans(blocks, room.id, date).map(([x, y, k]) => { const a = Math.max(x, act.open * 60), b = Math.min(y, act.close * 60); return b > a && <button key={k.id} className="tl-bk blocked" style={{ left: (a - act.open * 60) * ppm, width: (b - a) * ppm }} title={k.reason + ' · ' + k.comment} onClick={() => onBlock(k)}><b>⛔ {k.reason}</b><small>{k.comment}</small></button> })}
               {nights(room, date).map(({ r, span }) => { const a = Math.max(span[0], act.open * 60), b = Math.min(span[1], act.close * 60); return b > a && <button key={r.id} className="tl-bk night" style={{ left: (a - act.open * 60) * ppm, width: (b - a) * ppm }} title={'Nuitée · ' + guest(r, db).label} onClick={() => onNight(room, r)}><b>🌙 NUITÉE · {guest(r, db).label}</b></button> })}
@@ -109,7 +109,7 @@ export default function Timeline({ act, rooms, slots, db, cats, today, resas, ba
         </div>
       </div>
       <Dispo rooms={rooms} cats={used} days={week.map((d) => label(d))} current={week.indexOf(date)} freeHours={freeHours} open={hours.length} />
-      <p>Survol = détails et boutons · glisser = déplacer · tirer un bord = prolonger ou réduire · double-clic sur une case libre = nouvelle réservation.</p>
+      <p>Glisser sur des cases libres (au doigt : appui long) = réserver, Ctrl = plusieurs plages · survol = détails et boutons · glisser un bloc = déplacer · tirer un bord = prolonger ou réduire · double-clic = nouvelle réservation.</p>
     </>
   )
 }

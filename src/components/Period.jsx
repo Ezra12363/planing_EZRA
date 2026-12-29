@@ -55,7 +55,7 @@ export default function Period({ act, rooms, slots, resas, blocks, cats, db, tod
               {cols.map((c) => {
                 if (!pills) {
                   const n = c.days.reduce((a, d) => a + itemsOf(room, d).length, 0), p = rate(room, c.days)
-                  return <td key={c.key} className="heat" style={{ '--p': p + '%' }} title={room.name + ' · ' + n + ' réservation(s) · ' + p + ' % occupé'} onClick={() => onDay(c.days[0])}>{n ? <><b>{n}</b><small>{p} %</small></> : ''}</td>
+                  return <td key={c.key} data-room={unit === 'day' && !night ? room.id : undefined} data-day={c.key} className="heat" style={{ '--p': p + '%' }} title={room.name + ' · ' + n + ' réservation(s) · ' + p + ' % occupé'} onClick={() => onDay(c.days[0])}>{n ? <><b>{n}</b><small>{p} %</small></> : ''}</td>
                 }
                 const day = c.key
                 return (

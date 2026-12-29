@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { addDays, ar, tm, settle, bookingAmt, FLAGS, PAY } from '../data'
 import { guest } from '../cdc'
 import { slotsAt, resasOf } from '../lookup'
-import { status } from './Folio'
+import { status, tableOf } from './Folio'
 import { COLORS } from './slotColors'
 import Phone from './Phone'
 
@@ -53,11 +53,15 @@ export function useInteract({ db, setDb, rooms, resas, slots, save, boss, today,
         if (s.id !== r.sale || s.fct) return s
         if (hourly(r)) {
           const qty = Math.round((n.h2 - n.h1) / 6) / 10
-          return { ...s, lines: s.lines.map((l, i) => (i === 0 && l.pid === 'htl' ? { ...l, qty, label: l.label.replace(/\d\d:\d\d – \d\d:\d\d/, hhmm(n.h1) + ' – ' + hhmm(n.h2)) } : l)) }
+          // sur une note continue, on ne modifie que la ligne de cette réservation
+          const time = hhmm(r.h1) + ' – ' + hhmm(r.h2)
+          const at = s.lines.findIndex((l) => l.pid === 'htl' && l.label.startsWith(dm(r.from) + ' · ' + tableOf(roomOf(r.room)) + ' · ' + time))
+          return { ...s, lines: s.lines.map((l, i) => (i === at ? { ...l, qty, label: l.label.replace(time, hhmm(n.h1) + ' – ' + hhmm(n.h2)) } : l)) }
         }
         const before = Array.from({ length: r.nights }, (_, i) => dm(addDays(r.from, i)))
         const after = Array.from({ length: n.nights }, (_, i) => dm(addDays(n.from, i)))
-        const night = s.lines.find((l) => l.pid === 'htl' && l.label.startsWith(before[before.length - 1] + ' · '))
+        const last = before[before.length - 1] + ' · '
+        const night = s.lines.find((l) => l.pid === 'htl' && l.label.startsWith(last + tableOf(roomOf(r.room)) + ' · ')) || s.lines.find((l) => l.pid === 'htl' && l.label.startsWith(last))
         if (!night) return s
         const kept = s.lines.filter((l) => !(l.pid === 'htl' && before.includes(l.label.slice(0, 5)) && !after.includes(l.label.slice(0, 5)) && l.label.slice(5) === night.label.slice(5)))
         const added = after.filter((d) => !before.includes(d)).map((d) => ({ ...night, label: d + night.label.slice(5) }))

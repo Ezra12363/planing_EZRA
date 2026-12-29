@@ -10,10 +10,12 @@ import { blockSpans } from '../cdc'
 import { createPortal } from 'react-dom'
 import '../start.css'
 import { FLAGS } from '../data'
-import { applyCdc, guest, overlapsNight } from '../cdc'
+import { applyCdc, guest, overlapsNight, nightSpan } from '../cdc'
 import { Shape, Recap } from './Cdc'
 import Timeline, { ACTS } from './Timeline'
-import Folio, { PREST, COLORS, status, FRQ } from './Folio'
+import ResaSelect from './ResaSelect'
+import SplitResa from './SplitResa'
+import Folio, { PREST, COLORS, status, FRQ, detail, tableOf } from './Folio'
 import { ar, addDays } from '../data'
 
 const TYPES = ['Chambre', 'SPA', 'Table', 'Terrain', 'Salle'], PDV = ['HOTEL', 'SPA', 'RESTAURANT', 'SALLE']
@@ -189,6 +191,7 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
   const [pdvF, setPdvF] = useState('TOUS')
   const [off, setOff] = useState([])
   const [fst, setFst] = useState('')
+  const [cut, setCut] = useState(null)
   const [colMenu, setColMenu] = useState(null)
   const openCtx = (e, room, r) => { e.preventDefault(); setCtx({ room, r, x: Math.min(e.clientX, window.innerWidth - 240), y: Math.min(e.clientY, window.innerHeight - 260) }) }
   const putResas = (resas) => save({ resas })
@@ -197,10 +200,39 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
     if (d.resas.some((x) => x.room === room.id && x.st !== 'done' && x.from < addDays(from, r.nights) && addDays(x.from, x.nights) > from)) return say('Les dates suivantes sont déjà occupées.', 'err')
     putResas([...d.resas, { ...r, id: uid(), from, st: 'resa', arr: [], sale: undefined, no: undefined }]); say('Réservation dupliquée à la suite.')
   }
-  const split = ({ r }) => {
-    if (r.nights < 2 || r.st === 'in' || r.st === 'done') return say('Découpage possible avant check-in, sur 2 nuitées ou plus.', 'err')
-    const a = Math.floor(r.nights / 2)
-    putResas([...d.resas.filter((x) => x.id !== r.id), { ...r, nights: a }, { ...r, id: uid(), from: addDays(r.from, a), nights: r.nights - a, arr: [], no: undefined }])
+  const split = ({ r, room }) => {
+    if (r.nights < 2 || r.st === 'done') return say('Découpage possible sur 2 nuitées ou plus, avant le départ.', 'err')
+    setCut({ r, room })
+  }
+  const freeNight = (room, day) => !blocked(room.id, day) && !d.resas.some((x) => x.room === room.id && x.st !== 'done' && covers(x, day)) && !(d.slots || []).some((x) => x.st !== 'done' && overlapsNight(x, { room: room.id, from: day, nights: 1 }))
+  const doSplit = (at, target, nc) => {
+    const { r, room } = cut
+    const a = Math.round((Date.parse(at) - Date.parse(r.from)) / 86400000), grp = r.grp || uid()
+    const second = { ...r, id: uid(), room: target.id, from: at, nights: r.nights - a, arr: [], st: r.st === 'in' ? 'resa' : r.st, grp, nc, no: nc ? r.no : undefined, priceRoom: r.priceRoom || room.id }
+    const sale = (db.sales || []).find((x) => x.id === r.sale)
+    if (sale?.fct) { second.sale = undefined; second.no = undefined }
+    else if (sale) {
+      // lignes du ticket qui concernent la 2e partie (même prix qu'avant la découpe)
+      const priceOf = (day) => price(d.rooms.find((q) => q.id === second.priceRoom) || room, day, 1, r.pers || 1)
+      const moved = detail(second, room, (r.rows || []).filter((x) => x.frq !== 'ADA' && x.frq !== 'ADE'), priceOf).map((l) => dm(l.date) + ' · ' + l.label)
+      if (nc) setDb((s) => ({ ...s, sales: s.sales.map((t) => (t.id === sale.id ? { ...t, lines: t.lines.map((l) => (moved.includes(l.label) ? { ...l, label: l.label.replace(tableOf(room) + ' · ', tableOf(target) + ' · ') } : l)) } : t)) }))
+      else {
+        setDb((s) => ({ ...s, sales: s.sales.map((t) => (t.id === sale.id ? { ...t, lines: t.lines.filter((l) => !moved.includes(l.label)) } : t)) }))
+        second.sale = undefined; second.no = undefined
+      }
+    }
+    // les prestations d'arrivée ne sont pas comptées deux fois
+    second.rows = r.rows?.map((x) => (x.frq === 'ADA' || x.frq === 'ADE' ? { ...x, on: false } : x))
+    const first = { ...r, nights: a, grp, nc, rows: r.rows?.map((x) => (x.frq === 'ADD' ? { ...x, on: false } : x)) }
+    putResas([...d.resas.filter((x) => x.id !== r.id), first, second])
+    setCut(null); say('Réservation découpée.')
+  }
+  const createGroup = (list, { cl, same }) => {
+    const grp = uid()
+    const items = list.map((l) => ({ id: uid(), room: l.room.id, from: l.from, nights: l.nights, ...(l.h1 != null && { h1: l.h1, h2: l.h2 }), pers: 1, kids: 0, st: 'resa', cl, arr: [], rem: 0, note: '', grp, same, nc: l.nc }))
+    const key = items[0].h1 != null ? 'slots' : 'resas'
+    save({ [key]: [...(d[key] || []), ...items] })
+    say(list.length + ' réservation(s) enregistrée(s).')
   }
   const cancel = ({ r }) => { if (r.st === 'in' || r.st === 'done') return say('Impossible après le check-in.', 'err'); if ((r.arr || []).length) return say('Des arrhes existent : retirez-les d’abord dans la réservation.', 'err'); putResas(d.resas.filter((x) => x.id !== r.id)) }
   const acts = ACTS.map((a) => ({ ...a, ...d.act?.[a.k] }))
@@ -208,6 +240,10 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
   const slots = d.slots || []
   const clash = (s) => slots.some((x) => x.id !== s.id && x.room === s.room && x.from === s.from && x.st !== 'done' && x.h1 < s.h2 && x.h2 > s.h1) ||
     blockSpans(d.blocks, s.room, s.from).some(([a, b]) => a < s.h2 && b > s.h1) || d.resas.some((x) => x.st !== 'done' && overlapsNight(s, x))
+  // heures déjà prises d'une ressource : réservations, blocages et nuitées
+  const busyHours = (room, day) => [...slotsAt(slots, room.id, day).filter((x) => x.st !== 'done').map((x) => [x.h1, x.h2]),
+    ...blockSpans(d.blocks, room.id, day).map(([a, b]) => [a, b]),
+    ...resasOf(d.resas, room.id).filter((x) => x.st !== 'done').map((x) => nightSpan(x, day)).filter(Boolean)]
   const setAct = (k, patch) => save({ act: { ...d.act, [k]: { ...d.act?.[k], ...patch } } })
   const rank = (k) => { const o = d.pref || ORDER; return o.includes(k) ? o.indexOf(k) : 99 }
   const plans = acts.filter((a) => a.on !== false).sort((a, b) => rank(a.k) - rank(b.k))
@@ -216,7 +252,7 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
   // ---------- actions communes : survol, glisser, prolonger, confirmer ----------
   const amountOf = (r, room) => {
     if (r.h1 != null) return Math.round((r.pu ?? acts.find((a) => a.type === room.type && a.k !== 'nuit')?.price ?? 0) * Math.max(0, Math.round((r.h2 - r.h1) / 6) / 10) * (1 - (r.rem || 0) / 100))
-    return Math.round((r.pu ? r.pu * r.nights : price(room, r.from, r.nights, r.pers || 1)) * (1 - (r.rem || 0) / 100))
+    return Math.round((r.pu ? r.pu * r.nights : price(d.rooms.find((q) => q.id === r.priceRoom) || room, r.from, r.nights, r.pers || 1)) * (1 - (r.rem || 0) / 100))
   }
   const nightFree = (r) => !slots.some((x) => x.st !== 'done' && overlapsNight(x, r)) && !d.resas.some((x) => x.id !== r.id && x.room === r.room && x.st !== 'done' && x.from < addDays(r.from, r.nights) && addDays(x.from, x.nights) > r.from) && !Array.from({ length: r.nights }, (_, i) => addDays(r.from, i)).some((x) => blocked(r.room, x))
   const ix = useInteract({ db, setDb, rooms: d.rooms, resas: d.resas, slots, save, boss, today, say, clash, nightFree, amount: amountOf,
@@ -335,11 +371,14 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
         <div className="rs-scroll"><table className="lst"><thead><tr>{['Prestation', 'P.U', 'Frq', 'J+1', 'Par personne', 'Par nuitée', 'Coché par défaut', 'Obligatoire', ''].map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
           {prest.map((x) => <tr key={x.id}><td><b>{x.name}</b></td><td>{ar(x.pu)}</td><td>{x.frq}</td>{['j1', 'perPerson', 'night', 'on', 'must'].map((k) => <td key={k}>{x[k] ? 'OUI' : 'NON'}</td>)}<td><button className="xs pay" onClick={() => editPrest(x)}>Modifier</button></td></tr>)}
         </tbody></table></div></>}
-      {folio && <Folio db={db.pms?.sp === 2 ? db : { ...db, pms: d }} setDb={setDb} me={me} today={today} say={say} {...folio} prest={prest} onClose={() => setFolio(null)} onOpen={(s) => { setFolio(null); onOpen(s) }}
-        nightPrice={(x) => folio.hourly ?? price(folio.room, x, 1, folio.init.pers || 1)}
+      {folio && <Folio group={folio.init.grp ? [...d.resas, ...slots].filter((x) => x.grp === folio.init.grp && x.id !== folio.init.id) : []} db={db.pms?.sp === 2 ? db : { ...db, pms: d }} setDb={setDb} me={me} today={today} say={say} {...folio} prest={prest} onClose={() => setFolio(null)} onOpen={(s) => { setFolio(null); onOpen(s) }}
+        nightPrice={(x) => folio.hourly ?? price(d.rooms.find((q) => q.id === folio.init.priceRoom) || folio.room, x, 1, folio.init.pers || 1)}
         busy={(r) => r.h1 != null ? clash({ ...r, room: folio.room.id }) : slots.some((x) => x.st !== 'done' && overlapsNight(x, { ...r, room: folio.room.id })) || d.resas.some((x) => x.id !== r.id && x.room === folio.room.id && x.st !== 'done' && x.from < addDays(r.from, r.nights) && addDays(x.from, x.nights) > r.from) || Array.from({ length: r.nights }, (_, i) => addDays(r.from, i)).some((x) => blocked(folio.room.id, x))}
         onStore={(item) => setDb((s) => { const m = s.pms?.sp === 2 ? s.pms : d; const key = item.h1 != null ? 'slots' : 'resas'; return { ...s, pms: { ...m, [key]: [...(m[key] || []).filter((x) => x.id !== item.id), { ...item, id: item.id || uid() }], rooms: item.st === 'done' ? m.rooms.map((x) => (x.id === item.room ? { ...x, hk: 'net' } : x)) : m.rooms } } })}
         onDelete={folio.init.id && (() => { drop(folio.init.h1 != null ? 'slots' : 'resas', folio.init.id); setFolio(null) })} />}
+      <ResaSelect key={'sel-' + act.k} enabled={boss && tab === 'plan' && !(act.k === 'nuit' && tarif)} night={act.k === 'nuit'} act={act} rooms={act.k === 'nuit' ? rooms.filter((r) => r.active) : listOf(act.type)}
+        clients={db.clients.filter((c) => !c.counter)} free={freeNight} busy={busyHours} onCreate={createGroup} />
+      {cut && <SplitResa {...cut} rooms={rooms.filter((r) => r.active)} cats={d.cats} free={freeNight} onClose={() => setCut(null)} onSplit={doSplit} />}
       {ctx && <div className="pms-veil" onClick={() => setCtx(null)}><div className="pms-menu" style={{ left: ctx.x, top: ctx.y }}>
         <button onClick={() => resa(ctx.room, ctx.r.from, ctx.r)}>Ouvrir la réservation</button>
         <button onClick={() => duplicate(ctx)}>Dupliquer la réservation</button>
