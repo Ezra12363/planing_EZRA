@@ -10,7 +10,8 @@ const GROUPS = { th: 'Thérapeutes', cl: 'Clients', bk: 'Réservations' }
  * En-tête de l'application (recherche · compteurs · date/heure · devises · utilisateur).
  * Entièrement contrôlé par App.jsx : aucune donnée n'est stockée ici.
  */
-export default function Header({
+export default function Header({ bare,
+  plan,
   me, role, company, menuOpen, onMenu,
   search, stats, clock, curCode, onLogout, onPlanning, onSettings
 }) {
@@ -81,7 +82,7 @@ export default function Header({
   const listOpen = !hint && open && !!q.trim()
 
   return (
-    <header className={'hdr' + (showStats ? '' : ' nostats') + (searching || q ? ' searching' : '')} ref={ref}>
+    <header className={'hdr' + (plan ? ' onplan' : '') + (showStats ? '' : ' nostats') + (searching || q ? ' searching' : '') + (bare ? ' hd-mute' : '')} ref={ref}>
      <div className="hd-in">
       <div className="hd-a">
         <button type="button" className={'hd-menu' + (menuOpen ? ' on' : '')} aria-label={menuOpen ? 'Replier le menu' : 'Déplier le menu'}

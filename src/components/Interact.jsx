@@ -162,7 +162,7 @@ export function useInteract({ db, setDb, rooms, resas, slots, save, boss, today,
 
   // propriétés à poser sur un bloc de réservation
   const bind = (r, room) => ({
-    onPointerEnter: (e) => { if (e.pointerType !== 'mouse' || drag) return; keep(); setHover({ r, room, rect: e.currentTarget.getBoundingClientRect() }) },
+    onPointerEnter: (e) => { if (e.pointerType !== 'mouse' || drag) return; keep(); const cs = getComputedStyle(e.currentTarget); setHover({ r, room, rect: e.currentTarget.getBoundingClientRect(), bg: cs.backgroundColor, fg: cs.color }) },
     onPointerLeave: leave,
     onPointerDown: begin(r, room, 'move')
   })
@@ -173,7 +173,7 @@ export function useInteract({ db, setDb, rooms, resas, slots, save, boss, today,
 
   let tip = null
   if (hover && !drag && !ask) {
-    const { r: old, room, rect } = hover
+    const { r: old, room, rect, bg, fg } = hover
     const r = (hourly(old) ? slotsAt(slots, old.room, old.from) : resasOf(resas, old.room)).find((x) => x.id === old.id) || old
     const g = guest(r, db), st = status(r, db, today), cl = db.clients.find((c) => c.id === r.cl)
     const sale = (db.sales || []).find((s) => s.id === r.sale)
@@ -193,8 +193,8 @@ export function useInteract({ db, setDb, rooms, resas, slots, save, boss, today,
         {act('Modifier', () => open(room, r), <><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></>)}
         {moveable(r) && act('Supprimer', () => remove(r), <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />, 'del')}
       </div>}
-      <div className="ix-tip" role="tooltip" style={{ left: Math.max(8, Math.min(rect.left, window.innerWidth - W - 8)), top, width: W, background: COLORS[st][1], borderColor: COLORS[st][1], color: st === 'paid' ? '#fff' : '#111' }}>
-        <div className="tn">{FLAGS[g.fl] && <i style={{ background: FLAGS[g.fl].bg }} />}<b>{g.label}</b><em style={{ background: COLORS[st][1], color: st === 'paid' ? '#fff' : '#111' }}>{COLORS[st][0]}</em></div>
+      <div className="ix-tip" role="tooltip" style={{ left: Math.max(8, Math.min(rect.left, window.innerWidth - W - 8)), top, width: W, background: bg || COLORS[st][1], borderColor: bg || COLORS[st][1], color: fg || '#111' }}>
+        <div className="tn">{FLAGS[g.fl] && <i style={{ background: FLAGS[g.fl].bg }} />}<b>{g.label}</b><em style={{ background: bg || COLORS[st][1], color: fg || '#111', border: '1px solid currentColor' }}>{COLORS[st][0]}</em></div>
         {row('Téléphone', cl?.tel || r.tel ? <Phone tel={cl?.tel || r.tel} /> : '—')}
         {FLAGS[g.fl] && row('Nationalité', FLAGS[g.fl].lab)}
         {hourly(r) ? <>{row('Date', fr(r.from))}{row('Horaire', tm(r.h1) + ' – ' + tm(r.h2) + ' (' + Math.round((r.h2 - r.h1) / 6) / 10 + ' h)')}</> : <>{row('Arrivée', fr(r.from))}{row('Départ', fr(addDays(r.from, r.nights)))}{row('Nuitées', r.nights)}</>}

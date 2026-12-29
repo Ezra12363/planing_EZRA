@@ -5,7 +5,7 @@ const txt = (a, b) => String(a).localeCompare(String(b), 'fr', { numeric: true }
 export function sortRooms(rooms, sort, cats) {
   if (!sort) return rooms
   const code = (r) => cats.find((c) => c.id === r.catId)?.code || ''
-  const val = { name: (r) => r.name, cat: code, form: (r) => r.form || '', lieu: (r) => r.lieu || '', floor: floorOf, places: (r) => +r.places || 0 }[sort.key]
+  const val = { name: (r) => r.name, cat: code, form: (r) => r.form || '', lit: (r) => r.form || '', lieu: (r) => r.lieu || '', floor: floorOf, places: (r) => +r.places || 0 }[sort.key]
   return [...rooms].sort((a, b) => sort.dir * (txt(val(a), val(b)) || txt(a.name, b.name)))
 }
 

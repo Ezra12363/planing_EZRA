@@ -280,7 +280,7 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
                 return <td key={x} colSpan={span} onClick={() => boss && event(e || { pdv: 'HOTEL', from: x, to: x, bg: '#ef4444', fg: '#ffffff', name: '' })} title={e ? e.name + ' · ' + dm(e.from) + ' – ' + dm(e.to) : boss ? 'Ajouter un évènement le ' + dm(x) : ''}>{e && <div style={{ background: e.bg, color: e.fg }}>{e.name}</div>}</td>
               })}
             </tr>)}
-            <tr>{[['name', 'N° chamb.'], ['cat', 'Cat.'], ['form', 'Forme'], ['lit', 'Literie'], ['floor', 'Étage'], ['places', 'Pers']].map(([k, h]) => <th key={h} rowSpan={3} className={'col-' + k} onContextMenu={(e) => { e.preventDefault(); setColMenu({ x: Math.min(e.clientX, window.innerWidth - 180), y: e.clientY }) }}>{k !== 'lit' ? <Th k={k} label={h} sort={sort} setSort={setSort} /> : h}</th>)}
+            <tr>{[['name', 'N° chamb.'], ['cat', 'Cat.'], ['form', 'Forme'], ['lit', 'Literie'], ['floor', 'Étage'], ['places', 'Pers']].map(([k, h]) => <th key={h} rowSpan={3} className={'col-' + k} onContextMenu={(e) => { e.preventDefault(); setColMenu({ x: Math.min(e.clientX, window.innerWidth - 180), y: e.clientY }) }}><Th k={k} label={h} sort={sort} setSort={setSort} /></th>)}
               {groups(days, (x) => x.slice(0, 7)).map((m) => <th key={m.key} colSpan={m.n} className="mois">{MONTH_NAMES[+m.key.slice(5) - 1]} {m.key.slice(0, 4)}</th>)}</tr>
             <tr>{groups(days, isoWeek).map((w) => <th key={w.first} colSpan={w.n} className="sem" title={'Semaine ' + w.key}>{w.n > 1 ? 'Semaine ' : 'S'}{w.key}</th>)}</tr>
             <tr>{days.map((x) => <th key={x} className={'jour' + (x === today ? ' now' : wd(x) % 6 === 0 ? ' we' : '')} onContextMenu={openMenu}>{DAYS[wd(x)]} {dm(x)}</th>)}</tr>

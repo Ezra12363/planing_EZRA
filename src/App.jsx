@@ -872,7 +872,8 @@ function Planning({ me, users, setUsers, onLogout }) {
           railOpen={railOpen} toggleRail={toggleRail} drawer={drawer} setDrawer={setDrawer} artOpen={artOpen} setArtOpen={setArtOpen} />
 
         <div className="main">
-          <Header
+          <Header bare={page === 'hotel'}
+            plan={page === 'hotel'}
             me={me} role={role} company={db.settings.company} menuOpen={phone ? drawer : railOpen} onMenu={() => (phone ? setDrawer((v) => !v) : toggleRail())}
             search={{ q: sq, setQ: setSq, open: sOpen, setOpen: setSOpen, hi: sHi, setHi: setSHi, found, pick: pickFound, onKey: searchKey, hint: LIST_HINT[page] }}
             stats={{ nRes, nPaid, nArr, nDone, nUnpaid, ca: caDay, isPer, showCA: canCA }}
