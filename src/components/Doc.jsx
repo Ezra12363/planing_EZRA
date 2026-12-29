@@ -1,188 +1,239 @@
+// Ticket et facture : même présentation « bande de caisse » (modèle Sergio du 19/12/26)
+// Trois formats : Complète (det) · Réduite (red) · Simplifié (simp)
 import React from 'react'
 import { createPortal } from 'react-dom'
-import { getCode, getRates, moneyIn, rateDateTxt } from '../currency'
-import { amountInWords } from '../words'
-import { ibanFormat } from '../iban'
-import { settle,
-  PAY, INVOICE_MODES, dayInfo, tm, fmt, ar, docNo, resNo, qtyTxt, lineTTC, totals, groupByMc
-} from '../data'
+import qrcode from '../vendor/qrcode.js'
+import { sha256 } from '../sha256'
+import { splitShares, personName } from '../split'
+import { TICKET_TYPES, ticketKind, ticketDetails, simpleName } from '../ticketType'
+import { getCode, getRates, moneyIn, rateDateTxt, curOf } from '../currency'
+import { settle, PAY, ar, qtyTxt, lineTTC, totals, groupByMc, mgNow, COUNTER_ID } from '../data'
+import logoDef from '../assets/zebutech.png'
+
+qrcode.stringToBytes = (s) => Array.from(new TextEncoder().encode(s))   // accents dans le QR
 
 const SYM = { MGA: 'Ar', EUR: '€', USD: '$', CHF: 'CHF', JPY: '¥' }
-const tvaTxt = (l) => (l.parts && l.parts.length > 1 && new Set(l.parts.map((p) => p.tva)).size > 1
-  ? [...new Set(l.parts.map((p) => p.tva))].join(' / ') : l.tva)
+const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+const p2 = (n) => String(n).padStart(2, '0')
+const d8 = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(2, 4)
+const d10 = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4)
+const dGroup = (iso) => iso.slice(8, 10) + '-' + MOIS[+iso.slice(5, 7) - 1] + '-' + iso.slice(2, 4)
+const hms = (min) => p2(Math.floor(min / 60)) + ':' + p2(min % 60) + ':00'
+const money = (v) => ar(v) + ' ' + (SYM[getCode()] || getCode())
+// colonnes TVA : toujours avec les décimales, comme sur le modèle
+const dec2 = (mga) => {
+  const d = curOf(getCode())
+  const [i, f] = ((Number(mga) || 0) / (getRates()[d.code] || 1)).toFixed(2).split('.')
+  return i.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + ',' + f
+}
 
-// Lignes de vente, regroupées PAR CODE MAIN COURANTE dans l'ordre des MC (ni ordre de saisie, ni ordre alphabétique)
-function Lines({ b, db, mode, redLabel }) {
+function editedAt() {
+  const s = new Date()
+  const n = mgNow()
+  return d8(n.iso) + ' ' + p2(Math.floor(n.min / 60)) + ':' + p2(n.min % 60) + ':' + p2(s.getSeconds())
+}
+
+function placeTxt(b) {
+  const t = b.table
+  if (!t) return b.box ? String(b.box) : b.counter ? 'Comptoir' : 'SPA'
+  if (t[0] === '#') return 'Chambre ' + t.slice(1)
+  return /^(BOX|COIFF|Salle|Terrain|Padel)/.test(t) ? t : 'Table ' + t
+}
+
+function Qr({ text }) {
+  const q = qrcode(0, 'M')
+  q.addData(text)
+  q.make()
+  const n = q.getModuleCount()
+  let path = ''
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) path += 'M' + x + ' ' + y + 'h1v1h-1z'
+  return <svg className="rc-qr" viewBox={'0 0 ' + n + ' ' + n} shapeRendering="crispEdges" role="img" aria-label="Code QR"><path d={path} fill="#000" /></svg>
+}
+
+// lignes regroupées par date de saisie puis, dans une date, par code main courante
+function byDate(items, fallback, mcs) {
+  const days = {}
+  items.forEach((it) => { (days[it.l.d || fallback] ||= []).push(it) })
+  return Object.keys(days).sort().map((d) => {
+    const list = days[d]
+    const sorted = groupByMc(list.map((x) => x.l), mcs).flatMap((g) => g.items.map(({ i }) => list[i]))
+    return { d, items: sorted, total: list.reduce((a, x) => a + x.amount, 0) }
+  })
+}
+
+function Lines({ b, db, mode, items, label }) {
   const co = db.settings
-  const groups = groupByMc(b.lines, db.mcs || [])
-  const t = totals(b.lines)
-  const d = dayInfo(b.date)
-  const main = b.lines[0]
-  if (mode === 'red') {
+  const mcs = db.mcs || []
+  const total = items.reduce((a, x) => a + x.amount, 0)
+  const last = items.reduce((a, x) => (x.l.d && x.l.d > a ? x.l.d : a), b.date)
+  const frac = (x) => (x.of > 1 ? ' (1/' + x.of + ')' : '')
+
+  if (mode !== 'det') {
+    let rows
+    if (mode === 'simp') rows = [{ k: 's', q: 1, label: co.simpLabel || label, v: total }]
+    else {
+      rows = groupByMc(items.map((x) => x.l), mcs).map((g) => ({
+        k: g.mc, q: g.items.reduce((a, { l }) => a + (+l.qty || 0), 0), label: g.label.toUpperCase(),
+        v: g.items.reduce((a, { i }) => a + items[i].amount, 0)
+      }))
+    }
     return (
-      <table className="doc-t">
-        <thead><tr><th>Désignation</th><th className="r">Qté</th><th className="r">Total TTC</th></tr></thead>
-        <tbody>
-          <tr>
-            <td>{b.counter ? 'Vente comptoir direct du ' + d.full : 'Prestation de bien-être à domicile du ' + d.full}{b.lines.length > 1 ? ' (services et produits)' : ' – ' + (main ? main.label : '')}</td>
-            <td className="r">{redLabel || co.redQty || 'LIBRE'}</td>
-            <td className="r">{fmt(t.ttc)}</td>
-          </tr>
-        </tbody>
-      </table>
+      <>
+        <div className="rc-row rc-th"><span>Qte Désignation</span><span>Ss-Tot</span></div>
+        {rows.map((r) => <div className="rc-row" key={r.k}><span>{qtyTxt(r.q)} {r.label}</span><span>{money(r.v)}</span></div>)}
+        <div className="rc-row rc-day"><span>Total pour le {d8(last)}</span><b>{ar(total)}</b></div>
+      </>
     )
   }
-  const det = mode === 'det'
+
   return (
-    <table className="doc-t">
-      <thead>
-        {det
-          ? <tr><th>Code</th><th>Désignation</th><th className="r">Qté</th><th className="r">PU TTC</th><th className="r">Rem.</th><th className="r">TVA</th><th className="r">Total TTC</th></tr>
-          : <tr><th>Désignation</th><th className="r">Qté</th><th className="r">PU</th><th className="r">Total TTC</th></tr>}
-      </thead>
-      <tbody>
-        {groups.map((g) => (
-          <React.Fragment key={g.mc}>
-            <tr className="mcg"><td colSpan={det ? 6 : 3}>{det ? 'MC · ' + g.mc : g.label}</td><td className="r">{fmt(g.ttc)}</td></tr>
-            {g.items.map(({ l, i }) => det ? (
-              <tr key={i}>
-                <td>{l.code}</td><td>{l.label}<small>{l.pack ? 'PACK · ' : ''}MC {l.mc} · Fam. {l.fam}</small></td>
-                <td className="r">{qtyTxt(l.qty)}</td><td className="r">{fmt(l.pu)}</td>
-                <td className="r">{l.disc ? l.disc + ' %' : '—'}</td><td className="r">{tvaTxt(l)}</td>
-                <td className="r">{fmt(lineTTC(l))}</td>
-              </tr>
-            ) : (
-              <tr key={i}><td>{l.label}</td><td className="r">{qtyTxt(l.qty)}</td><td className="r">{fmt(l.pu)}</td><td className="r">{fmt(lineTTC(l))}</td></tr>
-            ))}
-          </React.Fragment>
-        ))}
-      </tbody>
-    </table>
+    <>
+      <div className="rc-line rc-th"><span>Qte Désignation</span><span>Pu</span><span>Ss-Tot</span></div>
+      {byDate(items, b.date, mcs).map((g) => (
+        <React.Fragment key={g.d}>
+          <div className="rc-date">{dGroup(g.d)}</div>
+          {g.items.map((x, i) => (
+            <div className="rc-line" key={i}>
+              <span>{qtyTxt(x.l.qty)} * {x.l.label}{frac(x)}{x.l.disc ? <small>Remise {x.l.disc} %</small> : null}</span>
+              <span>{ar(x.l.pu)}</span>
+              <span>{ar(x.amount)}</span>
+            </div>
+          ))}
+          <div className="rc-row rc-day"><span>Total pour le {d8(g.d)}</span><b>{ar(g.total)}</b></div>
+        </React.Fragment>
+      ))}
+    </>
   )
 }
 
-// Document imprimable : ticket / reçu de paiement ou facture (Détaillé · Simplifié · Réduite)
-export function Doc({ kind, b, db }) {
-  const co = db.settings.company
+export function Doc({ kind, b, db, person = null, format = 'ticket' }) {
+  const st0 = db.settings
+  const co = st0.company
   const t = totals(b.lines)
   const st = settle(b, t.ttc)
-  const c = db.clients.find((x) => x.id === b.cl)
-  const th = db.th.find((x) => x.id === b.th)
-  const d = dayInfo(b.date)
+  const mode = b.mode || 'det'
   const isTicket = kind === 'ticket'
-  const paid = !!b.pay
-  const year = isTicket ? b.tkYear || db.settings.year : b.fctYear || db.settings.year
-  const no = isTicket
-    ? b.tk ? docNo(db.settings.tkPre, year, b.tk) : 'à attribuer'
-    : b.fct ? docNo(db.settings.fctPre, year, b.fct) : 'BROUILLON'
-  const title = isTicket ? (paid ? 'REÇU DE PAIEMENT' : 'TICKET') : 'FACTURE'
-  const mode = INVOICE_MODES.find((m) => m.k === b.mode) || INVOICE_MODES[0]
+  const year = (isTicket ? b.tkYear : b.fctYear) || st0.year
+  const n = isTicket ? b.tk : b.fct
+  const no = n ? (isTicket ? st0.tkPre : st0.fctPre) + '/' + year + '/' + String(n).padStart(6, '0') : isTicket ? 'à attribuer' : 'BROUILLON'
+  const c = b.cl === COUNTER_ID ? null : db.clients.find((x) => x.id === b.cl)
+  const type = ticketKind(b, db)
+  const details = ticketDetails(b, db, type)
   const cur = getCode()
 
+  const sp = b.split?.n > 1 ? splitShares(b) : null
+  const me = sp && person != null ? sp.persons[person] : null
+  // parts égales : le ticket individuel montre toute l'addition ; par article : seulement ses articles
+  const items = me && b.split.mode === 'art' ? me.items : b.lines.map((l) => ({ l, amount: lineTTC(l), of: 1 }))
+  const listed = items.reduce((a, x) => a + x.amount, 0)
+  const due = me ? me.share : st.net
+  const reste = me ? me.reste : st.reste
+  const pays = me ? me.pays : st.pays
+  const rates = me ? me.tax : Object.values(t.by.reduce((m, x) => { (m[x.rate] ||= { rate: x.rate, ttc: 0 }).ttc += x.ttc; return m }, {}))
+  const tax = rates.map((x) => ({ ...x, ht: x.ttc / (1 + x.rate / 100) }))
+  const sumTax = tax.reduce((a, x) => ({ ht: a.ht + x.ht, ttc: a.ttc + x.ttc }), { ht: 0, ttc: 0 })
+  const nParts = sp ? sp.n : +b.pax || 0
+  const showParts = mode !== 'simp' && !me && nParts > 1
+  const equal = !sp || b.split.mode !== 'art'
+
+  const sign = sha256(JSON.stringify([kind, no, b.id, b.date, b.lines.map((l) => [l.code, l.qty, l.pu, l.disc || 0]), t.ttc, person]))
+  const qrText = [co.name, (isTicket ? 'TICKET ' : 'FACTURE ') + no, d10(b.date), 'TTC ' + t.ttc + ' MGA', me ? me.name + ' ' + me.share + ' MGA' : '', 'Sign ' + sign].filter(Boolean).join('\n')
+
   return (
-    <div className="doc">
-      <div className="doc-head">
-        <div>
-          <div className="doc-co">{co.name}</div>
-          <div className="doc-tag">{co.tag}</div>
-          {co.licence ? <div className="doc-tag">{co.licence}</div> : null}
-          {co.address ? <div className="doc-tag">{co.address}</div> : null}
-          {(co.nif || co.stat || co.rcs) ? (
-            <div className="doc-tag">{[co.nif && 'NIF : ' + co.nif, co.stat && 'STAT : ' + co.stat, co.rcs && 'RCS : ' + co.rcs].filter(Boolean).join(' · ')}</div>
-          ) : null}
-        </div>
-        <div className="doc-ti">
-          <b>{title}</b>
-          <span>N° {no}</span>
-          <span>{isTicket && !b.counter ? 'Séance' : 'Date'} : {d.full} · {tm(b.sm)}{!isTicket && b.fctAt ? ' · émise le ' + b.fctAt : ''}</span>
-          <span>Format : {mode.l}</span>
-        </div>
+    <div className={'doc rc' + (format === 'a4' ? ' rc-a4' : '')}>
+      <img className="rc-logo" src={co.logo || logoDef} alt="" />
+      <div className="rc-head">
+        <b>{co.name}</b>
+        {[co.licence, co.tag, co.address, co.phone, co.email].filter(Boolean).map((x, i) => <span key={i}>{x}</span>)}
       </div>
 
-      {isTicket && (
-        <div className="doc-amt">
-          <small>{(paid ? 'MONTANT PAYÉ' : 'MONTANT À PAYER') + ' · ' + getCode()}</small>
-          <b>{ar(t.ttc)}</b>
-          <i className={paid ? 'ok' : 'no'}>{paid ? 'PAYÉ' : 'À PAYER'}</i>
+      <div className="rc-type">{(isTicket ? 'TICKET ' : 'FACTURE ') + TICKET_TYPES[type]}</div>
+
+      <div className="rc-meta">
+        <span>{isTicket ? 'Ticket' : 'Facture'}</span><span>{no}</span>
+        <small>{d10(b.date)}<br />{hms(b.sm)}</small>
+      </div>
+      <div className="rc-meta"><span>Service</span><span>{b.by || db.th.find((x) => x.id === b.th)?.name || '—'}</span></div>
+      <div className="rc-meta"><span>Edition</span><span>{editedAt()}</span></div>
+      {showParts && <div className="rc-meta"><span>{nParts} Part</span><span>{equal ? money(Math.round(t.ttc / nParts)) : 'par article'}</span></div>}
+      {(c || !b.counter || ['dayuse', 'nuit', 'salle'].includes(type)) && <div className="rc-meta"><span>Client</span><span>{c ? c.name : '—'}</span></div>}
+      {me && <div className="rc-who">PART {person + 1}/{sp.n} · {me.name}</div>}
+      {b.avoir && <div className="rc-who">AVOIR</div>}
+
+      {details.length > 0 && (
+        <div className="rc-details">
+          {details.map(([l, v], i) => <div className="rc-row" key={i}><span>{l}</span><span>{v}</span></div>)}
+        </div>
+      )}
+      {(type === 'resto' || type === 'comptoir')
+        ? <div className="rc-row rc-place"><span>{placeTxt(b)}</span><span>{mode !== 'simp' && +b.pax ? b.pax + ' Couvert(s)' : ''}</span></div>
+        : <div className="rc-sep" />}
+
+      <Lines b={b} db={db} mode={mode} items={items} label={simpleName(type, b, details)} />
+
+      <div className="rc-row rc-total"><span>TOTAL</span><span>{ar(listed)}</span></div>
+      {me && equal && <div className="rc-row rc-total"><span>VOTRE PART (1/{sp.n})</span><span>{ar(me.gross)}</span></div>}
+      {st.aco ? <div className="rc-row rc-total"><span>Acomptes{me ? ' (table)' : ''}</span><span>-{ar(st.aco)}</span></div> : null}
+      {st.arr ? <div className="rc-row rc-total"><span>Arrhes{me ? ' (table)' : ''}</span><span>-{ar(st.arr)}</span></div> : null}
+      <div className="rc-row rc-net"><span>NET A PAYER</span><span>{money(due)}</span></div>
+      {pays.map((x, i) => (
+        <div className="rc-row" key={i}>
+          <span>{PAY[x.m]?.n || x.m}{!me && sp && x.who != null && x.who < sp.n ? ' · ' + personName(b.split, x.who) : ''}</span>
+          <span>{money(+x.a || 0)}</span>
+        </div>
+      ))}
+      {!me && st.rendu ? <div className="rc-row"><span>Espèces rendues</span><span>-{money(st.rendu)}</span></div> : null}
+      {b.payNo && !me ? <div className="rc-row"><span>Numéro payeur</span><span>{b.payNo}</span></div> : null}
+      {b.txn && !me ? <div className="rc-row"><span>Transaction</span><span>{b.txn}</span></div> : null}
+      <div className={'rc-row rc-reste' + (reste ? ' due' : ' ok')}><span>RESTE À PAYER</span><span>{money(reste)}</span></div>
+
+      {sp && !me && (
+        <div className="rc-split">
+          <div className="rc-row rc-th"><span>PARTAGE ENTRE {sp.n}</span><span>Part</span></div>
+          {sp.persons.map((p) => <div className="rc-row" key={p.i}><span>{p.name}{p.share && !p.reste ? ' ✓ payé' : ''}</span><span>{money(p.share)}</span></div>)}
         </div>
       )}
 
-      {b.counter ? (
-        <>
-          <div className="doc-sec">VENTE COMPTOIR DIRECT</div>
-          <div className="doc-kv"><span>Client</span><b>{c ? c.name : '—'}</b></div>
-          <div className="doc-kv"><span>Date</span><b>{d.full} · {tm(b.sm)}</b></div>
-        </>
-      ) : (
-        <>
-          <div className="doc-sec">RÉSERVATION</div>
-          {b.no ? <div className="doc-kv"><span>N° réservation</span><b>{resNo(db.settings.resPre, b.noYear || year, b.no)}</b></div> : null}
-          <div className="doc-kv"><span>Client</span><b>{c ? c.name : '—'}</b></div>
-          <div className="doc-kv"><span>Thérapeute</span><b>{th ? th.name : '—'}</b></div>
-          <div className="doc-kv"><span>Séance</span><b>{d.full} · {tm(b.sm)} – {tm(b.sm + b.dm)}</b></div>
-          <div className="doc-kv"><span>Adresse</span><b>{b.q || '—'}{b.km ? ' · ' + b.km : ''}</b></div>
-        </>
-      )}
-
-      <div className="doc-sec">DÉSIGNATION</div>
-      <Lines b={b} db={db} mode={b.mode || 'det'} />
-
-      {!isTicket && (b.mode || 'det') === 'det' && (
-        <table className="doc-t doc-tva">
-          <thead><tr><th>Code TVA</th><th className="r">Taux</th><th className="r">Base HT</th><th className="r">TVA</th></tr></thead>
-          <tbody>
-            {t.by.map((x) => (
-              <tr key={x.code}><td>{x.code}</td><td className="r">{x.rate} %</td><td className="r">{fmt(x.ht)}</td><td className="r">{fmt(x.tva)}</td></tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <div className="doc-tot">
-        <div className="g"><span>Montant TTC ({cur})</span><b>{ar(t.ttc)}</b></div>
-        {[['Acomptes', st.aco, b.acomptes], ['Arrhes', st.arr, b.arrhes]].map(([k, v, l]) => (
-          <React.Fragment key={k}>
-            <div><span>{k}</span><b>{v ? '-' + ar(v) : ar(0)}</b></div>
-            {(l || []).map((x, i) => <div key={i}><small>{x.no ? x.no + ' · ' : ''}{(PAY[x.m] || {}).n} le {x.d ? dayInfo(x.d).dm : '—'}</small><small>{ar(+x.a || 0)}</small></div>)}
-          </React.Fragment>
-        ))}
-        <div><span>Net à payer</span><b>{ar(st.net)}</b></div>
-        <div className="g"><span>Reste à payer</span><b>{ar(st.reste)}</b></div>
+      <div className="rc-tva">
+        <span>TAUX</span><span>H.T</span><span>T.V.A</span><span>T.T.C</span>
+        {tax.map((x) => <React.Fragment key={x.rate}><span>{x.rate}</span><span>{dec2(x.ht)}</span><span>{dec2(x.ttc - x.ht)}</span><span>{ar(x.ttc)}</span></React.Fragment>)}
+        <span>Total</span><span>{dec2(sumTax.ht)}</span><span>{dec2(sumTax.ttc - sumTax.ht)}</span><span>{ar(sumTax.ttc)}</span>
       </div>
-      <div className="doc-words">
-        <span>Montant en lettres</span>
-        <b>{ar(t.ttc)} {SYM[cur] || cur} ({amountInWords(t.ttc, cur)})</b>
-      </div>
-      {cur !== 'MGA' && (
-        <div className="doc-rate">
-          Valeur Devise de {db.settings.rateSrc || 'BFMadagascar'} du {rateDateTxt()} : 1 {cur} = {moneyIn(getRates()[cur], 'MGA')} MGA
+      {cur !== 'MGA' && <div className="rc-legal">{st0.rateSrc || 'BFMadagascar'} du {rateDateTxt()} : 1 {cur} = {moneyIn(getRates()[cur], 'MGA')} MGA</div>}
+
+      {(co.capital || co.nif || co.stat || co.rcs) && (
+        <div className="rc-legal">
+          {co.capital ? <div>{co.capital}</div> : null}
+          <div>{[co.nif && 'NIF: ' + co.nif, co.stat && 'STAT: ' + co.stat, co.rcs && 'RCS: ' + co.rcs].filter(Boolean).join(' ')}</div>
         </div>
       )}
 
-      <div className="doc-sec">{st.pays.length > 1 ? 'MULTI-PAIEMENTS' : 'PAIEMENT'}</div>
-      {st.pays.length ? st.pays.map((x, i) => <div className="doc-kv" key={i}><span>{(PAY[x.m] || {}).n}</span><b>{ar(+x.a || 0)}</b></div>) : <div className="doc-kv"><span>Mode de paiement</span><b>À payer</b></div>}
-      {st.pays.length > 1 ? <div className="doc-kv"><span>Total reçu</span><b>{ar(st.pays.reduce((a, x) => a + (+x.a || 0), 0))}</b></div> : null}
-      {st.rendu ? <div className="doc-kv"><span>Espèces rendues</span><b>-{ar(st.rendu)}</b></div> : null}
-      <div className="doc-kv"><span>Reste à payer</span><b>{ar(st.reste)}</b></div>
-      {b.pay && b.payNo ? <div className="doc-kv"><span>Numéro payeur</span><b>{b.payNo}</b></div> : null}
-      {b.pay && b.txn ? <div className="doc-kv"><span>Transaction</span><b>{b.txn}</b></div> : null}
-      <div className="doc-kv"><span>Statut</span><b>{paid ? 'Payé' : 'En attente de paiement'}</b></div>
+      <div className="rc-sign">
+        <Qr text={qrText} />
+        <div>Sign:<br />{sign.match(/.{16}/g).map((x) => <React.Fragment key={x}>{x}<br /></React.Fragment>)}</div>
+      </div>
 
-      {[co.rib1, co.rib2, co.rib3].some((x) => ibanFormat(x).length > 4) ? (
-        <>
-          <div className="doc-sec">COORDONNÉES BANCAIRES</div>
-          {ibanFormat(co.rib1).length > 4 ? <div className="doc-kv"><span>RIB N°1 (IBAN Gasy)</span><b>{ibanFormat(co.rib1)}</b></div> : null}
-          {ibanFormat(co.rib2).length > 4 ? <div className="doc-kv"><span>RIB N°2 (IBAN Vazaha)</span><b>{ibanFormat(co.rib2)}</b></div> : null}
-          {ibanFormat(co.rib3).length > 4 ? <div className="doc-kv"><span>RIB N°3</span><b>{ibanFormat(co.rib3)}</b></div> : null}
-        </>
-      ) : null}
-      {db.settings.msg ? <div className="doc-msg">{db.settings.msg}</div> : null}
-      <div className="doc-foot">Merci de votre confiance. {co.phone} · {co.email}</div>
+      <div className="rc-thanks">
+        {st0.msg ? <b>{st0.msg}</b> : null}
+        <span>Merci de votre visite - À bientôt.</span>
+        <span>Misaotra Tompoko.</span>
+        <span>Thank you for your visit.</span>
+      </div>
+      <div className="rc-by">© by zebutech.com</div>
     </div>
   )
 }
 
 // Rendu dans #print-root pour que l'impression n'affiche QUE le document
-export function PrintPortal(props) {
+// format : 'ticket' (rouleau 80 mm) ou 'a4' · person : n° de la part, ou 'all' pour toutes les parts
+export function PrintPortal({ format = 'ticket', person = null, ...props }) {
   const root = document.getElementById('print-root')
-  return root ? createPortal(<Doc {...props} />, root) : null
+  if (!root) return null
+  const who = person === 'all' ? Array.from({ length: props.b.split?.n || 1 }, (_, i) => i) : [person]
+  const page = format === 'a4' ? '@page{size:A4;margin:10mm}' : '@page{size:80mm 297mm;margin:3mm}'
+  return createPortal(
+    <>
+      <style>{'@media print{' + page + '}'}</style>
+      {who.map((p) => <div className="rc-page" key={String(p)}><Doc {...props} person={p} format={format} /></div>)}
+    </>, root)
 }

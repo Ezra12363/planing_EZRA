@@ -493,18 +493,18 @@ export function packParts(pk, lvl, db) {
   })
 }
 export const INVOICE_MODES = [
-  { k: 'det',  l: 'Détaillé',  t: 'Toutes les lignes avec codes, remises, TVA et récapitulatif TVA' },
-  { k: 'simp', l: 'Simplifié', t: 'Désignation, quantité, prix et total TTC' },
-  { k: 'red',  l: 'Réduite',   t: 'Une seule ligne de prestation + totaux HT / TVA / TTC' }
+  { k: 'det',  l: 'Complète',  t: 'Toutes les lignes par date, avec prix unitaire et total par jour' },
+  { k: 'red',  l: 'Réduite',   t: 'Une ligne par catégorie (code main courante)' },
+  { k: 'simp', l: 'Simplifié', t: 'Une seule ligne pour toute l’addition' }
 ];
 export const SETTINGS0 = {
   year: 2026, tkPre: 'TK', fctPre: 'FCT', resPre: 'RESA', defMode: 'det', msg: '',
-  redQty: 'LIBRE',            // format Réduite : libellé de la colonne Qté (« LIBRE » ou « Dans une liste »)
+  simpLabel: '',              // format Simplifié : libellé de la ligne unique (vide = automatique)
   rateSrc: 'BFMadagascar',    // source imprimée sous « Valeur Devise de … du jj mm aa »
   company: {
     name: 'ZEBUTECH Avant-Garde', licence: 'Bien-Être Soamanga – Besarety', tag: 'Bien-être et massages à domicile',
     country: 'MG', phone: '+261 (0)34 23 637 27', email: 'zebutech.madagascar@gmail.com',
-    address: 'Lot ITK 86Bis – BESARETY – ANTANANARIVO 101', nif: '', stat: '', rcs: '',
+    address: 'Lot ITK 86Bis – BESARETY – ANTANANARIVO 101', nif: '', stat: '', rcs: '', capital: '', logo: '',
     rib1: 'MG', rib2: 'FR', rib3: ''   // RIB N°1 (IBAN Gasy) · RIB N°2 (IBAN Vazaha) · RIB N°3
   }
 };

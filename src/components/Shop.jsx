@@ -1,7 +1,7 @@
 // Menu « Articles » : Vente (catégorie → sous-catégorie → produit), Produits (image / couleur, stock), Catégories.
 // Les catégories servent à retrouver les produits : elles ne figurent pas sur la facture.
 import { useEffect, useState } from 'react'
-import { ar, newId, lineFields } from '../data'
+import { ar, newId, lineFields, mgNow } from '../data'
 import { autoIcon } from '../icons'
 
 const sub = (n) => ({ id: n, name: n })
@@ -185,7 +185,7 @@ export default function Shop({ page, db, setDb, canEdit, canSell, onBill, say, q
           <h3>Ticket en cours</h3>
           {lines.map((p) => <div className="row" key={p.id}><span className="grow">{p.label} × {cart[p.id]}</span><b>{ar(p.prices[0] * cart[p.id])}</b><button className="btn" aria-label={'Retirer un ' + p.label} onClick={() => { setCart({ ...cart, [p.id]: cart[p.id] - 1 }); say(p.label + ' retiré du ticket') }}>−</button></div>)}
           <div className="row"><span className="grow">Total</span><b>{ar(lines.reduce((a, p) => a + p.prices[0] * cart[p.id], 0))}</b></div>
-          {canSell && <button className="btn blue" disabled={!lines.length} onClick={() => onBill(lines.map((p) => ({ ...lineFields(p, 0, db), lvl: 0, qty: cart[p.id], disc: 0 })), () => setCart({}))}>Encaisser</button>}
+          {canSell && <button className="btn blue" disabled={!lines.length} onClick={() => onBill(lines.map((p) => ({ ...lineFields(p, 0, db), lvl: 0, qty: cart[p.id], disc: 0, d: mgNow().iso })), () => setCart({}))}>Encaisser</button>}
         </aside>
       </div>
     </main>

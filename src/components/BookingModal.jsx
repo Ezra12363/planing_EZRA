@@ -3,11 +3,13 @@ import { PhoneInput, telTxt } from './Phone'
 import { useEffect, useRef, useState } from 'react'
 import { durQty, unitKey,
   FLAGS, PAY, STATUS, nationOptions, INVOICE_MODES, tm, tmc, parseHM, durTxt, fmt, ar, tkNo, fctNo, qtyTxt,
-  settle, lineFields, lineTTC, totals, syncMain, packParts, COUNTER_ID, START, END
+  settle, lineFields, lineTTC, totals, syncMain, packParts, COUNTER_ID, START, END, mgNow
 } from '../data'
 import { newPayId } from '../numbering'
 import { CURRENCIES, CUR_FLAGS, setCurrency, useCurrency, moneyIn } from '../currency'
 import { Doc, PrintPortal } from './Doc'
+import SplitBill from './SplitBill'
+import { TICKET_TYPES, ticketKind, staysOf } from '../ticketType'
 import { backdrop } from './backdrop'
 import MoneyInput from './MoneyInput'
 
@@ -76,19 +78,21 @@ function SearchSelect({ label, items, disabled, onPick }) {
 
 // Aperçu à l'écran d'un ticket / d'une facture
 function DocModal({ kind, b, db, onClose }) {
+  const [format, setFormat] = useState('ticket')
   return (
     <div className="mback top" {...backdrop(() => onClose())}>
       <div className="modal docm" role="dialog" aria-label="Document à l'écran">
         <div className="mh">
-          <h2>{kind === 'ticket' ? 'Ticket / reçu' : 'Facture'} · sur écran</h2>
+          <h2>{kind === 'ticket' ? 'Ticket / reçu' : 'Facture'} · aperçu</h2>
           <div className="mact">
-            <button className="btn pr" onClick={() => window.print()}>Imprimer / PDF</button>
+            <button className="btn pr" onClick={() => { setFormat('ticket'); setTimeout(() => window.print(), 120) }}>Imprimer ticket</button>
+            <button className="btn" onClick={() => { setFormat('a4'); setTimeout(() => window.print(), 120) }}>Imprimer A4</button>
             <button className="btn" onClick={onClose}>Fermer</button>
           </div>
         </div>
         <div className="mb docbg"><Doc kind={kind} b={b} db={db} /></div>
       </div>
-      <PrintPortal kind={kind} b={b} db={db} />
+      <PrintPortal kind={kind} b={b} db={db} format={format} />
     </div>
   )
 }
@@ -116,6 +120,7 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
   const [conf, setConf] = useState(false)      // « Passage du Ticket en Facture ! »
   const [paper, setPaper] = useState(null)     // impression directe
   const [nc, setNc] = useState(null)           // création d'un nouveau client
+  const [sharing, setSharing] = useState(false) // partage du ticket entre clients
   const locked = !!f.fct                         // facture émise → lignes verrouillées
   const up = (p) => setF((q) => ({ ...q, ...p }))
   const y = db.settings.year
@@ -140,7 +145,7 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
   }
   const addLine = () => {
     const pr = db.catalog.find((x) => unitKey(x.unit) === 'u' && x.kind !== 'pack') || db.catalog[0]
-    setF((q) => ({ ...q, lines: [...q.lines, { ...lineFields(pr, 0, db), lvl: 0, qty: 1, disc: 0 }] }))
+    setF((q) => ({ ...q, lines: [...q.lines, { ...lineFields(pr, 0, db), lvl: 0, qty: 1, disc: 0, ...(counter ? { d: mgNow().iso } : {}) }] }))
   }
   const delLine = (i) => setF((q) => ({ ...q, lines: q.lines.filter((_, j) => j !== i) }))
   const setDur = (dm) => setF((q) => ({ ...q, dm, lines: q.fct ? q.lines : syncMain(q.lines, dm) }))
@@ -202,6 +207,7 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
                     {clients.map((c) => <option key={c.id} value={c.id}>{c.id === COUNTER_ID ? '★ ' : ''}{c.name}{c.id === COUNTER_ID ? '' : ' · ' + telTxt(c.tel)}</option>)}
                   </select>
                 </Field>
+                <Field label="Couverts"><input type="number" min="0" value={f.pax || ''} onChange={(e) => up({ pax: Math.max(0, Math.floor(+e.target.value || 0)) })} /></Field>
                 <Field label="Date"><input value={f.date.split('-').reverse().join('/')} readOnly /></Field>
                 <Field label="Heure"><input value={tm(f.sm)} readOnly /></Field>
               </div>
@@ -306,6 +312,36 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
               </Field>
               <Field label="Numéro payeur"><input value={f.payNo} disabled={!f.pay} onChange={(e) => up({ payNo: e.target.value })} placeholder="0321063927" /></Field>
               <Field label="Transaction" wide><input value={f.txn} disabled={!f.pay} onChange={(e) => up({ txn: e.target.value })} placeholder="TXN-000098" /></Field>
+            </div>
+          </section>
+
+          <section className="msec">
+            <h3>Détails du ticket</h3>
+            <div className="grid g4">
+              <Field label="Type de ticket" wide>
+                <select value={f.kind || ''} onChange={(e) => up({ kind: e.target.value })}>
+                  <option value="">Automatique · {TICKET_TYPES[ticketKind({ ...f, kind: '' }, db)]}</option>
+                  {Object.entries(TICKET_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </Field>
+              {ticketKind(f, db) === 'resto' && !counter && <Field label="Couverts"><input type="number" min="0" value={f.pax || ''} onChange={(e) => up({ pax: +e.target.value || 0 })} /></Field>}
+              {['dayuse', 'nuit', 'salle'].includes(ticketKind(f, db)) && (staysOf(f, db).length
+                ? <p className="note">Les détails viennent de la réservation liée (planning hôtel / salle).</p>
+                : (() => {
+                  const kind = ticketKind(f, db), m = f.stay || {}
+                  const set = (o) => up({ stay: { ...m, ...o } })
+                  const num = (k, label) => <Field label={label}><input type="number" min="0" value={m[k] || ''} onChange={(e) => set({ [k]: +e.target.value || 0 })} /></Field>
+                  const time = (k, label) => <Field label={label}><input type="time" value={m[k] == null ? '' : tmc(m[k])} onChange={(e) => set({ [k]: e.target.value ? parseHM(e.target.value) : null })} /></Field>
+                  return (<>
+                    <Field label={kind === 'salle' ? 'Salle' : 'N° chambre'}><input value={m.room ?? (f.table || '').replace(/^#/, '')} onChange={(e) => set({ room: e.target.value })} /></Field>
+                    <Field label={kind === 'nuit' ? 'Arrivée' : 'Date'}><input type="date" value={m.from || f.date} onChange={(e) => set({ from: e.target.value })} /></Field>
+                    {kind === 'nuit' && <Field label="Départ"><input type="date" min={m.from || f.date} value={m.to || ''} onChange={(e) => set({ to: e.target.value })} /></Field>}
+                    {kind !== 'nuit' && time('h1', kind === 'salle' ? 'De' : 'Arrivée')}
+                    {kind !== 'nuit' && time('h2', kind === 'salle' ? 'À' : 'Départ')}
+                    {num('adults', kind === 'salle' ? 'Participants' : 'Adultes')}
+                    {kind !== 'salle' && num('kids', 'Enfants')}
+                  </>)
+                })())}
             </div>
           </section>
 
@@ -433,6 +469,7 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
         <div className="mf">
           {!isNew && <button type="button" className="btn danger" onClick={() => onDelete(f.id)}>{counter ? 'Supprimer la vente' : 'Annuler la réservation'}</button>}
           <span style={{ flex: 1 }} />
+          <button type="button" className="btn" disabled={!f.lines.length} onClick={() => setSharing(true)}>👥 Partager{f.split?.n > 1 ? ' (' + f.split.n + ')' : ''}</button>
           <button type="button" className="btn" onClick={() => askPrint('ticket')}>Imprimer « Ticket »</button>
           <button type="button" className="btn" onClick={() => askPrint('facture')}>Imprimer « Facture »</button>
           <button type="button" className="btn" onClick={onClose}>Fermer</button>
@@ -448,12 +485,13 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
         </Ask>
       )}
       {ask && (
-        <Ask title={'Imprimer « ' + (ask.kind === 'ticket' ? 'Ticket' : 'Facture') + ' »'} onClose={() => setAsk(null)}
+        <Ask title={'Impression ' + (ask.kind === 'ticket' ? 'Ticket ' + (f.tk ? db.settings.tkPre + '/' + f.tkYear + '/' + String(f.tk).padStart(6, '0') : '') : 'Facture ' + (f.fct ? db.settings.fctPre + '/' + f.fctYear + '/' + String(f.fct).padStart(6, '0') : ''))} onClose={() => setAsk(null)}
           foot={<>
             <button className="btn" onClick={() => setAsk(null)}>Annuler</button>
             <span style={{ flex: 1 }} />
-            <button className="btn" onClick={() => { setDoc(ask.kind); setAsk(null) }}>Sur écran</button>
-            <button className="btn pr" autoFocus onClick={() => { setPaper(ask.kind); setAsk(null) }}>Sur papier</button>
+            <button className="btn" autoFocus onClick={() => { setDoc(ask.kind); setAsk(null) }}>Aperçu</button>
+            <button className="btn pr" onClick={() => { setPaper({ kind: ask.kind, format: 'ticket' }); setAsk(null) }}>Imprimer ticket</button>
+            <button className="btn pr" onClick={() => { setPaper({ kind: ask.kind, format: 'a4' }); setAsk(null) }}>Imprimer A4</button>
           </>}>
           <div className="pk">
             <label>Type d’impression</label>
@@ -474,11 +512,14 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
             </div>
             <small className="hint2">Les taux se modifient à la main dans Réglages ; ils suivent le taux du jour tant qu’ils ne sont pas modifiés.</small>
           </div>
-          {ask.kind === 'facture' && f.fct ? <p className="note">{fctNo(f.fctYear, f.fct)}</p> : null}
         </Ask>
       )}
       {doc && <DocModal kind={doc} b={f} db={db} onClose={() => setDoc(null)} />}
-      {paper && <PrintPortal kind={paper} b={f} db={db} />}
+      {paper && <PrintPortal kind={paper.kind} format={paper.format} b={f} db={db} />}
+      {sharing && (
+        <SplitBill b={f} db={db} onClose={() => setSharing(false)}
+          onSave={(x) => { const r = onSave(x, false, true); if (!r.err) { setF(r.b); setErr('') } return r }} />
+      )}
     </div>
   )
 }

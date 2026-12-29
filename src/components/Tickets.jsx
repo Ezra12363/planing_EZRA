@@ -3,6 +3,7 @@ import { useState, Fragment } from 'react'
 import Transfer from './Transfer'
 import '../start.css'
 import PayModal from './PayModal'
+import SplitBill from './SplitBill'
 import { ar, addDays, bookingAmt, settle, COUNTER_ID } from '../data'
 const fr = (d) => d.split('-').reverse().join('/').replace(/\d\d(\d\d)$/, '$1')
 const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')
@@ -56,6 +57,8 @@ export default function Tickets({ page, db, setDb, me, today, canCA, go, onOpen,
     patch(b, { fct: n, fctYear: +today.slice(0, 4) }); setDb((d) => ({ ...d, counters: { ...d.counters, fct: n } }))
   }
   const [xfer, setXfer] = useState(null)
+  const [shareId, setShareId] = useState(null)
+  const shared = all.find((x) => x.b.id === shareId)
   const [undo, setUndo] = useState(null)
   const transferred = (res, msg) => {
     setUndo({ msg, before: db, after: res.db })
@@ -97,9 +100,10 @@ export default function Tickets({ page, db, setDb, me, today, canCA, go, onOpen,
                 {isF ? <><td><b>{money(total)}</b></td><td>{money(ac)}</td><td>{money(ar_)}</td><td><b className="green">{money(Math.max(0, paye - ac - ar_))}</b></td><td><b className="orange">{money(reste)}</b></td>
                   <td><span className={'pill ' + (b.avoir ? 'av' : reste ? 'due' : 'ok')}>{b.avoir ? 'AVOIR' : reste ? 'DÉBIT' : 'SOLDÉ'}</span></td>
                   <td>{!b.avoir && (me.role === 'sup' || me.role === 'resp') && <button className="xs avoir" onClick={() => (ask === b.id ? avoir(b) : setAsk(b.id))}>{ask === b.id ? 'Confirmer' : 'Avoir'}</button>}</td>
-                  <td><button className="xs pay" aria-label="Paiement" onClick={() => setPayId(b.id)}>💳 {pays}</button></td></>
+                  <td><button className="xs pay" aria-label="Paiement" onClick={() => setPayId(b.id)}>💳 {pays}</button>{!b.avoir && <> <button className="xs line" onClick={() => setShareId(b.id)}>👥 Partager</button></>}</td></>
                   : <><td><b className="orange">{money(reste)}</b></td><td><button className="xs pay" onClick={() => onOpen(b)}>Ouvrir</button> <button className="xs avoir" onClick={() => bill(b)}>À facturer</button>{' '}
-                    <button className="xs line" onClick={() => setXfer(b)}>⇄ Transfert</button></td></>}
+                    <button className="xs line" onClick={() => setXfer(b)}>⇄ Transfert</button>{' '}
+                    <button className="xs line" onClick={() => setShareId(b.id)}>👥 Partager{b.split?.n > 1 ? ' (' + b.split.n + ')' : ''}</button></td></>}
               </tr>
             </Fragment>
           )
@@ -107,6 +111,7 @@ export default function Tickets({ page, db, setDb, me, today, canCA, go, onOpen,
       </tbody></table>{!list.length && <p>Aucun résultat sur cette période.</p>}</div>
       <div className="lfoot"><span>Nb {isF ? 'factures' : 'tickets'} : <b>{list.length}</b></span>
         {isF && <><span>Avoirs ({list.filter((x) => x.b.avoir).length})</span><span>Paiements ({list.reduce((a, x) => a + x.pays, 0)})</span></>}</div>
+      {shared && <SplitBill b={shared.b} db={db} onClose={() => setShareId(null)} onSave={(x) => { patch(x, { split: x.split, lines: x.lines, pays: x.pays, pay: x.pay, st: x.st }); return { b: x } }} />}
       {xfer && <Transfer db={db} me={me} today={today} src={xfer} clientName={client} onDone={transferred} onClose={() => setXfer(null)} />}
       {canUndo && <div className="tf-undo" role="status">{undo.msg}<button onClick={cancelTransfer}>Annuler le transfert</button><button aria-label="Fermer" onClick={() => setUndo(null)}>✕</button></div>}
       {cur && <PayModal b={cur.b} total={cur.total} no={cur.no} onSave={savePays} onClose={() => setPayId(null)} onOpen={() => { setPayId(null); onOpen(cur.b) }} />}

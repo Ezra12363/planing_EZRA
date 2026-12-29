@@ -8,11 +8,12 @@ export const tkLabel = (n) => 'TK ' + String(n).padStart(6, '0')
 // quantités choisies { index: qté } -> [lignes qui partent, lignes qui restent]
 export function splitLines(lines, sel) {
   const moved = [], kept = []
+  const free = ({ sh, ...l }) => l   // le partage entre clients ne suit pas l'article transféré
   lines.forEach((l, i) => {
     const q = Math.min(sel[i] || 0, l.qty)
     if (isNote(l) || q <= 0) return kept.push(l)
-    if (q >= l.qty) return moved.push({ ...l, main: false })
-    moved.push({ ...l, qty: q, main: false })
+    if (q >= l.qty) return moved.push(free({ ...l, main: false }))
+    moved.push(free({ ...l, qty: q, main: false }))
     kept.push({ ...l, qty: Math.round((l.qty - q) * 100) / 100, main: false })
   })
   return [moved, kept]
@@ -65,7 +66,7 @@ export function transfer(db, srcId, sel, dest, ctx) {
         fct: null, pay: null, st: 'res', mode: src.mode || 'det', acomptes: [], arrhes: [], pays: [], lines: moved }
     } else {
       const next = { ...to, lines: [...to.lines.filter((l) => !isNote(l)), ...moved] }
-      if (whole) for (const k of ['acomptes', 'arrhes', 'pays']) next[k] = [...(to[k] || []), ...(src[k] || [])]
+      if (whole) for (const k of ['acomptes', 'arrhes', 'pays']) next[k] = [...(to[k] || []), ...(src[k] || []).map(({ who, ...p }) => p)]
       changes.set(to.id, status(next))
     }
     const destNo = added ? added.tk : to.tk

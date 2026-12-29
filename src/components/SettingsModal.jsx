@@ -27,6 +27,20 @@ function IbanFld({ label, cc, value, onChange }) {
   )
 }
 
+// logo réduit à 360 px pour tenir dans le stockage du navigateur
+function readLogo(file, done) {
+  if (!file) return
+  const img = new Image(), url = URL.createObjectURL(file)
+  img.onload = () => {
+    const k = Math.min(1, 360 / Math.max(img.width, img.height))
+    const c = document.createElement('canvas')
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+    done(c.toDataURL('image/png')); URL.revokeObjectURL(url)
+  }
+  img.src = url
+}
+
 export default function SettingsModal({ db, setDb, users, setUsers, me, onClose, onReset }) {
   useCurrency()
   const rates = getRates()
@@ -90,12 +104,10 @@ export default function SettingsModal({ db, setDb, users, setUsers, me, onClose,
                 {INVOICE_MODES.map((m) => <option key={m.k} value={m.k}>{m.l} — {m.t}</option>)}
               </select>
             </Fld>
-            <Fld label="Format Réduite : libellé de la quantité">
-              <select value={st.redQty || 'LIBRE'} onChange={(e) => set({ redQty: e.target.value })}>
-                <option value="LIBRE">LIBRE</option><option value="Dans une liste">Dans une liste</option>
-              </select>
+            <Fld label="Format Simplifié : libellé de la ligne unique">
+              <input value={st.simpLabel || ''} onChange={(e) => set({ simpLabel: e.target.value })} placeholder="Automatique : Repas midi, Repas soir…" />
             </Fld>
-            <p className="note">Détaillé et Simplifié : lignes regroupées par code main courante, dans l'ordre du tableau des codes MC (jamais par ordre de saisie ni alphabétique).</p>
+            <p className="note">Le ticket et la facture ont la même présentation. Format Complète : lignes par date puis par code main courante.</p>
           </section>
 
           <section className="msec">
@@ -157,6 +169,13 @@ export default function SettingsModal({ db, setDb, users, setUsers, me, onClose,
               <IbanFld label="RIB N°1 (IBAN Gasy)" cc="MG" value={st.company.rib1} onChange={(v) => co({ rib1: v })} />
               <IbanFld label="RIB N°2 (IBAN Vazaha)" cc="FR" value={st.company.rib2} onChange={(v) => co({ rib2: v })} />
               <IbanFld label="RIB N°3 (IBAN…)" cc="XX" value={st.company.rib3} onChange={(v) => co({ rib3: v })} />
+              <Fld label="Mention légale (capital)">
+                <input value={st.company.capital || ''} onChange={(e) => co({ capital: e.target.value })} placeholder="ZEBUTECH SARLU CAPITAL de 2 000 000 Ar" />
+              </Fld>
+              <Fld label="Logo du ticket et de la facture">
+                <input type="file" accept="image/*" onChange={(e) => { readLogo(e.target.files[0], (logo) => co({ logo })); e.target.value = '' }} />
+                {st.company.logo ? <span><img src={st.company.logo} alt="" style={{ height: 60 }} /> <button type="button" className="btn" onClick={() => co({ logo: '' })}>Retirer</button></span> : null}
+              </Fld>
               <Fld label="Message sur facture et ticket">
                 <textarea rows={2} value={st.msg || ''} onChange={(e) => set({ msg: e.target.value })} placeholder="Joyeux NOËL, BONNE ANNÉE 2027, PÂQUES…" />
               </Fld>

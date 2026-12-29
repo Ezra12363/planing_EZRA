@@ -287,31 +287,6 @@ html,body,#root{height:100%}
 
 /* documents (ticket / facture) */
 .docbg{background:#E4E9E6}
-.doc{width:100%;max-width:660px;margin:0 auto;background:#FBF8F1;color:#1E2B25;font:13px/1.45 Georgia,'Times New Roman',serif;padding-bottom:16px;box-shadow:0 2px 12px rgba(0,0,0,.15)}
-.doc-head{background:#1F6B4A;color:#fff;padding:20px 26px;display:flex;justify-content:space-between;gap:16px;border-bottom:3px solid #C9A24B}
-.doc-co{font-size:22px}
-.doc-tag{font-size:11px;opacity:.85}
-.doc-ti{text-align:right;display:flex;flex-direction:column;gap:2px;font-size:11px}
-.doc-ti b{font-size:13px;letter-spacing:.05em}
-.doc-amt{margin:18px 26px;border:1px solid #DDD6C6;background:#fff;border-radius:14px;padding:16px;text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center}
-.doc-amt small{font-size:10px;letter-spacing:.12em;color:#6B7A72}
-.doc-amt b{font-size:30px;font-weight:400;color:#1F6B4A}
-.doc-amt i{font-style:normal;font-size:10px;letter-spacing:.1em;padding:3px 16px;border-radius:999px}
-.doc-amt i.ok{background:#DDF0E4;color:#1F6B4A}
-.doc-amt i.no{background:#FBE3B8;color:#7A5200}
-.doc-sec{margin:16px 26px 4px;font-size:10px;letter-spacing:.1em;color:#B58A2A;border-bottom:1px solid #C9A24B;padding-bottom:3px}
-.doc-kv{display:flex;justify-content:space-between;gap:16px;margin:0 26px;padding:5px 0;border-bottom:1px solid #E8E2D3;font-size:12px}
-.doc-kv span{color:#6B7A72}
-.doc-t{width:calc(100% - 52px);margin:6px 26px 0;border-collapse:collapse;font-size:11.5px}
-.doc-t th{text-align:left;font-weight:400;font-size:10px;letter-spacing:.05em;color:#6B7A72;border-bottom:1px solid #C9A24B;padding:4px 4px}
-.doc-t td{padding:5px 4px;border-bottom:1px solid #E8E2D3;vertical-align:top}
-.doc-t .r{text-align:right}
-.doc-t td small{display:block;font-size:9.5px;color:#8A948E}
-.doc-tva{margin-top:12px}
-.doc-tot{margin:10px 26px 0 auto;width:250px;font-size:12px}
-.doc-tot div{display:flex;justify-content:space-between;padding:3px 0}
-.doc-tot .g{border-top:1px solid #C9A24B;margin-top:3px;padding-top:6px;font-size:15px;color:#1F6B4A}
-.doc-foot{margin:22px 26px 0;text-align:center;font-size:10px;color:#8A948E}
 #print-root{display:none}
 @media print{
   html,body{height:auto;background:#fff}
@@ -456,7 +431,6 @@ input.ss{width:100%;min-width:180px}
 .urow{display:grid;grid-template-columns:1.2fr 1.3fr .7fr 1fr auto;gap:6px}
 .pwd{display:flex;gap:4px;align-items:center;min-width:0}.pwd input{min-width:0;width:100%}
 .g1{grid-template-columns:minmax(0,1fr)}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
-.doc-msg{margin-top:14px;text-align:center;font-style:italic;font-weight:600}
 .jlist{max-height:180px;overflow:auto;display:flex;flex-direction:column;gap:6px}
 .jrow{font-size:12px;border-bottom:1px solid var(--line);padding-bottom:5px}
 .jrow small{display:block;color:var(--muted)}
@@ -635,12 +609,6 @@ button{-webkit-user-select:none;user-select:none}
   input.ss{min-width:150px}
   .numbox{grid-template-columns:1fr}
   .tier{grid-template-columns:1fr 1fr}
-  .doc-head{flex-wrap:wrap;padding:16px 18px}
-  .doc-ti{text-align:left}
-  .doc-amt,.doc-kv,.doc-sec,.doc-foot{margin-left:16px;margin-right:16px}
-  .doc-t{width:calc(100% - 32px);margin-left:16px;margin-right:16px;font-size:11px}
-  .doc-tot{width:auto;margin:10px 16px 0}
-  .doc-amt b{font-size:26px}
 }
 
 /* ---- petit téléphone / paysage bas ---- */
@@ -693,7 +661,6 @@ button{-webkit-user-select:none;user-select:none}
 
 /* totaux : TTC en premier, puis HT et TVA */
 .sum .g{border-top:0;border-bottom:1px solid var(--line);padding:0 0 6px;margin:0 0 2px;font-size:16px}
-.doc-tot .g{border-top:0;border-bottom:1px solid #C9A24B;margin:0 0 3px;padding:3px 0 6px}
 
 /* en-tête : tout tient sur une ligne quand la place le permet (les KPI passent sur 2 lignes si besoin) */
 
@@ -722,12 +689,6 @@ button{-webkit-user-select:none;user-select:none}
 .blk.found{animation:found 1s ease-in-out 5;z-index:6}
 @keyframes found{0%,100%{box-shadow:0 0 0 2px #1F4FD8}50%{box-shadow:0 0 0 6px rgba(31,79,216,.35)}}
 /* documents : lignes groupées par code MC, montant en lettres, valeur devise */
-.doc-t tr.mcg td{background:#EFEADB;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#6B5A2A;font-weight:700;padding:4px}
-.doc-t tr.mcg td.r{font-variant-numeric:tabular-nums}
-.doc-words{margin:10px 26px 0;padding:8px 10px;border:1px dashed #C9A24B;border-radius:8px;font-size:11.5px;display:flex;flex-direction:column;gap:2px}
-.doc-words span{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:#6B7A72}
-.doc-words b{font-weight:600}
-.doc-rate{margin:8px 26px 0;font-size:11px;color:#1F6B4A;font-style:italic}
 /* fenêtre d'impression : type + devises */
 .pk{display:flex;flex-direction:column;gap:8px}
 .pk>label{font:700 11px Inter;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:4px}
@@ -1048,3 +1009,57 @@ form.win{display:flex;flex-direction:column;gap:8px;max-height:90vh;overflow:aut
 
 .blk.done.paid{background:#9b1c1c;border-color:#5f0f0f;color:#fff}.blk.done.debt{background:#d8b4fe;border-color:#7e22ce;color:#3b0764}
 .blk.extra{font-size:10px;text-align:left;overflow:hidden;white-space:nowrap;border-style:dashed;cursor:pointer}
+
+/* ----- Ticket et facture : bande de caisse (modèle Sergio) ----- */
+.doc.rc{width:100%;max-width:340px;margin:0 auto;background:#fff;color:#000;font:12px/1.35 Arial,Helvetica,sans-serif;padding:0 12px 10px;box-shadow:0 2px 12px rgba(0,0,0,.15);font-variant-numeric:tabular-nums}
+.rc-logo{display:block;width:45%;margin:0 auto;padding-top:8px}
+.rc-head{display:flex;flex-direction:column;align-items:center;text-align:center;margin:6px 0 12px;overflow-wrap:anywhere}
+.rc-head b{font-size:15px}
+.rc-meta{display:grid;grid-template-columns:64px 1fr auto;gap:6px}
+.rc-meta small{font-size:9px;text-align:right;line-height:1.2}
+.rc-type{text-align:center;font-weight:700;font-size:13px;letter-spacing:.06em;border-top:2px solid #000;border-bottom:2px solid #000;padding:4px 0;margin:0 0 10px}
+.rc-details{border-top:1px dashed #000;margin-top:8px;padding-top:6px}
+.rc-details .rc-row>span:last-child{white-space:normal}
+.rc-who{margin:8px 0 0;padding:4px;border:1px solid #000;text-align:center;font-weight:700}
+.rc-row{display:flex;justify-content:space-between;gap:8px}
+.rc-row>span:last-child,.rc-row>b{text-align:right;white-space:nowrap}
+.rc-place{border-top:1px solid #000;border-bottom:1px solid #000;padding:7px 0;margin:8px 0}
+.rc-sep{border-top:1px solid #000;margin:8px 0}
+.rc-th{font-weight:700;margin-bottom:3px}
+.rc-line{display:grid;grid-template-columns:1fr 62px 66px;gap:6px}
+.rc-line>span:not(:first-child){text-align:right}
+.rc-line>span:first-child{padding-left:4px;overflow-wrap:anywhere}
+.rc-line small{display:block;font-size:9px}
+.rc-date{font-weight:700;margin-top:4px}
+.rc-day{padding-left:40px;margin:2px 0}
+.rc-total{padding:8px 0 0 40px}
+.rc-net{font-weight:700;font-size:14px;margin:8px 0 4px}
+.rc-reste{font-weight:700;font-size:14px;border-top:1px solid #000;border-bottom:1px solid #000;padding:6px 0;margin-top:6px}
+.rc-split{margin-top:6px;border-bottom:1px solid #000;padding-bottom:4px}
+.rc-tva{display:grid;grid-template-columns:36px 1fr 1fr 1fr;gap:1px 6px;font-size:10px;margin-top:6px;padding-bottom:6px;border-bottom:1px solid #000}
+.rc-tva span:not(:nth-child(4n+1)){text-align:right}
+.rc-legal{text-align:center;font-size:10.5px;padding:6px 0;border-bottom:1px solid #000}
+.rc-sign{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #000;font:10px/1.35 Arial,Helvetica,sans-serif}
+.rc-qr{width:104px;height:104px;flex:none}
+.rc-thanks{display:flex;flex-direction:column;align-items:center;text-align:center;padding:10px 0 4px;border-bottom:1px solid #000}
+.rc-by{text-align:right;font-size:8px;padding-top:2px}
+.portal .win .doc.rc{color:#000}
+@media print{
+  .doc.rc{max-width:74mm;padding:0;box-shadow:none}
+  .doc.rc.rc-a4{max-width:120mm;font-size:13px}
+  .rc-page+.rc-page{break-before:page}
+}
+/* ----- Partage du ticket ----- */
+.modal.splitm{width:min(760px,100%)}
+.sp-bar{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:10px}
+.sp-n{display:flex;gap:6px;align-items:center}
+.sp-n input{width:64px;text-align:center}
+.sp-line{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:8px 0;border-bottom:1px solid #ddd}
+.sp-chips{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.sp-chips .chp{cursor:pointer;padding:5px 10px;border-radius:999px;border:1px solid #999;background:#fff;color:#222}
+.sp-chips .chp.on{background:#1F6B4A;border-color:#1F6B4A;color:#fff}
+.sp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-top:12px}
+.sp-card{border:1px solid #ccc;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;background:#fff;color:#1E2B25}
+.sp-amt{font-size:22px}
+.sp-pay{display:flex;flex-wrap:wrap;gap:6px}
+.sp-pay select{flex:1;min-width:0}

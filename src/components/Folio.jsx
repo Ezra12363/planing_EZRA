@@ -86,7 +86,7 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
     const open = (x) => x && (db.sales || []).find((s) => s.id === x.sale && !s.fct && s.cl === r.cl)
     const own = r.nc ? open(r) : null
     const host = own || (r.nc ? open(group.find((x) => x.nc && open(x))) : null)
-    const toLines = () => lines.map((l) => ({ pid: 'htl', code: 'HTL', label: fr(l.date).slice(0, 5) + ' · ' + l.label, fam: 'HOTEL', tva: rateOf(l) ? 'TVA 20 %' : 'Exonéré', rate: rateOf(l), unit: 'u', qty: l.qty, pu: l.pu, disc: l.disc }))
+    const toLines = () => lines.map((l) => ({ d: l.date, pid: 'htl', code: 'HTL', label: fr(l.date).slice(0, 5) + ' · ' + l.label, fam: 'HOTEL', tva: rateOf(l) ? 'TVA 20 %' : 'Exonéré', rate: rateOf(l), unit: 'u', qty: l.qty, pu: l.pu, disc: l.disc }))
     if (host) {
       const joined = own ? host : { ...host, lines: [...host.lines, ...toLines()], arrhes: [...(host.arrhes || []), ...r.arr] }
       setDb((p) => ({ ...p, sales: p.sales.map((x) => (x.id === host.id ? joined : x)) }))
