@@ -1,7 +1,7 @@
 // N° des devis, des arrhes et des acomptes : six séries indépendantes et continues (seule l'année change)
 export const SERIES = [
   ['dh', 'dhPre', 'DH', 'devis hôtel'], ['dr', 'drPre', 'DR', 'devis resto'], ['ds', 'dsPre', 'DS', 'devis SPA'],
-  ['dl', 'dlPre', 'DL', 'devis location de salle'], ['arrh', 'arrhPre', 'ARRH', 'arrhes'], ['ac', 'acPre', 'AC', 'acompte'],
+  ['dl', 'dlPre', 'DL', 'devis salle'], ['arrh', 'arrhPre', 'ARRH', 'arrhes'], ['ac', 'acPre', 'AC', 'acompte'],
 ]
 export const DEVIS_SERIES = { Chambre: 'dh', Table: 'dr', SPA: 'ds', Salle: 'dl', Terrain: 'dl' }
 export const serieNo = (settings, key, n) => {

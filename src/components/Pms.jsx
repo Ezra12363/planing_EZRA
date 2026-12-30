@@ -16,7 +16,7 @@ import Timeline, { ACTS } from './Timeline'
 import ResaSelect from './ResaSelect'
 import SplitResa from './SplitResa'
 import Folio, { PREST, COLORS, status, FRQ, detail, tableOf } from './Folio'
-import { ar, addDays } from '../data'
+import { ar, addDays, nationOptions } from '../data'
 
 const TYPES = ['Chambre', 'SPA', 'Table', 'Terrain', 'Salle'], PDV = ['HOTEL', 'SPA', 'RESTAURANT', 'SALLE']
 const FORMS = { Chambre: ['DBLE', 'TWIN', 'TRIPLE', '2 DBLE', 'Double', 'Simple', 'Twin (deux lits séparés)', '1 Double + 1 petit lit', 'Double avec canapé', '2 Doubles + 2 lits', '3 Doubles', 'Quad (2 grands lits)', 'Familiale', '3 petits lits', '4 petits lits', '6 lits simples'], SPA: ['Box 1 lit', 'Box 2 lits Twin', 'Box chaise', 'Coiffeuse'], Salle: ['Salle'], Table: ['Table ronde 4P', 'Table carrée 2P', 'Table carrée 4P', 'Table rectangle 6P', 'Table salon 6P', 'Table bar 1P'], Terrain: ['Tennis', 'Padel', 'Terrain'] }
@@ -204,7 +204,10 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
     if (r.nights < 2 || r.st === 'done') return say('Découpage possible sur 2 nuitées ou plus, avant le départ.', 'err')
     setCut({ r, room })
   }
-  const freeNight = (room, day) => !blocked(room.id, day) && !d.resas.some((x) => x.room === room.id && x.st !== 'done' && covers(x, day)) && !(d.slots || []).some((x) => x.st !== 'done' && overlapsNight(x, { room: room.id, from: day, nights: 1 }))
+  // conflit bloquant ; un day use le matin du départ est seulement signalé (départ à avancer)
+  const hardDu = (s, r) => overlapsNight(s, r) && s.from !== addDays(r.from, r.nights)
+  const departNote = (room, from, nights) => { const end = addDays(from, nights); const s = (d.slots || []).filter((x) => x.st !== 'done' && x.from === end && overlapsNight(x, { room: room.id, from, nights })).sort((a, b) => a.h1 - b.h1)[0]; return s ? 'Day use le ' + dm(end) + ' : départ à prévoir avant ' + h2(s.h1) : '' }
+  const freeNight = (room, day) => !blocked(room.id, day) && !d.resas.some((x) => x.room === room.id && x.st !== 'done' && covers(x, day)) && !(d.slots || []).some((x) => x.st !== 'done' && hardDu(x, { room: room.id, from: day, nights: 1 }))
   const doSplit = (at, target, nc) => {
     const { r, room } = cut
     const a = Math.round((Date.parse(at) - Date.parse(r.from)) / 86400000), grp = r.grp || uid()
@@ -239,7 +242,7 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
   const act = acts.find((a) => a.k === ak && a.on !== false) || acts.find((a) => a.on !== false) || acts[0]
   const slots = d.slots || []
   const clash = (s) => slots.some((x) => x.id !== s.id && x.room === s.room && x.from === s.from && x.st !== 'done' && x.h1 < s.h2 && x.h2 > s.h1) ||
-    blockSpans(d.blocks, s.room, s.from).some(([a, b]) => a < s.h2 && b > s.h1) || d.resas.some((x) => x.st !== 'done' && overlapsNight(s, x))
+    blockSpans(d.blocks, s.room, s.from).some(([a, b]) => a < s.h2 && b > s.h1) || d.resas.some((x) => x.st !== 'done' && overlapsNight(s, x) && !(s.from === addDays(x.from, x.nights) && slots.some((o) => o.id === s.id && o.from === s.from && o.h1 === s.h1 && o.h2 === s.h2)))
   // heures déjà prises d'une ressource : réservations, blocages et nuitées
   const busyHours = (room, day) => [...slotsAt(slots, room.id, day).filter((x) => x.st !== 'done').map((x) => [x.h1, x.h2]),
     ...blockSpans(d.blocks, room.id, day).map(([a, b]) => [a, b]),
@@ -254,7 +257,7 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
     if (r.h1 != null) return Math.round((r.pu ?? acts.find((a) => a.type === room.type && a.k !== 'nuit')?.price ?? 0) * Math.max(0, Math.round((r.h2 - r.h1) / 6) / 10) * (1 - (r.rem || 0) / 100))
     return Math.round((r.pu ? r.pu * r.nights : price(d.rooms.find((q) => q.id === r.priceRoom) || room, r.from, r.nights, r.pers || 1)) * (1 - (r.rem || 0) / 100))
   }
-  const nightFree = (r) => !slots.some((x) => x.st !== 'done' && overlapsNight(x, r)) && !d.resas.some((x) => x.id !== r.id && x.room === r.room && x.st !== 'done' && x.from < addDays(r.from, r.nights) && addDays(x.from, x.nights) > r.from) && !Array.from({ length: r.nights }, (_, i) => addDays(r.from, i)).some((x) => blocked(r.room, x))
+  const nightFree = (r) => !slots.some((x) => x.st !== 'done' && hardDu(x, r)) && !d.resas.some((x) => x.id !== r.id && x.room === r.room && x.st !== 'done' && x.from < addDays(r.from, r.nights) && addDays(x.from, x.nights) > r.from) && !Array.from({ length: r.nights }, (_, i) => addDays(r.from, i)).some((x) => blocked(r.room, x))
   const ix = useInteract({ db, setDb, rooms: d.rooms, resas: d.resas, slots, save, boss, today, say, clash, nightFree, amount: amountOf,
     open: (room, r) => setFolio({ room, hourly: r.h1 != null ? acts.find((a) => a.type === room.type && a.k !== 'nuit')?.price : undefined, init: r }) })
   const openMenu = (e) => { e.preventDefault(); setMenu({ x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 330) }) }
@@ -318,7 +321,7 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
             </tr>)}
             <tr>{[['name', 'N° chamb.'], ['cat', 'Cat.'], ['form', 'Forme'], ['lit', 'Literie'], ['floor', 'Étage'], ['places', 'Pers']].map(([k, h]) => <th key={h} rowSpan={3} className={'col-' + k} onContextMenu={(e) => { e.preventDefault(); setColMenu({ x: Math.min(e.clientX, window.innerWidth - 180), y: e.clientY }) }}><Th k={k} label={h} sort={sort} setSort={setSort} /></th>)}
               {groups(days, (x) => x.slice(0, 7)).map((m) => <th key={m.key} colSpan={m.n} className="mois">{MONTH_NAMES[+m.key.slice(5) - 1]} {m.key.slice(0, 4)}</th>)}</tr>
-            <tr>{groups(days, isoWeek).map((w) => <th key={w.first} colSpan={w.n} className="sem" title={'Semaine ' + w.key}>{w.n > 1 ? 'Semaine ' : 'S'}{w.key}</th>)}</tr>
+            <tr>{groups(days, isoWeek).map((w) => <th key={w.first} colSpan={w.n} className="sem" title={'Semaine ' + w.key + ' : lundi ' + dm(addDays(w.first, -((wd(w.first) + 6) % 7))) + ' → dimanche ' + dm(addDays(w.first, (7 - wd(w.first)) % 7))}>{w.n > 1 ? 'Semaine ' : 'S'}{w.key}{w.n > 3 ? ' · Lun ' + dm(addDays(w.first, -((wd(w.first) + 6) % 7))) + ' → Dim ' + dm(addDays(w.first, (7 - wd(w.first)) % 7)) : ''}</th>)}</tr>
             <tr>{days.map((x) => <th key={x} className={'jour' + (x === today ? ' now' : wd(x) % 6 === 0 ? ' we' : '')} onContextMenu={openMenu}>{DAYS[wd(x)]} {dm(x)}</th>)}</tr>
           </thead>
           <tbody>{rooms.filter((r) => r.active).map((room) => {
@@ -373,11 +376,12 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
         </tbody></table></div></>}
       {folio && <Folio group={folio.init.grp ? [...d.resas, ...slots].filter((x) => x.grp === folio.init.grp && x.id !== folio.init.id) : []} db={db.pms?.sp === 2 ? db : { ...db, pms: d }} setDb={setDb} me={me} today={today} say={say} {...folio} prest={prest} onClose={() => setFolio(null)} onOpen={(s) => { setFolio(null); onOpen(s) }}
         nightPrice={(x) => folio.hourly ?? price(d.rooms.find((q) => q.id === folio.init.priceRoom) || folio.room, x, 1, folio.init.pers || 1)}
-        busy={(r) => r.h1 != null ? clash({ ...r, room: folio.room.id }) : slots.some((x) => x.st !== 'done' && overlapsNight(x, { ...r, room: folio.room.id })) || d.resas.some((x) => x.id !== r.id && x.room === folio.room.id && x.st !== 'done' && x.from < addDays(r.from, r.nights) && addDays(x.from, x.nights) > r.from) || Array.from({ length: r.nights }, (_, i) => addDays(r.from, i)).some((x) => blocked(folio.room.id, x))}
+        busy={(r) => r.h1 != null ? clash({ ...r, room: folio.room.id }) : slots.some((x) => x.st !== 'done' && hardDu(x, { ...r, room: folio.room.id })) || d.resas.some((x) => x.id !== r.id && x.room === folio.room.id && x.st !== 'done' && x.from < addDays(r.from, r.nights) && addDays(x.from, x.nights) > r.from) || Array.from({ length: r.nights }, (_, i) => addDays(r.from, i)).some((x) => blocked(folio.room.id, x))}
         onStore={(item) => setDb((s) => { const m = s.pms?.sp === 2 ? s.pms : d; const key = item.h1 != null ? 'slots' : 'resas'; return { ...s, pms: { ...m, [key]: [...(m[key] || []).filter((x) => x.id !== item.id), { ...item, id: item.id || uid() }], rooms: item.st === 'done' ? m.rooms.map((x) => (x.id === item.room ? { ...x, hk: 'net' } : x)) : m.rooms } } })}
         onDelete={folio.init.id && (() => { drop(folio.init.h1 != null ? 'slots' : 'resas', folio.init.id); setFolio(null) })} />}
       <ResaSelect key={'sel-' + act.k} enabled={boss && tab === 'plan' && !(act.k === 'nuit' && tarif)} night={act.k === 'nuit'} act={act} rooms={act.k === 'nuit' ? rooms.filter((r) => r.active) : listOf(act.type)}
-        clients={db.clients.filter((c) => !c.counter)} free={freeNight} busy={busyHours} onCreate={createGroup} />
+        clients={db.clients.filter((c) => !c.counter)} free={freeNight} busy={busyHours} onCreate={createGroup} note={departNote}
+        nat={[...nationOptions(db.settings.company.country).pref, ...nationOptions(db.settings.company.country).rest]} onClient={(c) => setDb((s) => ({ ...s, clients: [...s.clients, c] }))} />
       {cut && <SplitResa {...cut} rooms={rooms.filter((r) => r.active)} cats={d.cats} free={freeNight} onClose={() => setCut(null)} onSplit={doSplit} />}
       {ctx && <div className="pms-veil" onClick={() => setCtx(null)}><div className="pms-menu" style={{ left: ctx.x, top: ctx.y }}>
         <button onClick={() => resa(ctx.room, ctx.r.from, ctx.r)}>Ouvrir la réservation</button>

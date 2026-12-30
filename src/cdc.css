@@ -172,3 +172,6 @@
 .rs-box label:not(.fld){display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:6px}
 .rs-box input[type=checkbox],.rs-box input[type=radio]{width:16px;height:16px;min-height:0;flex:none;margin:0}
 .rs-box .lst label{white-space:nowrap}
+.rs-new{display:grid;grid-template-columns:1fr 1fr;gap:8px;border:1px solid #cbd5e1;border-radius:8px;padding:10px}
+.pms.cdc thead .sem{font-size:13px;font-weight:800;text-transform:uppercase;background:#14505f;color:#fff;border-left:4px solid #f59e0b;white-space:nowrap}
+.rs-warn{display:block;color:#b45309;font-size:11px;max-width:170px}

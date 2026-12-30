@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { PhoneInput } from './Phone'
 
 // Prise de réservation à la souris ou au doigt (appui long), sur tous les plannings.
 // Ctrl (ou « Ajouter une plage » sur tablette) = plusieurs plages avant de confirmer.
@@ -24,16 +25,24 @@ const freeParts = (wanted, busy) => {
   return busy.reduce((parts, [x, y]) => parts.flatMap(([a, b]) => (y <= a || x >= b ? [[a, b]] : [[a, x], [y, b]].filter(([c, d]) => d > c))), merged)
 }
 
-export default function ResaSelect({ enabled, night, act, rooms, clients, free, busy, onCreate }) {
+export default function ResaSelect({ enabled, night, act, rooms, clients, free, busy, onCreate, nat, onClient, note }) {
   const [picks, setPicks] = useState([])
   const [ask, setAsk] = useState(false)
   const [cl, setCl] = useState('')
   const [same, setSame] = useState(false)
   const [nc, setNc] = useState({})        // choix « note en continu » ligne par ligne
   const [hours, setHours] = useState(null)
+  const [nw, setNw] = useState(null)      // création rapide d'un client
+  const addNew = () => {
+    const last = nw.last.trim(), first = nw.first.trim()
+    const id = 'c' + Date.now().toString(36)
+    onClient({ visits: 0, ca: 0, fav: 'cash', quality: 'NOUVEAU CLIENT', ...nw, id, last, first, name: [last, first].filter(Boolean).join(' ') })
+    setCl(id); setNw(null)
+  }
+  const nwOk = nw && nw.civ && nw.last.trim() && nw.tel.replace(/^\+\d+\s*/, '').trim() && nw.fl && nw.sex
   const drag = useRef(null)
   const data = useRef({})
-  data.current = { rooms, picks, ask }
+  data.current = { rooms, picks, ask, busy }
 
   const paint = (list) => {
     document.querySelectorAll('.sel-box').forEach((x) => x.remove())
@@ -41,12 +50,14 @@ export default function ResaSelect({ enabled, night, act, rooms, clients, free, 
       const kind = kindOf(el), room = el.dataset.room
       if (kind === 'time') {
         const o = +el.dataset.open, len = +el.dataset.close - o
-        list.filter((p) => p.kind === 'time' && p.day === el.dataset.day && p.rooms.includes(room)).forEach((p) => {
+        const res = data.current.rooms.find((r) => r.id === room)
+        const wanted = list.filter((p) => p.kind === 'time' && p.day === el.dataset.day && p.rooms.includes(room)).map((p) => [p.t1, p.t2])
+        ;(res ? freeParts(wanted, data.current.busy(res, el.dataset.day)) : []).forEach(([t1, t2]) => {
           const box = document.createElement('i')
           box.className = 'sel-box'
-          box.style.left = (100 * (p.t1 - o)) / len + '%'
-          box.style.width = (100 * (p.t2 - p.t1)) / len + '%'
-          box.textContent = hm(p.t1) + ' – ' + hm(p.t2)
+          box.style.left = (100 * (t1 - o)) / len + '%'
+          box.style.width = (100 * (t2 - t1)) / len + '%'
+          box.textContent = hm(t1) + ' – ' + hm(t2)
           el.appendChild(box)
         })
       } else {
@@ -95,7 +106,7 @@ export default function ResaSelect({ enabled, night, act, rooms, clients, free, 
       const p = read(document.elementFromPoint(e.clientX, e.clientY), e.clientX, g.start.kind)
       if (p) g.cur = p
       // par jour : il faut changer de case ; par heure : quelques pixels suffisent
-      if (g.start.kind === 'time' ? far > 6 : g.cur.room !== g.start.room || g.cur.day !== g.start.day) g.moved = true
+      if (far > 6 || g.cur.room !== g.start.room || g.cur.day !== g.start.day) g.moved = true
       if (g.moved) paint(current())
     }
     const up = (e) => {
@@ -131,7 +142,7 @@ export default function ResaSelect({ enabled, night, act, rooms, clients, free, 
   useEffect(() => { if (!drag.current) paint(picks) })
   useEffect(() => () => paint([]), [])
 
-  const close = () => { setPicks([]); setAsk(false); setCl(''); setSame(false); setNc({}); setHours(null) }
+  const close = () => { setPicks([]); setAsk(false); setCl(''); setSame(false); setNc({}); setHours(null); setNw(null) }
   if (!ask) return null
 
   const periodPick = picks.some((p) => p.kind === 'period')
@@ -174,13 +185,24 @@ export default function ResaSelect({ enabled, night, act, rooms, clients, free, 
         <thead><tr><th>{night ? 'Chambre' : 'Ressource'}</th><th>{night ? 'Arrivée → départ' : 'Date'}</th><th>{night ? 'Nuitées' : 'Heures'}</th>
           {many && <th><label title="Note en continu"><input type="checkbox" aria-label="Note en continu pour toutes les lignes" checked={list.every(ncOf)} onChange={(e) => setAll(e.target.checked)} /> NC</label></th>}</tr></thead>
         <tbody>{list.map((l) => <tr key={keyOf(l)}>
-          <td><b>{l.room.name}</b></td>
+          <td><b>{l.room.name}</b>{night && note(l.room, l.from, l.nights) && <small className="rs-warn">⚠ {note(l.room, l.from, l.nights)}</small>}</td>
           <td>{night ? fr(l.from) + ' → ' + fr(add(l.from, l.nights)) : fr(l.from)}</td>
           <td>{night ? l.nights : hm(l.h1) + ' – ' + hm(l.h2)}</td>
           {many && <td><label><input type="checkbox" aria-label={'Note en continu ' + l.room.name} checked={ncOf(l)} onChange={(e) => setNc({ ...nc, [keyOf(l)]: e.target.checked })} /> {ncOf(l) ? 'OUI' : 'NON'}</label></td>}
         </tr>)}</tbody>
       </table></div>}
-      <label className="fld">Client *<select value={cl} onChange={(e) => setCl(e.target.value)}><option value="">— choisir —</option>{clients.map((c) => <option key={c.id} value={c.id}>{[c.civ, c.nom, c.prenom].filter(Boolean).join(' ') || c.name}</option>)}</select></label>
+      <label className="fld">Client *<select value={cl} onChange={(e) => setCl(e.target.value)}><option value="">— choisir —</option>{clients.map((c) => <option key={c.id} value={c.id}>{[c.civ, c.name].filter(Boolean).join(' ')}</option>)}</select></label>
+      {!nw && <button type="button" className="btn" onClick={() => { setCl(''); setNw({ civ: '', last: '', first: '', tel: '', fl: nat[0]?.k || 'MG', sex: '' }) }}>+ Nouveau client</button>}
+      {nw && <div className="rs-new">
+        <label className="fld">Titre *<select value={nw.civ} onChange={(e) => { const civ = e.target.value; setNw({ ...nw, civ, sex: civ === 'M.' ? 'H' : civ === 'Mme' ? 'F' : nw.sex }) }}>{['', 'M.', 'Mme', 'Mtre', 'Mme / M.', 'Dr'].map((c) => <option key={c} value={c}>{c || '— choisir —'}</option>)}</select></label>
+        <label className="fld">Sexe *<select value={nw.sex} onChange={(e) => setNw({ ...nw, sex: e.target.value })}><option value="">— choisir —</option><option value="H">H</option><option value="F">F</option></select></label>
+        <label className="fld">Nom *<input autoFocus value={nw.last} onChange={(e) => setNw({ ...nw, last: e.target.value })} /></label>
+        <label className="fld">Prénom<input value={nw.first} onChange={(e) => setNw({ ...nw, first: e.target.value })} /></label>
+        <div className="fld">Téléphone *<PhoneInput value={nw.tel} fl={nw.fl} onChange={(tel) => setNw((p) => ({ ...p, tel }))} /></div>
+        <label className="fld">Nationalité *<select value={nw.fl} onChange={(e) => setNw({ ...nw, fl: e.target.value })}>{nat.map((x) => <option key={x.k} value={x.k}>{x.lab}</option>)}</select></label>
+        <button type="button" className="btn" onClick={() => setNw(null)}>Annuler la création</button>
+        <button type="button" className="btn blue" disabled={!nwOk} onClick={addNew}>Créer le client</button>
+      </div>}
       {many && <>
         <label><input type="radio" checked={!same} onChange={() => { setSame(false); setNc({}) }} /> Réservation groupée (chacune à part)</label>
         <label><input type="radio" checked={same} onChange={() => { setSame(true); setNc({}) }} /> Une seule personne</label>

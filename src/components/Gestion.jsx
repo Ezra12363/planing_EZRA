@@ -16,7 +16,7 @@ const NAT = () => Object.entries(FLAGS).map(([k, f]) => [k, f.lab])
 const SEX = [['', '—'], ['H', 'Homme'], ['F', 'Femme']]
 
 // les listes à drapeaux ne doivent pas être dans un <label>
-const Wrap = ({ k, children, ...p }) => (k === 'tel' || k === 'fl' || k === 'attach' ? <div {...p}>{children}</div> : <label {...p}>{children}</label>)
+const Wrap = ({ k, children, ...p }) => (k === 'tel' || k === 'tel2' || k === 'fl' || k === 'attach' ? <div {...p}>{children}</div> : <label {...p}>{children}</label>)
 
 // Activer : utilisateur ; désactiver : utilisateur barré
 const UserIcon = ({ off }) => (
@@ -85,6 +85,7 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
     const last = (form.last || '').trim(), first = (form.first || '').trim()
     const f = { ...form, last, first, name: isT ? first : [last, first].filter(Boolean).join(' ') }
     if (/^\+\d+\s*$/.test(f.tel || '')) f.tel = ''
+    if (/^\+\d+\s*$/.test(f.tel2 || '')) f.tel2 = ''
     if (!f.name) return setErr(isT ? 'Le prénom est obligatoire (affiché sur le planning).' : 'Le nom ou le prénom est obligatoire.')
     if (f.code && (!/^\d{1,8}$/.test(f.code) || [...users, ...db.clients, ...db.th].some((u) => u.id !== f.id && u.code === f.code))) return setErr('Code refusé : 1 à 8 chiffres, non utilisé par un autre compte.')
     if (!isU && !isT) {
@@ -229,7 +230,6 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
             <div className="row ghead"><h3 className="grow">{form.id ? 'Modifier' : 'Ajouter'}</h3><button type="button" className="btn" title="Fermer" aria-label="Fermer la fenêtre" onClick={() => setForm(null)}>✕</button></div>
             {!isU && !isT && <div className="row" style={{ gridColumn: '1 / -1' }}>{[['form', '📄 Formulaire'], ['rem', '💵 Remise']].map(([k, l]) => <button type="button" key={k} className={'btn grow' + (tab2 === k ? ' blue' : '')} onClick={() => setTab2(k)}>{l}</button>)}</div>}
             {!isU && !isT && tab2 === 'rem' && <Remise db={db} value={form.rem} onChange={(rem) => setForm((p) => ({ ...p, rem }))} />}
-            {!isU && !isT && tab2 === 'form' && <div className="row" style={{ gridColumn: '1 / -1' }}><small>Nationalités préférées :</small>{['MG', 'FR', 'RE', 'MU', 'BE', 'US', 'CH', 'CN', 'IN', 'IT', 'DE', 'GB', 'ZA', 'JP', 'ES'].filter((k) => FLAGS[k]).map((k) => <button type="button" key={k} className={'xs ' + (form.fl === k ? 'dark' : 'line')} onClick={() => setForm((p) => ({ ...p, fl: k }))}>{FLAGS[k].lab}</button>)}<select className="xs line" aria-label="Autres nationalités" value="" onChange={(e) => e.target.value && setForm((p) => ({ ...p, fl: e.target.value }))}><option value="">+ Autres…</option>{Object.keys(FLAGS).filter((k) => !['MG', 'FR', 'RE', 'MU', 'BE', 'US', 'CH', 'CN', 'IN', 'IT', 'DE', 'GB', 'ZA', 'JP', 'ES'].includes(k)).sort((x, y) => FLAGS[x].lab.localeCompare(FLAGS[y].lab, 'fr')).map((k) => <option key={k} value={k}>{FLAGS[k].lab}</option>)}</select></div>}
             {(!isU && !isT && tab2 === 'rem' ? [] : fields).map(([k, l, t]) => (k === 'spec' ? (
               <details className="fld" key={k} style={{ gridColumn: '1 / -1' }}>
                 <summary style={{ cursor: 'pointer', padding: '9px 12px', border: '1px solid #d5dbe1', borderRadius: 8 }}>Spécialités : {(form.spec || []).join(', ') || 'cliquez pour choisir'}</summary>
@@ -248,7 +248,7 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
                   : t === 'area' ? <textarea rows={3} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
                   : t === 'img'
                   ? <>{form[k] ? <img src={form[k]} alt="" style={{ width: 90, height: 60, objectFit: 'contain' }} /> : null}<input type="file" accept="image/*" onChange={(e) => upload(k, e.target.files[0])} /></>
-                  : k === 'tel' ? <PhoneInput value={form.tel} fl={form.fl} onChange={(tel) => setForm((p) => ({ ...p, tel }))} />
+                  : k === 'tel' || k === 'tel2' ? <PhoneInput value={form[k]} fl={form.fl} onChange={(v) => setForm((p) => ({ ...p, [k]: v }))} />
                   : k === 'age' ? <input readOnly tabIndex={-1} className="ro" value={ageOf(form.dob) == null ? '—' : ageOf(form.dob) + ' ans'} />
                   : k === 'fl' ? <Pick value={form.fl} onChange={(fl) => setForm((p) => ({ ...p, fl }))} />
                   : Array.isArray(t)
