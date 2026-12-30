@@ -1,5 +1,5 @@
 // Téléphone au format international avec le drapeau de l'indicatif
-import { FLAGS } from '../data'
+import { FLAGS, natSort } from '../data'
 
 const DIAL = Object.fromEntries(('261MG 262RE 230MU 248SC 269KM 33FR 32BE 41CH 44GB 49DE 39IT 34ES 351PT 31NL 1US 7RU 86CN 91IN 81JP 82KR 66TH 84VN 62ID 63PH 60MY 65SG 92PK 27ZA 254KE 255TZ 258MZ 221SN 225CI 237CM 212MA 213DZ 216TN 20EG 234NG 243CD 250RW 251ET 971AE 966SA 961LB 90TR 55BR 54AR 52MX 61AU 64NZ').split(' ').map((s) => [s.replace(/\D/g, ''), s.replace(/\d/g, '')]))
 
@@ -17,7 +17,7 @@ const Fl = ({ k }) => <span className="flag sm" style={{ background: (FLAGS[k] |
 
 // liste déroulante avec drapeaux (un <select> ne peut pas les afficher)
 export function Pick({ value, codes, onChange }) {
-  const keys = Object.keys(FLAGS).filter((k) => !codes || CODE[k])
+  const keys = natSort(Object.keys(FLAGS).filter((k) => !codes || CODE[k]))
   const txt = (k) => (codes ? '+' + CODE[k] : (FLAGS[k] || {}).lab || '—')
   return (
     <details className="pick">

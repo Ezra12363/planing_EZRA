@@ -1,4 +1,5 @@
 // Vues « période » d'un planning : semaine, quinzaine, 3 semaines, mois, trimestre, semestre, année
+import FitBox from './FitBox'
 import { addDays, mondayOf, MONTHS, FLAGS, tm } from '../data'
 import { guest, blockSpans } from '../cdc'
 import { status } from './Folio'
@@ -42,7 +43,7 @@ export default function Period({ act, rooms, slots, resas, blocks, cats, db, tod
   const who = (x) => guest(x, db)
 
   return (
-    <div className="rs-scroll prd-scroll">
+    <FitBox><div className="rs-scroll prd-scroll">
       <table className={'prd' + (detail ? ' detail' : '')}>
         <thead>
           <tr><th rowSpan={2} className="res"><Th k="name" label={night ? 'Chambre' : 'Ressource'} sort={sort} setSort={setSort} /> <Th k="cat" label="Cat." sort={sort} setSort={setSort} /> <Th k="places" label="Pers" sort={sort} setSort={setSort} /></th>{months.map((m) => <th key={m.k} colSpan={m.n} className="mo">{cap(MONTHS[+m.k.slice(5) - 1])} {m.k.slice(0, 4)}</th>)}</tr>
@@ -79,6 +80,6 @@ export default function Period({ act, rooms, slots, resas, blocks, cats, db, tod
         </tbody>
         <tfoot><tr><th className="res">Réservations</th>{cols.map((c) => <th key={c.key}>{count(c.days)}</th>)}</tr></tfoot>
       </table>
-    </div>
+    </div></FitBox>
   )
 }

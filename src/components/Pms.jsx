@@ -1,5 +1,5 @@
 // PMS : Chambres / SPA / Restaurant / Terrains / Salles, catégories, tarifs, planning, blocages, événements
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Period from './Period'
 import { useInteract } from './Interact'
 import { slotsAt, resasOf } from '../lookup'
@@ -16,7 +16,8 @@ import Timeline, { ACTS } from './Timeline'
 import ResaSelect from './ResaSelect'
 import SplitResa from './SplitResa'
 import Folio, { PREST, COLORS, status, FRQ, detail, tableOf } from './Folio'
-import { ar, addDays, nationOptions } from '../data'
+import { ar, addDays, natSort } from '../data'
+import FitBox from './FitBox'
 
 const TYPES = ['Chambre', 'SPA', 'Table', 'Terrain', 'Salle'], PDV = ['HOTEL', 'SPA', 'RESTAURANT', 'SALLE']
 const FORMS = { Chambre: ['DBLE', 'TWIN', 'TRIPLE', '2 DBLE', 'Double', 'Simple', 'Twin (deux lits séparés)', '1 Double + 1 petit lit', 'Double avec canapé', '2 Doubles + 2 lits', '3 Doubles', 'Quad (2 grands lits)', 'Familiale', '3 petits lits', '4 petits lits', '6 lits simples'], SPA: ['Box 1 lit', 'Box 2 lits Twin', 'Box chaise', 'Coiffeuse'], Salle: ['Salle'], Table: ['Table ronde 4P', 'Table carrée 2P', 'Table carrée 4P', 'Table rectangle 6P', 'Table salon 6P', 'Table bar 1P'], Terrain: ['Tennis', 'Padel', 'Terrain'] }
@@ -190,6 +191,8 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
   const [ctx, setCtx] = useState(null)
   const [pdvF, setPdvF] = useState('TOUS')
   const [off, setOff] = useState([])
+  const topRef = useRef(null), footRef = useRef(null)
+  const sync = (from, to) => { if (to.current && to.current.scrollLeft !== from.current.scrollLeft) to.current.scrollLeft = from.current.scrollLeft }
   const [fst, setFst] = useState('')
   const [cut, setCut] = useState(null)
   const [colMenu, setColMenu] = useState(null)
@@ -263,6 +266,11 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
   const openMenu = (e) => { e.preventDefault(); setMenu({ x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 330) }) }
   // bouton « période » : dans l'en-tête pour l'hôtel, sur la ligne des jours pour les autres plannings
   const viewBtn = <button className="btn pvbtn" aria-haspopup="menu" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); setVpop({ x: Math.min(b.left, window.innerWidth - 300), y: Math.min(b.bottom + 4, Math.max(8, window.innerHeight - 580)) }) }}>▽ {view ? VIEWS.find((v) => v.k === view).l.replace(' (par heure)', '') : act.k === 'nuit' ? 'Semaine' : 'Journée'} ▾</button>
+  // colonnes de gauche du planning nuitée, communes aux deux tableaux (chambres et récapitulatif)
+  const left = [['name', 82], ['cat', 58], ['form', 62], ['lit', 68], ['floor', 56], ['places', 48]].filter(([k]) => !off.includes(k))
+  const minW = left.reduce((a, x) => a + x[1], 0) + days.length * (len > 15 ? 52 : 120)
+  const colgroup = <colgroup>{left.map(([k, w]) => <col key={k} style={{ width: w }} />)}{days.map((x) => <col key={x} />)}</colgroup>
+  const lead = (num, cat, label, nb, pax) => { const wide = ['form', 'lit'].filter((k) => !off.includes(k)).length; return <><th>{num}</th><th className="col-cat">{cat}</th>{wide > 0 && <th className="des" colSpan={wide}>{label}</th>}<th className="col-floor">{nb}</th><th className="col-places">{pax}</th></> }
   return (
     <main className="shop">
       <div className="cdc-head">
@@ -307,7 +315,8 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
           {[...Object.entries(COLORS), ['du', ['☀ Day use', '#db2777']]].map(([k, [n, c]]) => <button key={k} className={'xs ' + (fst === k ? 'dark' : 'line')} aria-pressed={fst === k} onClick={() => setFst(fst === k ? '' : k)}><i className="tl-sw" style={{ background: c }} />{n}</button>)}
           {[['flag', 'Drapeau'], ['tel', 'N° téléphone']].map(([k, l]) => <button key={k} className={'xs ' + (show[k] ? 'dark' : 'line')} aria-pressed={!!show[k]} onClick={() => setShow({ ...show, [k]: !show[k] })}>{show[k] ? '☑' : '☐'} {l}</button>)}
         </div>
-        <div className="rs-scroll pms-scroll"><table className={'pms cdc' + (len > 15 ? ' serre' : '') + (rooms.filter((r) => r.active).length > 20 ? ' dense' : '')} style={{ minWidth: '100%' }}>
+        <FitBox><div className="rs-scroll pms-scroll" ref={topRef} onScroll={() => sync(topRef, footRef)}><table className={'pms cdc nuit' + (len > 15 ? ' serre' : '') + (rooms.filter((r) => r.active).length > 20 ? ' dense' : '')} style={{ minWidth: minW }}>
+          {colgroup}
           <thead>
             {eventLanes(d.events, days).map((lane, k, all) => <tr key={k} className="ev">
               {k === 0 && <th colSpan={6 - off.length} rowSpan={all.length}>Évènements{boss && <button type="button" className="ev-add" title="Ajouter un évènement" aria-label="Ajouter un évènement" onClick={() => event()}>＋</button>}</th>}
@@ -352,11 +361,14 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
               </tr>
             )
           })}</tbody>
-          <tfoot><tr><th colSpan={6 - off.length}>☀ Day use</th>{days.map((x) => <th key={x}>{rooms.reduce((a, r) => a + slotsAt(slots, r.id, x).length, 0)}</th>)}</tr><tr><th colSpan={6 - off.length}>Disponibles (nuitée)</th>{days.map((x) => <th key={x}>{rooms.filter((r) => r.active && !blocked(r.id, x) && !resasOf(d.resas, r.id).some((q) => q.st !== 'done' && covers(q, x))).length}</th>)}</tr>
-            {d.cats.filter((c) => rooms.some((r) => r.catId === c.id)).map((c) => <tr key={c.id}><th colSpan={6 - off.length}>{c.label} · ch. / pax</th>{days.map((x) => { const free = rooms.filter((r) => r.active && r.catId === c.id && !blocked(r.id, x) && !resasOf(d.resas, r.id).some((q) => q.st !== 'done' && covers(q, x))); return <th key={x}>{free.length} / {free.reduce((a, r) => a + +r.places, 0)}</th> })}</tr>)}
-          </tfoot>
         </table></div>
-        <Recap rooms={rooms.filter((r) => r.active)} cats={d.cats} />
+        <div className="pms-footscroll" ref={footRef} onScroll={() => sync(footRef, topRef)}><table className={'pms cdc nuit' + (len > 15 ? ' serre' : '')} style={{ minWidth: minW }}>
+          {colgroup}
+          <tfoot><tr><th colSpan={left.length}>☀ Day use</th>{days.map((x) => <th key={x}>{rooms.reduce((a, r) => a + slotsAt(slots, r.id, x).length, 0)}</th>)}</tr><tr><th colSpan={left.length}>Disponibles (nuitée)</th>{days.map((x) => <th key={x}>{rooms.filter((r) => r.active && !blocked(r.id, x) && !resasOf(d.resas, r.id).some((q) => q.st !== 'done' && covers(q, x))).length}</th>)}</tr>
+            <tr className="cat-head">{lead('N°', 'Cat.', 'Désignation', 'Nbre', 'Pax')}{days.map((x) => <th key={x}>ch. / pax</th>)}</tr>
+            {d.cats.filter((c) => rooms.some((r) => r.catId === c.id)).map((c, i) => { const mine = rooms.filter((r) => r.active && r.catId === c.id); return <tr key={c.id}>{lead(String(i + 1).padStart(2, '0'), <span style={{ background: c.color }}>{c.code}</span>, c.label, mine.length, mine.reduce((a, r) => a + +r.places, 0))}{days.map((x) => { const free = mine.filter((r) => !blocked(r.id, x) && !resasOf(d.resas, r.id).some((q) => q.st !== 'done' && covers(q, x))); return <th key={x}>{free.length} / {free.reduce((a, r) => a + +r.places, 0)}</th> })}</tr> })}
+          </tfoot>
+        </table></div></FitBox>
       </>}
 
       {tab === 'rooms' && boss && <><div className="row"><span className="grow" /><button className="btn blue" onClick={() => editRoom({})}>Ajouter</button><button className="btn" onClick={multi}>Ajout multiple</button></div>
@@ -381,7 +393,7 @@ export default function Pms({ db, setDb, me, today, say, onOpen }) {
         onDelete={folio.init.id && (() => { drop(folio.init.h1 != null ? 'slots' : 'resas', folio.init.id); setFolio(null) })} />}
       <ResaSelect key={'sel-' + act.k} enabled={boss && tab === 'plan' && !(act.k === 'nuit' && tarif)} night={act.k === 'nuit'} act={act} rooms={act.k === 'nuit' ? rooms.filter((r) => r.active) : listOf(act.type)}
         clients={db.clients.filter((c) => !c.counter)} free={freeNight} busy={busyHours} onCreate={createGroup} note={departNote}
-        nat={[...nationOptions(db.settings.company.country).pref, ...nationOptions(db.settings.company.country).rest]} onClient={(c) => setDb((s) => ({ ...s, clients: [...s.clients, c] }))} />
+        nat={natSort(Object.keys(FLAGS)).map((k) => ({ k, lab: FLAGS[k].lab }))} onClient={(c) => setDb((s) => ({ ...s, clients: [...s.clients, c] }))} />
       {cut && <SplitResa {...cut} rooms={rooms.filter((r) => r.active)} cats={d.cats} free={freeNight} onClose={() => setCut(null)} onSplit={doSplit} />}
       {ctx && <div className="pms-veil" onClick={() => setCtx(null)}><div className="pms-menu" style={{ left: ctx.x, top: ctx.y }}>
         <button onClick={() => resa(ctx.room, ctx.r.from, ctx.r)}>Ouvrir la réservation</button>

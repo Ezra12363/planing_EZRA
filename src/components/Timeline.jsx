@@ -7,6 +7,7 @@ import { COLORS as C } from './slotColors'
 import { status } from './Folio'
 import { Shape, Dispo } from './Cdc'
 import { floorOf, Th } from './sort'
+import FitBox from './FitBox'
 import { slotsAt, resasOf } from '../lookup'
 
 export const ACTS = [
@@ -24,7 +25,8 @@ export default function Timeline({ act, rooms, slots, db, cats, today, resas, ba
   const [step, setStep] = useState(60)
   const [zoom, setZoom] = useState(100)
   const [filter, setFilter] = useState('')
-  const ref = useRef(null)
+  const ref = useRef(null), feet = useRef(null)
+  const sync = (from, to) => { if (from.current && to.current && to.current.scrollLeft !== from.current.scrollLeft) to.current.scrollLeft = from.current.scrollLeft }
   const hours = Array.from({ length: act.close - act.open }, (_, i) => act.open + i)
   // à 100 % les heures remplissent exactement la largeur ; sur petit écran elles gardent 45 px et défilent
   const [fit, setFit] = useState(100 / 60)
@@ -34,11 +36,6 @@ export default function Timeline({ act, rooms, slots, db, cats, today, resas, ba
     const size = () => {
       const name = el.querySelector('.tl-name')
       if (name && el.clientWidth) setFit(Math.max(0.75, (el.clientWidth - name.offsetWidth - 3) / (hours.length * 60)))
-      // hauteur : tout l'espace jusqu'au bas de l'écran, le reste défile à l'intérieur
-      let top = 0
-      for (let n = el; n; n = n.offsetParent) top += n.offsetTop
-      const ui = parseFloat(getComputedStyle(el.closest('.app') || el).zoom) || 1   // l'application est mise à l'échelle
-      el.style.maxHeight = Math.max(380, window.innerHeight / ui - top - 12) + 'px'   // pas de vide : la hauteur suit les lignes, puis défile
     }
     size()
     const ro = new ResizeObserver(size)
@@ -79,7 +76,8 @@ export default function Timeline({ act, rooms, slots, db, cats, today, resas, ba
       {bar && createPortal(<><select className="day-list" aria-label="Choisir le jour" value={date} onChange={(e) => setDate(e.target.value)}>{week.map((d) => <option key={d} value={d}>{label(d)} · {rooms.reduce((n, r) => n + slotsAt(slots, r.id, d).length, 0)} rés.</option>)}</select>{tools}</>, bar)}
       
       <div className="row"><span>STATUT</span><button className={'xs ' + (filter ? 'line' : 'dark')} onClick={() => setFilter('')}>Tous</button>{Object.entries(C).map(([k, [n, c]]) => <button key={k} title={HELP[k]} className={'xs ' + (filter === k ? 'dark' : 'line')} onClick={() => setFilter(k)}><i className="tl-sw" style={{ background: c }} />{n}</button>)}</div>
-      <div className={'tl cdc' + (lieu ? ' lieu' : '') + (hotel ? ' etage' : '')} ref={ref}>
+      <FitBox>
+      <div className={'tl cdc tl-main' + (lieu ? ' lieu' : '') + (hotel ? ' etage' : '')} ref={ref} onScroll={() => sync(ref, feet)}>
         <div className="tl-row tl-head"><div className="tl-name"><span><Th k="name" label={NUM[act.type]} sort={sort} setSort={setSort} /></span><span><Th k="cat" label="Cat." sort={sort} setSort={setSort} /></span><span className="x"><Th k="form" label="Forme" sort={sort} setSort={setSort} /></span>{extra && <span className="x"><Th k={extra[1] === 'lieu' ? 'lieu' : 'lit'} label={extra[0]} sort={sort} setSort={setSort} /></span>}{hotel && <span className="x"><Th k="floor" label="Étage" sort={sort} setSort={setSort} /></span>}<span className="x"><Th k="places" label="Pers" sort={sort} setSort={setSort} /></span></div><div className="tl-track" style={{ width }}>{hours.map((h) => <span key={h} style={{ width: 60 * ppm }}>{String(h).padStart(2, '0')}H<small><em>15</em><em>30</em><em>45</em></small></span>)}</div></div>
         {rooms.map((room) => (
           <div className="tl-row" key={room.id}>
@@ -100,6 +98,8 @@ export default function Timeline({ act, rooms, slots, db, cats, today, resas, ba
             </div>
           </div>
         ))}
+      </div>
+      <div className={'tl cdc tl-under' + (lieu ? ' lieu' : '') + (hotel ? ' etage' : '')} ref={feet} onScroll={() => sync(feet, ref)}>
         <div className="tl-feet">
         <div className="tl-row tl-foot total"><div className="tl-name"><span>DISPO</span><span /><span className="x qty">{rooms.length}</span>{extra && <span className="x" />}{hotel && <span className="x" />}<span className="x">{pax(rooms)}P</span></div><div className="tl-track" style={{ width }}>{hours.map((h, i) => <span key={h} style={{ width: 60 * ppm }}><u>{free[i].size} / {pax(rooms.filter((r) => free[i].has(r.id)))}P</u></span>)}</div></div>
         {used.map((c) => { const list = rooms.filter((r) => r.catId === c.id); return (
@@ -107,9 +107,12 @@ export default function Timeline({ act, rooms, slots, db, cats, today, resas, ba
             <div className="tl-track" style={{ width }}>{hours.map((h, i) => { const ok = list.filter((r) => free[i].has(r.id)); return <span key={h} style={{ width: 60 * ppm }} title={c.label + ' · ' + h + 'H : ' + ok.length + ' libre(s), ' + pax(ok) + ' pax'}><u className={ok.length ? '' : 'full'}>{ok.length} / {pax(ok)}P</u></span> })}</div></div>
         ) })}
         </div>
+        <div className="tl-more">
+        <Dispo rooms={rooms} cats={used} days={week.map((d) => label(d))} current={week.indexOf(date)} freeHours={freeHours} open={hours.length} />
+        <p>Glisser sur des cases libres (au doigt : appui long) = réserver, Ctrl = plusieurs plages · survol = détails et boutons · glisser un bloc = déplacer · tirer un bord = prolonger ou réduire · double-clic = nouvelle réservation.</p>
+        </div>
       </div>
-      <Dispo rooms={rooms} cats={used} days={week.map((d) => label(d))} current={week.indexOf(date)} freeHours={freeHours} open={hours.length} />
-      <p>Glisser sur des cases libres (au doigt : appui long) = réserver, Ctrl = plusieurs plages · survol = détails et boutons · glisser un bloc = déplacer · tirer un bord = prolonger ou réduire · double-clic = nouvelle réservation.</p>
+      </FitBox>
     </>
   )
 }

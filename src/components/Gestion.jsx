@@ -8,11 +8,11 @@ import Phone, { Pick, PhoneInput } from './Phone'
 import Icon from './Icon'
 import { useState } from 'react'
 import { ageOf } from '../age'
-import { ar, tm, FLAGS, ROLES, COUNTER_ID, bookingAmt, levelOf } from '../data'
+import { ar, tm, FLAGS, ROLES, COUNTER_ID, bookingAmt, levelOf, natSort } from '../data'
 
 const LV = ['Nouveau', 'Bronze', 'Argent', 'Or']
 const day = (d) => d.split('-').reverse().join('/')
-const NAT = () => Object.entries(FLAGS).map(([k, f]) => [k, f.lab])
+const NAT = () => natSort(Object.keys(FLAGS)).map((k) => [k, FLAGS[k].lab])
 const SEX = [['', '—'], ['H', 'Homme'], ['F', 'Femme']]
 
 // les listes à drapeaux ne doivent pas être dans un <label>
@@ -229,7 +229,7 @@ export default function Gestion({ page, db, setDb, users, setUsers, me, canCA, s
           <form className="card win gform" onClick={(e) => e.stopPropagation()} onSubmit={save}>
             <div className="row ghead"><h3 className="grow">{form.id ? 'Modifier' : 'Ajouter'}</h3><button type="button" className="btn" title="Fermer" aria-label="Fermer la fenêtre" onClick={() => setForm(null)}>✕</button></div>
             {!isU && !isT && <div className="row" style={{ gridColumn: '1 / -1' }}>{[['form', '📄 Formulaire'], ['rem', '💵 Remise']].map(([k, l]) => <button type="button" key={k} className={'btn grow' + (tab2 === k ? ' blue' : '')} onClick={() => setTab2(k)}>{l}</button>)}</div>}
-            {!isU && !isT && tab2 === 'rem' && <Remise db={db} value={form.rem} onChange={(rem) => setForm((p) => ({ ...p, rem }))} />}
+            {!isU && !isT && tab2 === 'rem' && <Remise db={db} value={form.rem} onChange={(rem) => setForm((p) => ({ ...p, rem }))} tarifs={form.tar} onTarifs={(tar) => setForm((p) => ({ ...p, tar }))} />}
             {(!isU && !isT && tab2 === 'rem' ? [] : fields).map(([k, l, t]) => (k === 'spec' ? (
               <details className="fld" key={k} style={{ gridColumn: '1 / -1' }}>
                 <summary style={{ cursor: 'pointer', padding: '9px 12px', border: '1px solid #d5dbe1', borderRadius: 8 }}>Spécialités : {(form.spec || []).join(', ') || 'cliquez pour choisir'}</summary>
