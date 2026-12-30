@@ -156,7 +156,7 @@
 .ltime{display:flex;gap:8px;margin-top:4px;font-size:11px}.ltime input{width:96px}
 .folio{max-width:1100px;width:96vw}.folio .lst input[type=number]{width:84px}.folio .btn{display:inline-flex;align-items:center;text-decoration:none}
 .multi-add input,.multi-add select{height:30px}
-@media print{body:has(.doc-print) *{visibility:hidden}body:has(.doc-print) .doc-print,body:has(.doc-print) .doc-print *{visibility:visible}.doc-print{position:fixed;left:0;top:0;width:100%}}
+@media print{.dv-print{color:#000;font-size:12px}.dv-print .lst{width:100%}.dv-print .lst td{white-space:normal;padding:5px 8px}.dv-print tr,.dv-print .dv-tot{break-inside:avoid}}
 .pms .fl{display:inline-block;width:14px;height:10px;vertical-align:middle;margin-left:3px}.pms .cell div{font-size:10px}
 .dv-head{display:flex;justify-content:space-between;gap:12px}.dv-head>div:last-child{text-align:right}.dv-head h2{margin:0}
 .dv-box{border:1px solid #c5d1ca;border-radius:8px;padding:8px;margin:8px 0}.dv-tot{margin-left:auto;width:260px}.dv-tot div{display:flex;justify-content:space-between;padding:2px 0}

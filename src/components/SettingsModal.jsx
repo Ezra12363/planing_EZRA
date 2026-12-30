@@ -176,7 +176,7 @@ export default function SettingsModal({ db, setDb, users, setUsers, me, onClose,
                 <input type="file" accept="image/*" onChange={(e) => { readLogo(e.target.files[0], (logo) => co({ logo })); e.target.value = '' }} />
                 {st.company.logo ? <span><img src={st.company.logo} alt="" style={{ height: 60 }} /> <button type="button" className="btn" onClick={() => co({ logo: '' })}>Retirer</button></span> : null}
               </Fld>
-              <Fld label="Message sur facture et ticket">
+              <Fld label="Message libre (ticket, facture et devis)">
                 <textarea rows={2} value={st.msg || ''} onChange={(e) => set({ msg: e.target.value })} placeholder="Joyeux NOËL, BONNE ANNÉE 2027, PÂQUES…" />
               </Fld>
             </div>

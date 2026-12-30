@@ -8,6 +8,7 @@ import { splitShares, personName, allocate } from '../split'
 import { TICKET_TYPES, ticketKind, ticketDetails, simpleName } from '../ticketType'
 import { getCode, getRates, moneyIn, rateDateTxt, curOf } from '../currency'
 import { settle, PAY, ar, qtyTxt, lineTTC, totals, groupByMc, mgNow, COUNTER_ID, byDay, versText } from '../data'
+import { DocFooter, pageRule } from './DocFooter'
 import logoDef from '../assets/zebutech.png'
 
 qrcode.stringToBytes = (s) => Array.from(new TextEncoder().encode(s))   // accents dans le QR
@@ -212,24 +213,12 @@ export function Doc({ kind, b, db, person = null, format = 'ticket' }) {
       </div>
       {cur !== 'MGA' && <div className="rc-legal">{st0.rateSrc || 'BFMadagascar'} du {rateDateTxt()} : 1 {cur} = {moneyIn(getRates()[cur], 'MGA')} MGA</div>}
 
-      {(co.capital || co.nif || co.stat || co.rcs) && (
-        <div className="rc-legal">
-          {co.capital ? <div>{co.capital}</div> : null}
-          <div>{[co.nif && 'NIF: ' + co.nif, co.stat && 'STAT: ' + co.stat, co.rcs && 'RCS: ' + co.rcs].filter(Boolean).join(' ')}</div>
-        </div>
-      )}
-
       <div className="rc-sign">
         <Qr text={qrText} />
         <div>Sign:<br />{sign.match(/.{16}/g).map((x) => <React.Fragment key={x}>{x}<br /></React.Fragment>)}</div>
       </div>
 
-      <div className="rc-thanks">
-        {st0.msg ? <b>{st0.msg}</b> : null}
-        <span>Merci de votre visite - À bientôt.</span>
-        <span>Misaotra Tompoko.</span>
-        <span>Thank you for your visit.</span>
-      </div>
+      <DocFooter settings={st0} />
       <div className="rc-by">© by zebutech.com</div>
     </div>
   )
@@ -241,7 +230,7 @@ export function PrintPortal({ format = 'ticket', person = null, ...props }) {
   const root = document.getElementById('print-root')
   if (!root) return null
   const who = person === 'all' ? Array.from({ length: props.b.split?.n || 1 }, (_, i) => i) : [person]
-  const page = format === 'a4' ? '@page{size:A4;margin:10mm}' : '@page{size:80mm 297mm;margin:3mm}'
+  const page = format === 'a4' ? pageRule('A4', '10mm', '14mm') : pageRule('80mm 297mm', '3mm', '8mm')
   return createPortal(
     <>
       <style>{'@media print{' + page + '}'}</style>

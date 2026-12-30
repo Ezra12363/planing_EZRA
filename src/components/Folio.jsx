@@ -1,5 +1,7 @@
 // Réservation hôtel : prestations automatiques, arrhes, pré-facturation, devis, check-in, facture
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { DocFooter, pageRule } from './DocFooter'
 import { DEVIS_SERIES, serieNo, newPayId } from '../numbering'
 import { amountInWords } from '../words'
 import { ar, addDays, bookingAmt, settle, PAY, versLines } from '../data'
@@ -125,25 +127,36 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
   const mail = 'mailto:' + (client?.email || '') + '?subject=' + encodeURIComponent('Devis ' + no) + '&body=' + encodeURIComponent(name + '\n' + lines.map((l) => fr(l.date) + ' ' + l.label + ' x' + l.qty + ' : ' + ar(amt(l))).join('\n') + '\nTotal TTC : ' + ar(total))
   const num = (v, on, max) => <input type="number" min="0" max={max} value={v} disabled={locked} onChange={(e) => on(Math.max(0, +e.target.value))} />
 
+  // le devis / la pré-facturation : affiché à l'écran et copié dans #print-root pour l'impression (plusieurs pages possibles)
+  const paper = view && <>
+    <div className="dv-head"><div><b>{co.name}</b><br />{co.address}<br />{[co.nif && 'NIF : ' + co.nif, co.stat && 'STAT : ' + co.stat].filter(Boolean).join(' · ')}</div>
+      <div><h2>{view === 'devis' ? 'DEVIS' : 'PRÉ-FACTURATION'}</h2>{view === 'devis' && <>N° {no}<br /></>}Date : {fr(today)}</div></div>
+    <div className="dv-box">Client : <b>{name}</b> {client?.tel}<br />Arrivée : {fr(r.from)} · Départ : {fr(addDays(r.from, r.nights))} · Nuitées : {r.nights} · Adultes : {r.pers} · Enfants : {r.kids} · {tableOf(room)}</div>
+    <table className="lst"><thead><tr>{['Date', 'Désignation', 'Qté', 'P.U', 'Rem. %', 'Montant'].map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
+      {shown.map((l, i) => [<tr key={i}><td>{mode === 'complet' || view === 'detail' ? fr(l.date) : ''}</td><td>{l.label}</td><td>{l.qty}</td><td>{ar(l.pu)}</td><td>{l.disc}</td><td>{ar(amt(l))}</td></tr>,
+        (mode === 'complet' || view === 'detail') && shown[i + 1]?.date !== l.date && <tr className="grow-row" key={'t' + i}><td colSpan="5">Total du {fr(l.date)}</td><td>{ar(shown.filter((x) => x.date === l.date).reduce((a, x) => a + amt(x), 0))}</td></tr>])}
+    </tbody></table>
+    <div className="dv-tot">{[...(tva ? [['Total HT', ht], ['TVA', total - ht]] : []), ['Total TTC', total], ...versLines(r.arr).map((x) => [x.text, -x.a]), ['Reste à payer', total - arrhes]].map(([l, v], i) => <div key={i}><span>{l}</span><b>{ar(v)}</b></div>)}</div>
+    {view === 'devis' && <p>Arrêté le présent devis à la somme de : <b>{amountInWords(total, 'MGA')}</b></p>}
+    {view === 'devis' && tva && <table className="lst"><thead><tr><th>Taux</th><th>HT</th><th>TVA</th><th>TTC</th></tr></thead><tbody>
+      {[0, 20].map((t) => { const s = lines.filter((l) => rateOf(l) === t), h = s.reduce((a, l) => a + htOf(l), 0), c = s.reduce((a, l) => a + amt(l), 0); return <tr key={t}><td>{t} %</td><td>{ar(h)}</td><td>{ar(c - h)}</td><td>{ar(c)}</td></tr> })}
+    </tbody></table>}
+    {!dates.length && <p>Aucune ligne.</p>}
+    <DocFooter settings={db.settings} />
+  </>
+  const printRoot = document.getElementById('print-root')
+
   return (
     <div className="mback top"><div className="modal wide folio">
       <div className="mh"><h2>{name || 'Nouvelle réservation'} · #{room.name} · {ar(total)}</h2><button className="btn" onClick={onClose}>✕</button></div>
       <div className="mb">
-        {view ? <div className="doc-print">
+        {view ? <div>
           {view === 'devis' && <div className="row no-print">{[['complet', 'Complet'], ['reduit', 'Réduit'], ['simple', 'Simplifié']].map(([k, l]) => <button key={k} className={'btn' + (mode === k ? ' pr' : '')} onClick={() => setMode(k)}>{l}</button>)}<label><input type="checkbox" checked={tva} onChange={(e) => setTva(e.target.checked)} /> Avec TVA</label></div>}
-          <div className="dv-head"><div><b>{co.name}</b><br />{co.address}<br />{[co.nif && 'NIF : ' + co.nif, co.stat && 'STAT : ' + co.stat].filter(Boolean).join(' · ')}</div>
-            <div><h2>{view === 'devis' ? 'DEVIS' : 'PRÉ-FACTURATION'}</h2>{view === 'devis' && <>N° {no}<br /></>}Date : {fr(today)}</div></div>
-          <div className="dv-box">Client : <b>{name}</b> {client?.tel}<br />Arrivée : {fr(r.from)} · Départ : {fr(addDays(r.from, r.nights))} · Nuitées : {r.nights} · Adultes : {r.pers} · Enfants : {r.kids} · {tableOf(room)}</div>
-          <table className="lst"><thead><tr>{['Date', 'Désignation', 'Qté', 'P.U', 'Rem. %', 'Montant'].map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
-            {shown.map((l, i) => [<tr key={i}><td>{mode === 'complet' || view === 'detail' ? fr(l.date) : ''}</td><td>{l.label}</td><td>{l.qty}</td><td>{ar(l.pu)}</td><td>{l.disc}</td><td>{ar(amt(l))}</td></tr>,
-              (mode === 'complet' || view === 'detail') && shown[i + 1]?.date !== l.date && <tr className="grow-row" key={'t' + i}><td colSpan="5">Total du {fr(l.date)}</td><td>{ar(shown.filter((x) => x.date === l.date).reduce((a, x) => a + amt(x), 0))}</td></tr>])}
-          </tbody></table>
-          <div className="dv-tot">{[...(tva ? [['Total HT', ht], ['TVA', total - ht]] : []), ['Total TTC', total], ...versLines(r.arr).map((x) => [x.text, -x.a]), ['Reste à payer', total - arrhes]].map(([l, v], i) => <div key={i}><span>{l}</span><b>{ar(v)}</b></div>)}</div>
-          {view === 'devis' && <p>Arrêté le présent devis à la somme de : <b>{amountInWords(total, 'MGA')}</b></p>}
-          {view === 'devis' && tva && <table className="lst"><thead><tr><th>Taux</th><th>HT</th><th>TVA</th><th>TTC</th></tr></thead><tbody>
-            {[0, 20].map((t) => { const s = lines.filter((l) => rateOf(l) === t), h = s.reduce((a, l) => a + htOf(l), 0), c = s.reduce((a, l) => a + amt(l), 0); return <tr key={t}><td>{t} %</td><td>{ar(h)}</td><td>{ar(c - h)}</td><td>{ar(c)}</td></tr> })}
-          </tbody></table>}
-          {!dates.length && <p>Aucune ligne.</p>}
+          {paper}
+          {printRoot && createPortal(<>
+            <style>{'@media print{' + pageRule('A4', '10mm', '14mm') + '}'}</style>
+            <div className="dv-print">{paper}</div>
+          </>, printRoot)}
         </div> : <>
           <div className="grid g4">
             <label className="fld">Client *<select value={r.cl || ''} disabled={locked} onChange={(e) => set({ cl: e.target.value })}><option value="">{r.name || '— choisir —'}</option>{db.clients.filter((c) => !c.counter).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
