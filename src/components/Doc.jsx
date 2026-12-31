@@ -100,7 +100,7 @@ function Lines({ b, db, mode, items, label }) {
   )
 }
 
-export function Doc({ kind, b, db, person = null, format = 'ticket', arrPct = 0 }) {
+export function Doc({ kind, b, db, person = null, format = 'ticket', arrPct = false }) {
   const st0 = db.settings
   const co = st0.company
   const t = totals(b.lines)
@@ -179,7 +179,7 @@ export function Doc({ kind, b, db, person = null, format = 'ticket', arrPct = 0 
       {b.txn && !me ? <div className="rc-row"><span>Transaction</span><span>{b.txn}</span></div> : null}
       <div className={'rc-row rc-reste' + (reste ? ' due' : ' ok')}><span>RESTE À PAYER</span><span>{money(reste)}</span></div>
 
-      <ArrhesDemand pct={arrPct} total={net} verse={me ? arr : st.arr} unit={SYM[cur] || cur} />
+      {arrPct && <ArrhesDemand settings={st0} total={net} unit={SYM[cur] || cur} />}
 
       {sp && !me && (
         <div className="rc-split">

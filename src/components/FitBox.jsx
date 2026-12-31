@@ -13,8 +13,10 @@ export default function FitBox({ children }) {
       el.style.height = Math.max(380, window.innerHeight / ui - top - 18) + 'px'
     }
     fit()
+    const page = document.documentElement   // grand écran : seuls les ascenseurs internes restent
+    if (window.innerWidth > 900 && window.innerHeight > 600) page.style.overflow = 'hidden'
     window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
+    return () => { page.style.overflow = ''; window.removeEventListener('resize', fit) }
   })
   return <div className="nuit-fit" ref={ref}>{children}</div>
 }

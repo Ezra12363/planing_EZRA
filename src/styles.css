@@ -1038,8 +1038,8 @@ form.win{display:flex;flex-direction:column;gap:8px;max-height:90vh;overflow:aut
 .rc-tva{display:grid;grid-template-columns:36px 1fr 1fr 1fr;gap:1px 6px;font-size:10px;margin-top:6px;padding-bottom:6px;border-bottom:1px solid #000}
 .rc-tva span:not(:nth-child(4n+1)){text-align:right;white-space:nowrap}
 .rc-tva span:nth-child(-n+4),.rc-tva span:nth-last-child(-n+4){font-weight:700}
-.arr-dem{margin-top:8px;padding:2px 0;font-weight:700;color:#000;break-inside:avoid}
-.arr-dem>div{display:flex;justify-content:space-between;gap:8px}
+.arr-dem{margin-top:8px;text-align:center;color:#000;break-inside:avoid}
+.arr-dem>div{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .arr-dem b{white-space:nowrap}
 .arr-pick{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center;margin-bottom:8px}
 .rc-legal{text-align:center;font-size:10.5px;padding:6px 0;border-bottom:1px solid #000}

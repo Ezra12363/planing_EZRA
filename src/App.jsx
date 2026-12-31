@@ -1,5 +1,6 @@
 import Phone, { telTxt } from './components/Phone'
 import { numberPayments } from './numbering'
+import { applyClientRates } from './remise'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { settle,
   FLAGS, PAY, START, END, NH, NOON, ZOOM, PAS, STATUS, SORTS, TIERS, LV, ROLES, USERS0, ACTS, hh,
@@ -127,7 +128,7 @@ function Planning({ me, users, setUsers, onLogout }) {
     return { ...d, th: withAges(d.th), clients: withAges(d.clients) }
   })
   // N° des arrhes et des acomptes dès qu’ils sont enregistrés
-  useEffect(() => { setDb((p) => numberPayments(p)) }, [db])
+  useEffect(() => { setDb((p) => numberPayments(applyClientRates(p))) }, [db])
   // prépare les données des plannings en tâche de fond : le premier clic sur le menu reste immédiat
   useEffect(() => {
     const t = setTimeout(() => pmsData(db, null, mgNow().iso), 300)

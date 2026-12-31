@@ -9,6 +9,7 @@ import { newPayId } from '../numbering'
 import { CURRENCIES, CUR_FLAGS, setCurrency, useCurrency, moneyIn } from '../currency'
 import { Doc, PrintPortal } from './Doc'
 import { ArrhesPick } from './Arrhes'
+import { applyOne } from '../remise'
 import SplitBill from './SplitBill'
 import { TICKET_TYPES, ticketKind, staysOf } from '../ticketType'
 import { backdrop } from './backdrop'
@@ -29,7 +30,7 @@ const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 function SearchSelect({ label, items, disabled, onPick }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
-  const [hi, setHi] = useState(0)
+  const [hi, setHi] = useState(false)
   const [rect, setRect] = useState(null)
   const inp = useRef(null)
   const res = items.filter((p) => !q || norm(p.label + ' ' + p.code).includes(norm(q))).slice(0, 60)
@@ -117,6 +118,7 @@ function Ask({ title, children, foot, onClose }) {
 export default function BookingModal({ init, isNew, db, onClose, onSave, onDelete, onAddClient, counter, sales, onPickSale, onNewSale }) {
   const curCode = useCurrency()
   const [f, setF] = useState(init)
+  useEffect(() => { setF((q) => applyOne(q, db)) }, [f.lines, f.cl])
   const natOpts = nationOptions(db.settings.company.country)   // nationalité du pays d'installation en 1er
   const [err, setErr] = useState('')
   const [doc, setDoc] = useState(null)         // aperçu à l'écran

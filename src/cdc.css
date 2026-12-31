@@ -215,3 +215,4 @@
 .sp-canal{font-style:normal;font-size:9px;background:#003580;color:#fff;border-radius:3px;padding:1px 4px;margin-left:4px}
 .sp-amt-row{display:flex;justify-content:space-between;gap:6px}
 @media (max-width:900px){.nuit-wrap{flex-direction:column}.stayp{flex:0 0 auto;max-height:45vh}}
+.nuit-fit>.prd-scroll{overflow-y:scroll}.nuit-fit>.pms-footscroll>.prd{width:100%}

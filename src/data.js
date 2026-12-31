@@ -229,12 +229,12 @@ export const countryOptions = () => ({
   rest: NATIONS.filter((x) => !COUNTRY_FIRST.includes(x.k)).sort((a, b) => a.n.localeCompare(b.n, 'fr'))
 })
 // nationalités préférentielles (les 10 premières de la liste) — celle du pays d'installation passe toujours en 1er
-export const NAT_FIRST = ['MG', 'FR', 'RE', 'MU', 'BE', 'US', 'CH', 'CN', 'IN', 'IT', 'DE', 'GB', 'ZA', 'JP', 'ES']
+export const NAT_FIRST = ['MG', 'FR', 'US', 'BE', 'RE', 'MU', 'CH', 'CN', 'IN', 'IT', 'DE', 'GB', 'ZA', 'JP', 'ES']
 export const natSort = (keys) => [...NAT_FIRST.filter((k) => keys.includes(k)), ...keys.filter((k) => !NAT_FIRST.includes(k))]
 export const PREF_NAT = ['MG', 'FR', 'MU', 'KM', 'CN', 'IN', 'ZA', 'TH', 'VN', 'IT']
 export const nationOptions = (country) => {
   const c = FLAGS[country] ? country : 'MG'
-  const pref = [c, ...PREF_NAT.filter((k) => k !== c)].slice(0, 10)
+  const pref = [c, ...NAT_FIRST.filter((k) => k !== c)].slice(0, 10)
   const rest = NATIONS.filter((x) => !pref.includes(x.k)).sort((a, b) => a.lab.localeCompare(b.lab, 'fr'))
   return { pref: pref.map((k) => ({ k, lab: FLAGS[k].lab })), rest: rest.map((x) => ({ k: x.k, lab: x.lab })) }
 }

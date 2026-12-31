@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 // Vues « période » d'un planning : semaine, quinzaine, 3 semaines, mois, trimestre, semestre, année
 import FitBox from './FitBox'
 import { addDays, mondayOf, MONTHS, FLAGS, tm } from '../data'
@@ -12,6 +13,7 @@ const dm = (d) => d.slice(8) + '/' + d.slice(5, 7)
 const cap = (s) => s[0].toUpperCase() + s.slice(1)
 
 export default function Period({ act, rooms, slots, resas, blocks, cats, db, today, days, onDay, onOpen, ix, sort, setSort }) {
+  const top = useRef(null), foot = useRef(null)
   const night = act.k === 'nuit'
   const itemsOf = (room, day) => night
     ? resasOf(resas, room.id).filter((r) => day >= r.from && day < addDays(r.from, r.nights))
@@ -40,11 +42,15 @@ export default function Period({ act, rooms, slots, resas, blocks, cats, db, tod
     return Math.min(100, Math.round((100 * used) / (list.length * open || 1)))
   }
   const count = (list) => rooms.reduce((a, r) => a + list.reduce((n, d) => n + itemsOf(r, d).length, 0), 0)
+  const colW = detail ? 128 : 40
+  const width = { tableLayout: 'fixed', minWidth: 160 + cols.length * colW }
+  const colgroup = <colgroup><col style={{ width: 160 }} />{cols.map((c) => <col key={c.key} />)}</colgroup>
   const who = (x) => guest(x, db)
 
   return (
-    <FitBox><div className="rs-scroll prd-scroll">
-      <table className={'prd' + (detail ? ' detail' : '')}>
+    <FitBox><div className="rs-scroll prd-scroll" ref={top} onScroll={(e) => { foot.current.scrollLeft = e.currentTarget.scrollLeft }}>
+      <table className={'prd' + (detail ? ' detail' : '')} style={width}>
+        {colgroup}
         <thead>
           <tr><th rowSpan={2} className="res"><Th k="name" label={night ? 'Chambre' : 'Ressource'} sort={sort} setSort={setSort} /> <Th k="cat" label="Cat." sort={sort} setSort={setSort} /> <Th k="places" label="Pers" sort={sort} setSort={setSort} /></th>{months.map((m) => <th key={m.k} colSpan={m.n} className="mo">{cap(MONTHS[+m.k.slice(5) - 1])} {m.k.slice(0, 4)}</th>)}</tr>
           <tr>{cols.map((c) => <th key={c.key} className={c.days.includes(today) ? 'now' : ''}><button type="button" title="Voir cette journée" onClick={() => onDay(c.days.includes(today) ? today : c.days[0])}>{head(c)}</button></th>)}</tr>
@@ -78,7 +84,13 @@ export default function Period({ act, rooms, slots, resas, blocks, cats, db, tod
             </tr>
           ))}
         </tbody>
-        <tfoot><tr><th className="res">Réservations</th>{cols.map((c) => <th key={c.key}>{count(c.days)}</th>)}</tr></tfoot>
+      </table>
+    </div>
+    <div className="pms-footscroll" ref={foot} onScroll={(e) => { top.current.scrollLeft = e.currentTarget.scrollLeft }}>
+      <table className={'prd' + (detail ? ' detail' : '')} style={width}>
+        {colgroup}
+        <tfoot><tr><th className="res">Réservations</th>{cols.map((c) => <th key={c.key}>{count(c.days)}</th>)}</tr>
+          <tr><th className="res">Occupation</th>{cols.map((c) => <th key={c.key}>{Math.round(rooms.reduce((a, r) => a + rate(r, c.days), 0) / (rooms.length || 1))} %</th>)}</tr></tfoot>
       </table>
     </div></FitBox>
   )

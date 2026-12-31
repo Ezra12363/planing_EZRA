@@ -1,6 +1,6 @@
 // Remises du client (par code main courante, par catégorie de chambre, par pack) et tarifs spécifiques
 import { useState } from 'react'
-const MC = ['Forfait ½ ou pension complète', 'Hôtel', 'Chambre directe', 'Chambre demi-pension', 'Chambre on line', 'Chambre day use', 'Supplément chambre', 'Petit-déjeuner', 'Supplément PDJ', 'Supplément ½ pension', 'Restaurant', 'Boissons', 'SPA massage', 'Salle']
+import { MC } from '../remise'
 const TABS = [['mc', 'Par code main courante', 'Code MC'], ['cat', 'Par catégorie', 'Catégorie de chambre'], ['pack', 'Par pack', 'Pack'], ['tch', 'Tarifs chambre', ''], ['tpk', 'Tarifs pack', '']]
 const no = (i) => String(i + 1).padStart(2, '0')
 
@@ -9,7 +9,8 @@ export default function Remise({ db, value, onChange, tarifs, onTarifs }) {
   const all = db.pms?.cats || ['STANDARD', 'CONFORT', 'SUPERIEURE', 'SUITE', 'FAMILIALE'].map((label) => ({ id: label, label, places: 2 }))
   const hotel = all.filter((c) => (db.pms?.rooms || []).some((r) => r.type === 'Chambre' && r.catId === c.id))
   const cats = hotel.length ? hotel : all
-  const rows = t === 'mc' ? MC : t === 'cat' ? cats.map((c) => c.label) : t === 'pack' ? db.catalog.filter((p) => p.kind === 'pack').map((p) => p.label) : []
+  const mcList = [...new Set([...(db.mcs || []).map((m) => m.label), ...MC])]   // codes MC des Réglages, puis ceux de l’hôtel
+  const rows = t === 'mc' ? mcList : t === 'cat' ? cats.map((c) => c.label) : t === 'pack' ? db.catalog.filter((p) => p.kind === 'pack').map((p) => p.label) : []
   const isTar = t === 'tch' || t === 'tpk'
   const cell = (key, z) => (
     <td className={'z' + z}><input type="number" min="0" step="1000" value={tarifs?.[key + '|' + z] ?? ''} onChange={(e) => onTarifs({ ...tarifs, [key + '|' + z]: e.target.value === '' ? undefined : Math.max(0, +e.target.value) })} /></td>

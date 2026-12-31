@@ -2,10 +2,14 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { DocFooter, pageRule } from './DocFooter'
+import logoDef from '../assets/zebutech.png'
+import { MC, mcOf, clientLines } from '../remise'
+import { FLAGS } from '../data'
+import { getCode } from '../currency'
 import { DEVIS_SERIES, serieNo, newPayId } from '../numbering'
 import { amountInWords } from '../words'
 import { noZero } from '../currency'
-import { ArrhesPick, ArrhesDemand } from './Arrhes'
+import { ArrhesDemand } from './Arrhes'
 import { ar as arRaw, addDays, bookingAmt, settle, PAY, versLines } from '../data'
 
 export const FRQ = { ADE: 'À la demande', ADA: 'À la date d’arrivée', ADD: 'À la date de départ', H: 'Toutes les heures', J: 'Tous les jours', 2: 'Tous les 2 jours', 7: 'Tous les 7 jours', 14: 'Tous les 14 jours', 31: 'Tous les mois' }
@@ -65,11 +69,12 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
   const row = (i, p) => set({ rows: r.rows.map((x, j) => (j === i ? { ...x, ...p } : x)) })
   const client = db.clients.find((c) => c.id === r.cl)
   const name = client ? [client.civ || (client.sex === 'F' ? 'Mme' : 'M.'), client.name].join(' ') : r.name || ''
-  const lines = detail(r, room, r.rows, nightPrice)
+  const lines = clientLines(detail(r, room, r.rows, nightPrice), { r, room, client, tableOf })
   const total = lines.reduce((a, l) => a + amt(l), 0)
   const arrhes = r.arr.reduce((a, x) => a + x.a, 0)
   const sale = (db.sales || []).find((x) => x.id === r.sale)
   const extraSales = (r.extras || []).map((id) => (db.sales || []).find((x) => x.id === id)).filter(Boolean)
+  room = { ...room, catLabel: (db.pms?.cats || []).find((c) => c.id === room.catId)?.label }
   const serie = DEVIS_SERIES[room.type] || 'dl'
   const no = r.no || serieNo(db.settings, serie, (db.counters[serie] || 0) + 1)
 
@@ -148,7 +153,9 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
     store({ st: 'done', doneOn: today })
   }
   const devis = () => { if (!r.no) { setDb((p) => ({ ...p, counters: { ...p.counters, [serie]: (p.counters[serie] || 0) + 1 } })); set({ no }) } setView('devis') }
-  const arrPct = r.dArr ?? 30
+  const libs = [...new Set(['Hébergement', 'Boissons', 'Repas', 'Séjours', ...(db.settings.libs || [])])]
+  const lib = r.lib || libs[0], libQty = +r.libQty || 1
+  const saveLib = () => r.lib?.trim() && setDb((p) => ({ ...p, settings: { ...p.settings, libs: [...new Set([...(p.settings.libs || []), r.lib.trim()])] } }))
   // TVA calculée sur le total de chaque taux (évite les écarts d'arrondi ligne par ligne)
   const taxes = [0, 20].map((rate) => {
     const ttc = lines.filter((l) => rateOf(l) === rate).reduce((a, l) => a + amt(l), 0)
@@ -157,27 +164,36 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
   const ht = taxes.reduce((a, x) => a + x.ht, 0)
   const dates = [...new Set(lines.map((l) => l.date))]
   const co = db.settings.company
-  const shown = mode === 'simple' ? [{ date: r.from, label: 'Séjour du ' + fr(r.from) + ' au ' + fr(addDays(r.from, r.nights)), qty: 1, pu: total, disc: 0 }]
-    : mode === 'reduit' ? Object.values(lines.reduce((m, l) => { const k = l.label + l.pu + l.disc; m[k] = m[k] ? { ...m[k], qty: m[k].qty + l.qty } : { ...l }; return m }, {})) : lines
+  const byMc = (a, b) => MC.indexOf(mcOf(a)) - MC.indexOf(mcOf(b))
+  const shown = view !== 'devis' ? lines
+    : mode === 'simple' ? [{ date: r.from, label: lib, qty: libQty, pu: Math.round(total / libQty), disc: 0, mt: total }]
+    : mode === 'reduit' ? Object.values(lines.reduce((m, l) => { const k = l.label + l.pu + l.disc; m[k] = m[k] ? { ...m[k], qty: m[k].qty + l.qty } : { ...l }; return m }, {})).sort(byMc)
+    : [...lines].sort((a, b) => a.date.localeCompare(b.date) || byMc(a, b))
+  const sum = (l) => l.reduce((a, x) => a + (x.mt ?? amt(x)), 0)
+  const dated = view === 'detail' || mode === 'complet'
+  const heads = ['Date', 'N° #', 'Qté', 'Libellé', ...(view === 'detail' ? ['Frq', 'Extra'] : []), 'PU', 'Rem %', 'Grt', 'PTTC']
+  const right = ['Qté', 'PU', 'Rem %', 'PTTC']
   const mail = 'mailto:' + (client?.email || '') + '?subject=' + encodeURIComponent('Devis ' + no) + '&body=' + encodeURIComponent(name + '\n' + lines.map((l) => fr(l.date) + ' ' + l.label + ' x' + l.qty + ' : ' + ar(amt(l))).join('\n') + '\nTotal TTC : ' + ar(total))
   const num = (v, on, max) => <input type="number" min="0" max={max} value={v} disabled={locked} onChange={(e) => on(Math.max(0, +e.target.value))} />
 
   // le devis / la pré-facturation : affiché à l'écran et copié dans #print-root pour l'impression (plusieurs pages possibles)
   const paper = view && <>
-    <div className="dv-head"><div><b>{co.name}</b><br />{co.address}<br />{[co.nif && 'NIF : ' + co.nif, co.stat && 'STAT : ' + co.stat].filter(Boolean).join(' · ')}</div>
-      <div><h2>{view === 'devis' ? 'DEVIS' : 'PRÉ-FACTURATION'}</h2>{view === 'devis' && <>N° {no}<br /></>}Date : {fr(today)}</div></div>
-    <div className="dv-box">Client : <b>{name}</b> {client?.tel}<br />Arrivée : {fr(r.from)} · Départ : {fr(addDays(r.from, r.nights))} · Nuitées : {r.nights} · Adultes : {r.pers} · Enfants : {r.kids} · {tableOf(room)}</div>
-    <table className="lst dv-lines"><thead><tr>{['Date', 'Désignation', ...(view === 'detail' ? ['Frq', 'Extra'] : []), 'Qté', 'PU', 'Rem %', 'PTTC'].map((h) => <th key={h} className={['Qté', 'PU', 'Rem %', 'PTTC'].includes(h) ? 'r' : ''}>{h}</th>)}</tr></thead><tbody>
-      {shown.map((l, i) => [<tr key={i}><td>{mode === 'complet' || view === 'detail' ? fr(l.date) : ''}</td><td>{l.label}</td>{view === 'detail' && <><td>{l.frq || 'J'}</td><td>{l.extra ? 'OUI' : 'NON'}</td></>}<td className="r">{l.qty}</td><td className="r">{ar(l.pu)}</td><td className="r">{l.disc || ''}</td><td className="r">{ar(amt(l))}</td></tr>,
-        (mode === 'complet' || view === 'detail') && shown[i + 1]?.date !== l.date && <tr className="grow-row" key={'t' + i}><td colSpan={view === 'detail' ? 7 : 5}>Total du {fr(l.date)}</td><td className="r">{ar(shown.filter((x) => x.date === l.date).reduce((a, x) => a + amt(x), 0))}</td></tr>])}
+    <div className="dv-head"><div><img src={co.logo || logoDef} alt="" style={{ width: 120, height: 'auto' }} /><br /><b>{co.name}</b><br />{co.address}<br />{[co.phone, co.email].filter(Boolean).join(' · ')}</div>
+      <div><h2>{view === 'devis' ? 'DEVIS' : 'PRÉ-FACTURATION'}</h2>{view === 'devis' && <>N° {no}<br /></>}Date : {fr(today)}{view === 'devis' && <><br />Validité : 30 jours</>}<br />Devise : {getCode()}</div></div>
+    <div className="dv-box">Client : <b>{name}</b> · Tél : {client?.tel} · Mail : {client?.email} · Nationalité : {FLAGS[client?.fl]?.lab}<br />Arrivée : {fr(r.from)} · Départ : {fr(addDays(r.from, r.nights))} · Nuitées : {r.nights} · Adultes : {r.pers} · Enfants : {r.kids} · Chambres : 1 · N° # : {room.name}</div>
+    <table className="lst dv-lines"><thead><tr>{heads.map((h) => <th key={h} className={right.includes(h) ? 'r' : ''}>{h}</th>)}</tr></thead><tbody>
+      {shown.map((l, i) => [
+        view === 'devis' && mode === 'reduit' && mcOf(shown[i - 1]) !== mcOf(l) && <tr className="grow-row" key={'m' + i}><td colSpan={heads.length - 1}>{mcOf(l)}</td><td className="r">{ar(sum(shown.filter((x) => mcOf(x) === mcOf(l))))}</td></tr>,
+        <tr key={i}><td>{dated ? fr(l.date) : ''}</td><td>{room.name}</td><td className="r">{l.qty}</td><td>{l.label}</td>{view === 'detail' && <><td>{l.frq || 'J'}</td><td>{l.extra ? 'OUI' : 'NON'}</td></>}<td className="r">{ar(l.pu)}</td><td className="r">{l.disc || ''}</td><td>{l.disc === 100 ? 'O' : 'N'}</td><td className="r">{ar(l.mt ?? amt(l))}</td></tr>,
+        dated && shown[i + 1]?.date !== l.date && <tr className="grow-row" key={'t' + i}><td colSpan={heads.length - 1}>Total du {fr(l.date)}</td><td className="r">{ar(sum(shown.filter((x) => x.date === l.date)))}</td></tr>])}
     </tbody></table>
     <div className="dv-tot">{[...(tva ? [['Total HT', ht], ['TVA', total - ht]] : []), ['Total TTC', total], ...versLines(r.arr).map((x) => [x.text, -x.a]), ['Reste à payer', total - arrhes]].map(([l, v], i) => <div key={i}><span>{l}</span><b>{ar(v)}</b></div>)}</div>
-    {view === 'devis' && <p>Arrêté le présent devis à la somme de : <b>{amountInWords(total, 'MGA')}</b></p>}
+    {view === 'devis' && <p>Arrêté le présent devis à la somme de : <b>{amountInWords(total)}</b></p>}
     {view === 'devis' && tva && <table className="lst dv-tva"><thead><tr><th>Taux</th><th className="r">H.T</th><th className="r">T.V.A</th><th className="r">T.T.C</th></tr></thead><tbody>
       {taxes.map((x) => <tr key={x.rate}><td>{x.rate} %</td><td className="r">{ar(x.ht)}</td><td className="r">{ar(x.ttc - x.ht)}</td><td className="r">{ar(x.ttc)}</td></tr>)}
       <tr className="grow-row"><td>Total</td><td className="r">{ar(ht)}</td><td className="r">{ar(total - ht)}</td><td className="r">{ar(total)}</td></tr>
     </tbody></table>}
-    <ArrhesDemand pct={arrPct} total={total} verse={arrhes} />
+    {view === 'devis' && <ArrhesDemand settings={db.settings} total={total} />}
     {!dates.length && <p>Aucune ligne.</p>}
     <DocFooter settings={db.settings} kind="devis" />
   </>
@@ -189,7 +205,11 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
       <div className="mb">
         {view ? <div>
           {view === 'devis' && <div className="row no-print">{[['complet', 'Complet'], ['reduit', 'Réduit'], ['simple', 'Simplifié']].map(([k, l]) => <button key={k} className={'btn' + (mode === k ? ' pr' : '')} onClick={() => setMode(k)}>{l}</button>)}<label><input type="checkbox" checked={tva} onChange={(e) => setTva(e.target.checked)} /> Avec TVA</label></div>}
-          <ArrhesPick value={arrPct} onChange={(dArr) => set({ dArr })} />
+          {view === 'devis' && mode === 'simple' && <div className="no-print arr-pick">
+            <label>Quantité <input type="number" min="1" value={libQty} onChange={(e) => set({ libQty: +e.target.value })} /></label>
+            <label>Libellé <input list="dv-libs" value={r.lib ?? ''} placeholder={libs[0]} onChange={(e) => set({ lib: e.target.value })} /></label>
+            <datalist id="dv-libs">{libs.map((x) => <option key={x} value={x} />)}</datalist>
+            <button type="button" className="btn" onClick={saveLib}>Sauvegarder le libellé</button></div>}
           {paper}
           {printRoot && createPortal(<>
             <style>{'@media print{' + pageRule('A4', '10mm', '14mm') + '}'}</style>
@@ -206,6 +226,7 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
             <label className="fld">{r.h1 != null ? 'Prix par heure' : 'Prix par nuit'} (vide = tarif)<input type="number" min="0" placeholder={nightPrice(r.from)} value={r.pu || ''} disabled={locked} onChange={(e) => set({ pu: +e.target.value })} /></label>
             <div className="fld" style={{ gridColumn: '1 / -1' }}>Remise : {r.rem} %
               <div className="pct">{Array.from({ length: 21 }, (_, i) => i * 5).map((v) => <button type="button" key={v} disabled={locked} className={'xs ' + (r.rem === v ? 'dark' : 'line')} onClick={() => set({ rem: v })}>{v}%</button>)}</div></div>
+            <label className="fld">Zone tarifaire du client<select value={r.zone || 1} disabled={locked} onChange={(e) => set({ zone: +e.target.value })}><option value={1}>Zone 1</option><option value={2}>Zone 2</option></select></label>
             <label className="fld">Info canal<select value={r.canal} onChange={(e) => set({ canal: e.target.value })}>{CANAUX.map((c) => <option key={c}>{c}</option>)}</select></label>
             {!locked && <label className="fld">Type de réservation<select value={r.st} onChange={(e) => set({ st: e.target.value })}><option value="resa">Réservée</option><option value="opt">En option</option><option value="web">Internet</option></select></label>}
             {r.st === 'opt' && <label className="fld">Option valable jusqu’au<input type="date" value={r.optDate || ''} onChange={(e) => set({ optDate: e.target.value })} /></label>}
