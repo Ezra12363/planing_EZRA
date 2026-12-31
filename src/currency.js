@@ -80,7 +80,7 @@ export const refreshRates = async (force) => {
 }
 export const rateDateTxt = () => {
   const d = meta.date || todayIso()
-  return d.slice(8, 10) + ' ' + d.slice(5, 7) + ' ' + d.slice(2, 4)
+  return d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(2, 4)
 }
 // à appeler en haut d'un composant : le re-rend quand la devise / les taux changent
 export const useCurrency = () => {
@@ -96,6 +96,8 @@ export const moneyIn = (n, c) => {
   const [i, f] = Math.abs(v).toFixed(d.dec).split('.')
   return i.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + (f ? ',' + f : '')
 }
+// documents imprimés : pas de « ,00 » inutile après la virgule
+export const noZero = (s) => String(s).replace(/,00(?!\d)/g, '')
 // montant MGA -> texte dans la devise choisie, SANS symbole (« 1 234 567 » / « 12,50 »)
 export const money = (n) => {
   const v = (Number(n) || 0) / rates[code]

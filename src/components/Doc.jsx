@@ -6,21 +6,19 @@ import qrcode from '../vendor/qrcode.js'
 import { sha256 } from '../sha256'
 import { splitShares, personName, allocate } from '../split'
 import { ticketKind, ticketDetails, simpleName } from '../ticketType'
-import { getCode, getRates, moneyIn, rateDateTxt, curOf } from '../currency'
-import { settle, PAY, ar, qtyTxt, lineTTC, totals, groupByMc, mgNow, COUNTER_ID, byDay, versText } from '../data'
+import { getCode, getRates, moneyIn, rateDateTxt, curOf, noZero } from '../currency'
+import { settle, PAY, ar as arRaw, qtyTxt, lineTTC, totals, groupByMc, mgNow, COUNTER_ID, byDay, versText } from '../data'
 import { DocHead } from './DocHead'
 import { DocFooter, pageRule } from './DocFooter'
+import { ArrhesDemand } from './Arrhes'
 import logoDef from '../assets/zebutech.png'
 
 qrcode.stringToBytes = (s) => Array.from(new TextEncoder().encode(s))   // accents dans le QR
 
 const SYM = { MGA: 'Ar', EUR: '€', USD: '$', CHF: 'CHF', JPY: '¥' }
-const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
 const p2 = (n) => String(n).padStart(2, '0')
 const d8 = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(2, 4)
-const d10 = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4)
-const dGroup = (iso) => iso.slice(8, 10) + '-' + MOIS[+iso.slice(5, 7) - 1] + '-' + iso.slice(2, 4)
-const hms = (min) => p2(Math.floor(min / 60)) + ':' + p2(min % 60) + ':00'
+const ar = (v) => noZero(arRaw(v))
 const money = (v) => ar(v) + ' ' + (SYM[getCode()] || getCode())
 // colonnes TVA : toujours avec les décimales, comme sur le modèle
 const dec2 = (mga) => {
@@ -74,7 +72,7 @@ function Lines({ b, db, mode, items, label }) {
     }
     return (
       <>
-        <div className="rc-row rc-th"><span>Qte Désignation</span><span>Ss-Tot</span></div>
+        <div className="rc-row rc-th"><span>Qte Désignation</span><span>PTTC</span></div>
         {rows.map((r) => <div className="rc-row" key={r.k}><span>{qtyTxt(r.q)} {r.label}</span><span>{money(r.v)}</span></div>)}
         <div className="rc-row rc-day"><span>Total pour le {d8(last)}</span><b>{ar(total)}</b></div>
       </>
@@ -83,14 +81,15 @@ function Lines({ b, db, mode, items, label }) {
 
   return (
     <>
-      <div className="rc-line rc-th"><span>Qte Désignation</span><span>Pu</span><span>Ss-Tot</span></div>
+      <div className="rc-line rc-th"><span>Qte Désignation</span><span>PU</span><span>Rem %</span><span>PTTC</span></div>
       {byDate(items, b.date, mcs).map((g) => (
         <React.Fragment key={g.d}>
-          <div className="rc-date">{dGroup(g.d)}</div>
+          <div className="rc-date">{d8(g.d)}</div>
           {g.items.map((x, i) => (
             <div className="rc-line" key={i}>
-              <span>{qtyTxt(x.l.qty)} * {x.l.label}{frac(x)}{x.l.disc ? <small>Remise {x.l.disc} %</small> : null}</span>
+              <span>{qtyTxt(x.l.qty)} * {x.l.label}{frac(x)}</span>
               <span>{ar(x.l.pu)}</span>
+              <span>{x.l.disc ? qtyTxt(x.l.disc) : ''}</span>
               <span>{ar(x.amount)}</span>
             </div>
           ))}
@@ -101,7 +100,7 @@ function Lines({ b, db, mode, items, label }) {
   )
 }
 
-export function Doc({ kind, b, db, person = null, format = 'ticket' }) {
+export function Doc({ kind, b, db, person = null, format = 'ticket', arrPct = 0 }) {
   const st0 = db.settings
   const co = st0.company
   const t = totals(b.lines)
@@ -127,14 +126,16 @@ export function Doc({ kind, b, db, person = null, format = 'ticket' }) {
   const reste = me ? me.reste : st.reste
   const pays = me ? me.pays : st.pays
   const rates = me ? me.tax : Object.values(t.by.reduce((m, x) => { (m[x.rate] ||= { rate: x.rate, ttc: 0 }).ttc += x.ttc; return m }, {}))
-  const tax = rates.map((x) => ({ ...x, ht: x.ttc / (1 + x.rate / 100) }))
+  // H.T arrondi à la précision de la devise (2 déc.) ; T.V.A = T.T.C − H.T : les totaux tombent toujours juste
+  const step = (getRates()[curOf(cur).code] || 1) / 100
+  const tax = rates.map((x) => ({ ...x, ht: Math.round(x.ttc / (1 + x.rate / 100) / step) * step })).sort((a, b) => a.rate - b.rate)
   const sumTax = tax.reduce((a, x) => ({ ht: a.ht + x.ht, ttc: a.ttc + x.ttc }), { ht: 0, ttc: 0 })
   const nParts = sp ? sp.n : +b.pax || 0
   const showParts = mode !== 'simp' && !me && nParts > 1
   const equal = !sp || b.split.mode !== 'art'
 
   const sign = sha256(JSON.stringify([kind, no, b.id, b.date, b.lines.map((l) => [l.code, l.qty, l.pu, l.disc || 0]), t.ttc, person]))
-  const qrText = [co.name, (isTicket ? 'TICKET ' : 'FACTURE ') + no, d10(b.date), 'TTC ' + t.ttc + ' MGA', me ? me.name + ' ' + me.share + ' MGA' : '', 'Sign ' + sign].filter(Boolean).join('\n')
+  const qrText = [co.name, (isTicket ? 'TICKET ' : 'FACTURE ') + no, d8(b.date), 'TTC ' + t.ttc + ' MGA', me ? me.name + ' ' + me.share + ' MGA' : '', 'Sign ' + sign].filter(Boolean).join('\n')
 
   return (
     <div className={'doc rc' + (format === 'a4' ? ' rc-a4' : '')}>
@@ -178,6 +179,8 @@ export function Doc({ kind, b, db, person = null, format = 'ticket' }) {
       {b.txn && !me ? <div className="rc-row"><span>Transaction</span><span>{b.txn}</span></div> : null}
       <div className={'rc-row rc-reste' + (reste ? ' due' : ' ok')}><span>RESTE À PAYER</span><span>{money(reste)}</span></div>
 
+      <ArrhesDemand pct={arrPct} total={net} verse={me ? arr : st.arr} unit={SYM[cur] || cur} />
+
       {sp && !me && (
         <div className="rc-split">
           <div className="rc-row rc-th"><span>PARTAGE ENTRE {sp.n}</span><span>Part</span></div>
@@ -197,7 +200,7 @@ export function Doc({ kind, b, db, person = null, format = 'ticket' }) {
         <div>Sign:<br />{sign.match(/.{16}/g).map((x) => <React.Fragment key={x}>{x}<br /></React.Fragment>)}</div>
       </div>
 
-      <DocFooter settings={st0} />
+      <DocFooter settings={st0} kind={kind} />
       <div className="rc-by">© by zebutech.com</div>
     </div>
   )

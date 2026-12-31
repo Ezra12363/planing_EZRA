@@ -4,7 +4,7 @@ import { addDays, tm, durTxt, resNo } from './data.js'
 export const TICKET_TYPES = {
   spa: 'SPA', resto: 'RESTAURANT', dayuse: 'HOTEL · DAY USE', nuit: 'HOTEL · NUITÉE', salle: 'LOCATION DE SALLE', comptoir: 'COMPTOIR'
 }
-const fr = (d) => (d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '')
+const fr = (d) => (d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(2, 4) : '')
 const hm = (m) => (m == null ? '' : tm(m))
 const nightsOf = (a, b) => Math.max(1, Math.round((Date.parse(b) - Date.parse(a)) / 864e5) || 1)
 const people = (a, k) => [a ? a + ' adulte(s)' : '', k ? k + ' enfant(s)' : ''].filter(Boolean).join(', ')

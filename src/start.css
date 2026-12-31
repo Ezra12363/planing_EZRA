@@ -178,3 +178,10 @@
 .lst.compact th,.lst.compact td{padding:6px 5px;font-size:12px}.lst.compact th{font-size:10px;white-space:normal}
 .lst.compact td:nth-child(2),.lst.compact td:nth-child(5){white-space:normal;max-width:130px}
 .shop .xs.xfer{width:170px}
+/* devis : colonnes chiffrées justifiées à droite (écran et impression) */
+.lst.dv-lines th.r,.lst.dv-lines td.r,.lst.dv-tva th.r,.lst.dv-tva td.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lst.dv-tva{margin-top:8px}
+.dv-print .lst th{padding-left:8px;padding-right:8px}
+.dv-tot{padding-right:8px}.dv-tot b{text-align:right;white-space:nowrap}
+.folio .arr-dem{margin:8px 0;padding:2px 8px}
+.dv-print .arr-dem{padding:2px 8px}

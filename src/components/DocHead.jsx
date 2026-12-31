@@ -31,7 +31,7 @@ export function DocHead({ kind, b, db, type, no }) {
 
   return (
     <div className="rc-hd">
-      <div className="rc-type">{isTicket ? <>TICKET {TITLE[type]}<br />N° TICKET : {no}</> : <>N° FACTURE : {no}</>}</div>
+      <div className="rc-type">{isTicket ? <>TICKET {TITLE[type]}<br />N° TICKET : {no}</> : <>FACTURE {TITLE[type]}<br />N° FACTURE : {no}</>}</div>
       {row('CRÉÉ PAR', b.by || db.th.find((x) => x.id === b.th)?.name || '—')}
       {(type !== 'comptoir' || client) && row('NOM CLIENT', civName(client))}
       {type !== 'comptoir' && row('N° DE RÉSA', resa)}
