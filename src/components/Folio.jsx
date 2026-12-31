@@ -7,7 +7,7 @@ import { amountInWords } from '../words'
 import { ar, addDays, bookingAmt, settle, PAY, versLines } from '../data'
 
 export const FRQ = { ADE: 'À la demande', ADA: 'À la date d’arrivée', ADD: 'À la date de départ', H: 'Toutes les heures', J: 'Tous les jours', 2: 'Tous les 2 jours', 7: 'Tous les 7 jours', 14: 'Tous les 14 jours', 31: 'Tous les mois' }
-const P = (id, name, pu, frq, on, extra = {}) => ({ id, name, pu, frq, on, j1: false, perPerson: true, must: false, ...extra })
+const P = (id, name, pu, frq, on, opts = {}) => ({ id, name, pu, frq, on, j1: false, perPerson: true, must: false, ...opts })
 export const PREST = [P('pdje', 'Petit-déjeuner extra', 40000, 'J', false, { j1: true }), P('pdji', 'Petit-déjeuner inclus', 40000, 'J', false, { j1: true }),
   P('tah', 'Transfert aéroport → hôtel', 25000, 'ADA', false), P('tha', 'Transfert hôtel → aéroport', 25000, 'ADD', false),
   P('tax', 'Taxe de séjour', 1000, 'J', true, { must: true }), P('vig', 'Vignette', 2000, 'J', true), P('lit', 'Lit supplémentaire', 50000, 'J', false, { perPerson: false }), P('rep', 'Repas de séjour', 40000, 'J', false)]
@@ -16,6 +16,9 @@ export const COLORS = { resa: ['Réservée', '#ffff00'], conf: ['Confirmée', '#
 
 export const PREFIX = { Chambre: 'DH', Table: 'DR', Salle: 'DL', SPA: 'DS', Terrain: 'DL' }
 export const tableOf = (room) => (room.type === 'Chambre' ? '#' + room.name : room.type === 'SPA' ? room.name.replace(/^Box/, 'BOX') : room.type === 'Table' ? room.name.replace('Table ', '') : room.name)
+// cochées « Extra » par défaut : petit-déjeuner extra et transferts
+const EXTRA_DEF = ['pdje', 'tah', 'tha']
+export const rowsOf = (prest, room, init, pers) => (room.type === 'Chambre' && init.h1 == null ? prest : []).map((p) => ({ ...p, on: p.on || p.must, qty: p.perPerson ? pers : p.night ? Math.max(1, init.nights || 1) : 1, rem: 0, grt: false, extra: p.extra ?? EXTRA_DEF.includes(p.id) }))
 // TVA 20 % sauf taxe de séjour et vignette
 const rateOf = (l) => (/^(Taxe|Vignette)/i.test(l.label) ? 0 : 20)
 const htOf = (l) => Math.round(amt(l) / (1 + rateOf(l) / 100))
@@ -38,7 +41,7 @@ export function detail(r, room, rows, nightPrice) {
   for (const x of rows.filter((y) => y.on && y.qty > 0)) {
     let days = x.frq === 'ADA' || x.frq === 'ADE' ? [r.from] : x.frq === 'ADD' ? [end] : nights.filter((_, i) => i % (+x.frq || 1) === 0)
     if (x.j1) days = days.map((d) => addDays(d, 1))
-    days.forEach((date) => out.push({ date, label: x.name, frq: x.frq, qty: x.qty, pu: x.pu, disc: x.grt ? 100 : x.rem || 0 }))
+    days.forEach((date) => out.push({ date, label: x.name, frq: x.frq, extra: !!x.extra, qty: x.qty, pu: x.pu, disc: x.grt ? 100 : x.rem || 0 }))
   }
   return out.sort((a, b) => a.date.localeCompare(b.date))
 }
@@ -47,7 +50,7 @@ const amt = (l) => Math.round(l.qty * l.pu * (1 - l.disc / 100))
 const fr = (d) => d.split('-').reverse().join('/')
 
 export default function Folio({ db, setDb, me, today, room, init, prest, nightPrice, busy, onStore, onDelete, onClose, onOpen, say, group = [] }) {
-  const rowsFor = (pers) => (room.type === 'Chambre' && init.h1 == null ? prest : []).map((p) => ({ ...p, on: p.on || p.must, qty: p.perPerson ? pers : p.night ? Math.max(1, init.nights || 1) : 1, rem: 0, grt: false, extra: false }))
+  const rowsFor = (pers) => rowsOf(prest, room, init, pers)
   const [r, setR] = useState(() => ({ pers: 1, kids: 0, nights: 1, st: 'resa', canal: CANAUX[0], arr: [], rem: 0, note: '', ...init, rows: init.rows || rowsFor(init.pers || 1) }))
   const [view, setView] = useState(init.view || '')
   const [mode, setMode] = useState('complet')
@@ -64,6 +67,7 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
   const total = lines.reduce((a, l) => a + amt(l), 0)
   const arrhes = r.arr.reduce((a, x) => a + x.a, 0)
   const sale = (db.sales || []).find((x) => x.id === r.sale)
+  const extraSales = (r.extras || []).map((id) => (db.sales || []).find((x) => x.id === id)).filter(Boolean)
   const serie = DEVIS_SERIES[room.type] || 'dl'
   const no = r.no || serieNo(db.settings, serie, (db.counters[serie] || 0) + 1)
 
@@ -80,6 +84,8 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
     if (a <= 0) return say('Montant invalide.', 'err')
     set({ arr: [...r.arr, { id: newPayId(), m: pay.m, a, d: pay.d, ref: pay.ref || '' }] }); setPay({ ...pay, a: '', ref: '' }); setPad(false)
   }
+  // on relit le détail des prestations avant de valider le check-in
+  const review = () => { const e = check(); if (e) return say(e, 'err'); setView('detail') }
   const checkIn = () => {
     const e = check(); if (e) return say(e, 'err')
     if (!r.cl) return say('Choisissez un client du fichier avant le check-in.', 'err')
@@ -88,35 +94,56 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
     const open = (x) => x && (db.sales || []).find((s) => s.id === x.sale && !s.fct && s.cl === r.cl)
     const own = r.nc ? open(r) : null
     const host = own || (r.nc ? open(group.find((x) => x.nc && open(x))) : null)
-    const toLines = () => lines.map((l) => ({ d: l.date, pid: 'htl', code: 'HTL', label: fr(l.date).slice(0, 5) + ' · ' + l.label, fam: 'HOTEL', tva: rateOf(l) ? 'TVA 20 %' : 'Exonéré', rate: rateOf(l), unit: 'u', qty: l.qty, pu: l.pu, disc: l.disc }))
+    const toLines = (list) => list.map((l) => ({ d: l.date, pid: 'htl', code: 'HTL', label: fr(l.date).slice(0, 5) + ' · ' + l.label, fam: 'HOTEL', tva: rateOf(l) ? 'TVA 20 %' : 'Exonéré', rate: rateOf(l), unit: 'u', qty: l.qty, pu: l.pu, disc: l.disc }))
+    const main = toLines(lines.filter((l) => !l.extra)), extras = toLines(lines.filter((l) => l.extra))
+    const lastTk = Math.max(db.counters.tk || 0, ...[...db.bks, ...(db.sales || [])].map((b) => +b.tk || 0))
+    const sid = r.id || 'r' + Date.now().toString(36)
+    const extraSale = (tk, of) => ({ ...newSale('x' + Date.now().toString(36), tk), extraOf: of, stayId: sid, lines: extras })
     if (host) {
-      const joined = own ? host : { ...host, lines: [...host.lines, ...toLines()], arrhes: [...(host.arrhes || []), ...r.arr] }
-      setDb((p) => ({ ...p, sales: p.sales.map((x) => (x.id === host.id ? joined : x)) }))
-      store({ st: 'in', sale: host.id })
+      const joined = own ? host : { ...host, lines: [...host.lines, ...toLines(lines.filter((l) => !l.extra))], arrhes: [...(host.arrhes || []), ...r.arr] }
+      const x = !own && extras.length ? extraSale(lastTk + 1, host.id) : null
+      setDb((p) => ({ ...p, sales: [...p.sales.map((y) => (y.id === host.id ? joined : y)), ...(x ? [x] : [])], counters: { ...p.counters, tk: x ? x.tk : p.counters.tk } }))
+      store({ id: sid, st: 'in', sale: host.id, ...(x && { extras: [...(r.extras || []), x.id] }) })
       say('Check-in ajouté au ticket ' + host.tk + ' (note en continu).')
       return onOpen(joined)
     }
-    const tk = Math.max(db.counters.tk || 0, ...[...db.bks, ...(db.sales || [])].map((b) => +b.tk || 0)) + 1
-    const id = 'h' + Date.now().toString(36)
-    const d = new Date()
-    const s = { id, by: me.name, counter: true, date: today, sm: d.getHours() * 60 + d.getMinutes(), cl: r.cl, table: tableOf(room), tk, tkYear: +today.slice(0, 4), fct: null, pay: null, st: 'res', acomptes: [], arrhes: r.arr, pays: [],
-      lines: toLines() }
-    setDb((p) => ({ ...p, sales: [...(p.sales || []), s], counters: { ...p.counters, tk } }))
-    store({ st: 'in', sale: id })
+    const s = { ...newSale('h' + Date.now().toString(36), lastTk + 1), arrhes: r.arr, lines: main }
+    const x = extras.length ? extraSale(s.tk + 1, s.id) : null
+    setDb((p) => ({ ...p, sales: [...(p.sales || []), s, ...(x ? [x] : [])], counters: { ...p.counters, tk: (x || s).tk } }))
+    store({ id: sid, st: 'in', sale: s.id, ...(x && { extras: [x.id] }) })
     onOpen(s)
   }
+  const newSale = (id, tk) => {
+    const d = new Date()
+    return { id, by: me.name, counter: true, date: today, sm: d.getHours() * 60 + d.getMinutes(), cl: r.cl, table: tableOf(room), tk, tkYear: +today.slice(0, 4), fct: null, pay: null, st: 'res', acomptes: [], arrhes: [], pays: [], lines: [] }
+  }
+  // note extra supplémentaire rattachée à la chambre (plusieurs possibles)
+  const createExtra = () => {
+    const tk = Math.max(db.counters.tk || 0, ...[...db.bks, ...(db.sales || [])].map((b) => +b.tk || 0)) + 1
+    const x = { ...newSale('x' + Date.now().toString(36), tk), extraOf: sale.id, stayId: r.id }
+    setDb((p) => ({ ...p, sales: [...p.sales, x], counters: { ...p.counters, tk } }))
+    onStore({ ...r, view: undefined, extras: [...(r.extras || []), x.id], name, room: room.id })
+    onClose()
+    onOpen(x)
+  }
   const checkOut = () => {
-    if (!sale) return store({ st: 'done' })
+    if (!sale) return store({ st: 'done', doneOn: today })
+    const unbilled = extraSales.filter((x) => !x.fct && x.lines.length)
+    if (unbilled.length) {
+      let n = Math.max(db.counters.fct || 0, ...[...db.bks, ...db.sales].map((b) => +b.fct || 0)) + (!sale.fct && !(r.nc && group.some((x) => x.nc && x.st !== 'done' && x.cl === r.cl)) ? 1 : 0)
+      const nums = Object.fromEntries(unbilled.map((x) => [x.id, ++n]))
+      setDb((p) => ({ ...p, sales: p.sales.map((x) => (nums[x.id] ? { ...x, fct: nums[x.id], fctYear: +today.slice(0, 4) } : x)), counters: { ...p.counters, fct: n } }))
+    }
     // la note continue reste ouverte jusqu'au dernier départ
     if (r.nc && !sale.fct && group.some((x) => x.nc && x.st !== 'done' && x.cl === r.cl)) {
-      store({ st: 'done' })
+      store({ st: 'done', doneOn: today })
       return say('Départ enregistré. Le ticket ' + sale.tk + ' sera facturé au dernier départ (note en continu).')
     }
     if (!sale.fct) {
       const fct = Math.max(db.counters.fct || 0, ...[...db.bks, ...db.sales].map((b) => +b.fct || 0)) + 1
-      setDb((p) => ({ ...p, sales: p.sales.map((x) => (x.id === sale.id ? { ...x, fct, fctYear: +today.slice(0, 4) } : x)), counters: { ...p.counters, fct } }))
+      setDb((p) => ({ ...p, sales: p.sales.map((x) => (x.id === sale.id ? { ...x, fct, fctYear: +today.slice(0, 4) } : x)), counters: { ...p.counters, fct: Math.max(p.counters.fct || 0, fct) } }))
     }
-    store({ st: 'done' })
+    store({ st: 'done', doneOn: today })
   }
   const devis = () => { if (!r.no) { setDb((p) => ({ ...p, counters: { ...p.counters, [serie]: (p.counters[serie] || 0) + 1 } })); set({ no }) } setView('devis') }
   const ht = lines.reduce((a, l) => a + htOf(l), 0)
@@ -132,9 +159,9 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
     <div className="dv-head"><div><b>{co.name}</b><br />{co.address}<br />{[co.nif && 'NIF : ' + co.nif, co.stat && 'STAT : ' + co.stat].filter(Boolean).join(' · ')}</div>
       <div><h2>{view === 'devis' ? 'DEVIS' : 'PRÉ-FACTURATION'}</h2>{view === 'devis' && <>N° {no}<br /></>}Date : {fr(today)}</div></div>
     <div className="dv-box">Client : <b>{name}</b> {client?.tel}<br />Arrivée : {fr(r.from)} · Départ : {fr(addDays(r.from, r.nights))} · Nuitées : {r.nights} · Adultes : {r.pers} · Enfants : {r.kids} · {tableOf(room)}</div>
-    <table className="lst"><thead><tr>{['Date', 'Désignation', 'Qté', 'P.U', 'Rem. %', 'Montant'].map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
-      {shown.map((l, i) => [<tr key={i}><td>{mode === 'complet' || view === 'detail' ? fr(l.date) : ''}</td><td>{l.label}</td><td>{l.qty}</td><td>{ar(l.pu)}</td><td>{l.disc}</td><td>{ar(amt(l))}</td></tr>,
-        (mode === 'complet' || view === 'detail') && shown[i + 1]?.date !== l.date && <tr className="grow-row" key={'t' + i}><td colSpan="5">Total du {fr(l.date)}</td><td>{ar(shown.filter((x) => x.date === l.date).reduce((a, x) => a + amt(x), 0))}</td></tr>])}
+    <table className="lst"><thead><tr>{['Date', 'Désignation', ...(view === 'detail' ? ['Frq', 'Extra'] : []), 'Qté', 'P.U', 'Rem. %', 'Montant'].map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
+      {shown.map((l, i) => [<tr key={i}><td>{mode === 'complet' || view === 'detail' ? fr(l.date) : ''}</td><td>{l.label}</td>{view === 'detail' && <><td>{l.frq || 'J'}</td><td>{l.extra ? 'OUI' : 'NON'}</td></>}<td>{l.qty}</td><td>{ar(l.pu)}</td><td>{l.disc}</td><td>{ar(amt(l))}</td></tr>,
+        (mode === 'complet' || view === 'detail') && shown[i + 1]?.date !== l.date && <tr className="grow-row" key={'t' + i}><td colSpan={view === 'detail' ? 7 : 5}>Total du {fr(l.date)}</td><td>{ar(shown.filter((x) => x.date === l.date).reduce((a, x) => a + amt(x), 0))}</td></tr>])}
     </tbody></table>
     <div className="dv-tot">{[...(tva ? [['Total HT', ht], ['TVA', total - ht]] : []), ['Total TTC', total], ...versLines(r.arr).map((x) => [x.text, -x.a]), ['Reste à payer', total - arrhes]].map(([l, v], i) => <div key={i}><span>{l}</span><b>{ar(v)}</b></div>)}</div>
     {view === 'devis' && <p>Arrêté le présent devis à la somme de : <b>{amountInWords(total, 'MGA')}</b></p>}
@@ -166,14 +193,14 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
             <label className="fld">Adultes{num(r.pers, setPers, room.places)}</label>
             <label className="fld">Enfants{num(r.kids, (kids) => set({ kids }))}</label>
             <label className="fld">{r.h1 != null ? 'Prix par heure' : 'Prix par nuit'} (vide = tarif)<input type="number" min="0" placeholder={nightPrice(r.from)} value={r.pu || ''} disabled={locked} onChange={(e) => set({ pu: +e.target.value })} /></label>
-            <div className="fld" style={{ gridColumn: '1 / -1' }}>Remise hébergement : {r.rem} %
+            <div className="fld" style={{ gridColumn: '1 / -1' }}>Remise : {r.rem} %
               <div className="pct">{Array.from({ length: 21 }, (_, i) => i * 5).map((v) => <button type="button" key={v} disabled={locked} className={'xs ' + (r.rem === v ? 'dark' : 'line')} onClick={() => set({ rem: v })}>{v}%</button>)}</div></div>
             <label className="fld">Info canal<select value={r.canal} onChange={(e) => set({ canal: e.target.value })}>{CANAUX.map((c) => <option key={c}>{c}</option>)}</select></label>
             {!locked && <label className="fld">Type de réservation<select value={r.st} onChange={(e) => set({ st: e.target.value })}><option value="resa">Réservée</option><option value="opt">En option</option><option value="web">Internet</option></select></label>}
             {r.st === 'opt' && <label className="fld">Option valable jusqu’au<input type="date" value={r.optDate || ''} onChange={(e) => set({ optDate: e.target.value })} /></label>}
             <label className="fld">Observations<input value={r.note} onChange={(e) => set({ note: e.target.value })} /></label>
           </div>
-          <div className="rs-scroll"><table className="lst"><thead><tr>{['ON', 'Prestation', 'Qté', 'P.U', 'Rem. %', 'GRT', 'Frq', 'Extra'].map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
+          <div className="rs-scroll"><table className="lst"><thead><tr>{['ON', 'Prestation', 'Qté', 'P.U', 'Rem. %', 'Gratuit', 'Frq', 'Extra'].map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
             {r.rows.map((x, i) => <tr key={x.id}><td><input type="checkbox" checked={x.on} disabled={locked || x.must} onChange={(e) => row(i, { on: e.target.checked })} /></td><td>{x.name}{x.must ? ' *' : ''}</td>
               <td>{num(x.qty, (qty) => row(i, { qty }))}</td><td>{num(x.pu, (pu) => row(i, { pu }))}</td><td>{num(x.rem, (rem) => row(i, { rem: Math.min(100, rem) }), 100)}</td>
               <td><input type="checkbox" aria-label="Gratuit" checked={x.grt} disabled={locked} onChange={(e) => row(i, { grt: e.target.checked })} /></td>
@@ -196,12 +223,16 @@ export default function Folio({ db, setDb, me, today, room, init, prest, nightPr
         </>}
       </div>
       <div className="mf">
-        {view ? <><button className="btn" onClick={() => setView('')}>Retour</button><button className="btn" onClick={() => window.print()}>Imprimer (A4)</button><a className="btn" href={mail}>Envoyer par mail</a></>
+        {view ? <><button className="btn" onClick={() => setView('')}>Retour</button><button className="btn" onClick={() => window.print()}>Imprimer (A4)</button><a className="btn" href={mail}>Envoyer par mail</a>
+          {view === 'detail' && <button className="btn" onClick={devis}>Voir le devis A4</button>}
+          {view === 'detail' && !locked && <button className="btn pr" onClick={checkIn}>Faire le check-in chambre #{room.name}</button>}</>
           : <>{onDelete && !locked && <button className="btn" onClick={onDelete}>Annuler la réservation</button>}
             <button className="btn" onClick={() => setView('detail')}>Détail pré-facturation</button><button className="btn" onClick={devis}>Voir le devis A4</button>
             {sale && <button className="btn" onClick={() => onOpen(sale)}>Ticket {sale.tk} (acomptes, paiements)</button>}
+            {extraSales.map((x) => <button key={x.id} className="btn" onClick={() => onOpen(x)}>Ticket {x.tk} EXTRA</button>)}
+            {r.st === 'in' && sale && <button className="btn" onClick={createExtra}>＋ Note Extra</button>}
             {r.st === 'in' && <button className="btn" onClick={checkOut}>Check-out et facturer</button>}
-            {!locked && <button className="btn" onClick={checkIn}>Faire le check-in</button>}
+            {!locked && <button className="btn" onClick={review}>Faire le check-in</button>}
             <button className="btn pr" onClick={() => store()}>Enregistrer</button></>}
       </div>
     </div></div>

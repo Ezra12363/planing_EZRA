@@ -667,7 +667,6 @@ function Planning({ me, users, setUsers, onLogout }) {
       ...p, counters: { ...p.counters, tk: c.tk, fct: c.fct, res: Math.max(p.counters.res || 0, b.no) },
       bks: p.bks.some((x) => x.id === b.id) ? p.bks.map((x) => (x.id === b.id ? b : x)) : [...p.bks, b]
     }))
-    if (billed.current) { billed.current(); billed.current = null }
     if (!keep) setModal(null)
     flash((noFct ? 'Facture émise · ' + docNo(db.settings.fctPre, y, b.fct) : 'Réservation enregistrée') + (noTk ? ' · ' + tkNo(y, b.tk) : ''))
     return { err: '', b }
@@ -752,7 +751,6 @@ function Planning({ me, users, setUsers, onLogout }) {
     tk: null, tkYear: null, fct: null, fctYear: null, fctAt: '', mode: db.settings.defMode, lines: []
   })
   const openCounter = (sale) => setModal({ type: 'cd', init: sale ? { ...sale, lines: sale.lines.map((l) => ({ ...l })) } : newSale() })
-  const billed = useRef(null)               // vide le ticket de l'écran Vente après enregistrement
   const saveSale = (f, issue, keep) => {
     if (!f.lines.length) return { err: 'Ajoutez au moins une ligne.' }
     if (!f.cl) return { err: 'Choisissez un client.' }
@@ -883,7 +881,7 @@ function Planning({ me, users, setUsers, onLogout }) {
           {/* fond animé de toutes les pages, sauf les plannings */}
           {page && !['hotel', 'resto'].includes(page) && <Hexa />}
 
-          {SHOP.includes(page) && <Shop say={flash} page={page} db={db} setDb={setDb} canEdit={role.cat} canSell={canCA} q={sq} onBill={(lines, done) => { billed.current = done; setModal({ type: 'cd', init: { ...newSale(), lines } }) }} />}
+          {SHOP.includes(page) && <Shop say={flash} page={page} db={db} setDb={setDb} canEdit={role.cat} canSell={canCA} q={sq} newSale={newSale} onOpen={openCounter} onAddClient={addClient} />}
           {['notes', 'factures'].includes(page) && <Tickets key={page} page={page} db={db} setDb={setDb} me={me} today={clock.iso} canCA={canCA} go={setPage} q={sq} onNew={() => openCounter()} onOpen={(b) => (b.counter ? openCounter(b) : setModal({ type: 'bk', isNew: false, init: { ...b, lines: b.lines.map((l) => ({ ...l })) } }))} />}
           {page === 'resto' && <TablePlan db={db} say={flash} onOpen={openCounter} onTicket={(table) => setModal({ type: 'cd', init: { ...newSale(), table, pay: null, st: 'res' } })} />}
           {REPORTS.includes(page) && !['notes', 'factures'].includes(page) && <Reports key={page} page={page} db={db} today={clock.iso} canCA={canCA} q={sq} />}
@@ -1339,7 +1337,7 @@ function Planning({ me, users, setUsers, onLogout }) {
       {modal && modal.type === 'cd' && (
         <BookingModal key={modal.init.id} counter init={modal.init} isNew={!(db.sales || []).some((x) => x.id === modal.init.id)} db={db}
           sales={salesDay} onPickSale={(x) => openCounter(x)} onNewSale={() => openCounter()}
-          onClose={() => { billed.current = null; setModal(null) }} onSave={saveSale} onAddClient={addClient} onDelete={deleteSale} />
+          onClose={() => setModal(null)} onSave={saveSale} onAddClient={addClient} onDelete={deleteSale} />
       )}
       {modal && modal.type === 'blk' && <BlockModal say={flash} db={db} setDb={setDb} today={clock.iso} date={s.date} onClose={() => setModal(null)} />}
       {modal && modal.type === 'cat' && <CatalogModal db={db} setDb={setDb} onClose={() => { setModal(null); flash('Produits et tarifs enregistrés.') }} />}

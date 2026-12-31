@@ -1067,3 +1067,29 @@ form.win{display:flex;flex-direction:column;gap:8px;max-height:90vh;overflow:aut
 .sp-amt{font-size:22px}
 .sp-pay{display:flex;flex-wrap:wrap;gap:6px}
 .sp-pay select{flex:1;min-width:0}
+
+/* zone téléphone : toute la largeur, indicatif compact, numéro lisible */
+.rs-new>.fld:has(.telin),.newcl>.fld:has(.telin){grid-column:1/-1}
+.telin{align-items:stretch}
+.telin .pick summary{height:36px;box-sizing:border-box;min-width:96px}
+.telin input{height:36px;box-sizing:border-box;width:0;min-width:150px;padding:0 10px;font-size:15px;letter-spacing:.03em;border:1px solid var(--line);border-radius:8px;background:#fff;color:#111}
+
+/* vente comptoir : ticket collé à droite, lignes défilantes, totaux fixés en bas */
+.shop .vente .ticket{position:sticky;top:0;flex:0 1 320px;max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px)}
+.tk-lines{overflow:auto;min-height:40px;flex:1 1 auto;display:flex;flex-direction:column;gap:6px}
+.tk-foot{flex:0 0 auto;border-top:2px solid var(--ink);padding-top:6px;display:flex;flex-direction:column;gap:2px}
+.tk-sum{display:flex;justify-content:space-between;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+.tk-sum.net{font-weight:700;font-size:15px}
+.tk-sum .info{border:0;background:none;color:#2f6fb5;cursor:pointer;font-size:15px}.tk-sum .info:disabled{opacity:.3}
+.tkwin{width:min(560px,100%);max-height:80vh;overflow:auto}
+.tkwin .yn{justify-content:flex-end}.tkwin .yn .no{background:#e5093f;color:#fff}.tkwin .yn .yes{background:#12a36d;color:#fff}
+.tkline{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;padding:9px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#111;cursor:pointer;text-align:left;flex-shrink:0}
+.tkline .due{color:#c62828;font-weight:700}.tkline .ok{color:#166A3E}
+@media (max-width:700px){.shop .vente .ticket{position:static;flex:1 1 100%;max-height:none}.tkline{grid-template-columns:1fr auto}}
+/* en-tête du corps de la note */
+.rc-hd .rc-hrow{display:flex;gap:6px;overflow-wrap:anywhere}
+.rc-hd .rc-hrow>span:first-child{flex:none}
+.rc-hd .rc-hrow.two{justify-content:space-between}
+.rc-hd .rc-type{letter-spacing:.03em}
+.pk .simp{margin:4px 0 8px}
+.cdl2.linked{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}

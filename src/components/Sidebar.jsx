@@ -105,6 +105,7 @@ export default function Sidebar({
             <div className="sb-sec">Réception</div>
             <Item label="Plannings" tone="v" icon={P.plan} on={page === 'hotel'} onClick={go(() => setPage('hotel'))} />
             <Item label="Plan de table" tone="o" icon={P.plan} on={page === 'resto'} onClick={go(() => setPage('resto'))} />
+            <Item label="Vente Comptoir Directe" tone="g" icon={P.vente} on={page === 'vente'} onClick={go(() => setPage('vente'))} />
             <Item label="Notes en cours" tone="b" icon={P.prods} on={page === 'notes'} onClick={go(() => setPage('notes'))} />
             <Item label="Factures en cours" tone="r" icon={P.cats} on={page === 'factures'} onClick={go(() => setPage('factures'))} />
             <Item label="Fichier clients" tone="g" icon={P.clients} on={page === 'clients'} onClick={go(() => setPage('clients'))} />

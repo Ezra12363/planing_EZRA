@@ -5,9 +5,10 @@ import { createPortal } from 'react-dom'
 import qrcode from '../vendor/qrcode.js'
 import { sha256 } from '../sha256'
 import { splitShares, personName, allocate } from '../split'
-import { TICKET_TYPES, ticketKind, ticketDetails, simpleName } from '../ticketType'
+import { ticketKind, ticketDetails, simpleName } from '../ticketType'
 import { getCode, getRates, moneyIn, rateDateTxt, curOf } from '../currency'
 import { settle, PAY, ar, qtyTxt, lineTTC, totals, groupByMc, mgNow, COUNTER_ID, byDay, versText } from '../data'
+import { DocHead } from './DocHead'
 import { DocFooter, pageRule } from './DocFooter'
 import logoDef from '../assets/zebutech.png'
 
@@ -25,20 +26,13 @@ const money = (v) => ar(v) + ' ' + (SYM[getCode()] || getCode())
 const dec2 = (mga) => {
   const d = curOf(getCode())
   const [i, f] = ((Number(mga) || 0) / (getRates()[d.code] || 1)).toFixed(2).split('.')
-  return i.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + ',' + f
+  return i.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + (f === '00' ? '' : ',' + f)
 }
 
 function editedAt() {
   const s = new Date()
   const n = mgNow()
   return d8(n.iso) + ' ' + p2(Math.floor(n.min / 60)) + ':' + p2(n.min % 60) + ':' + p2(s.getSeconds())
-}
-
-function placeTxt(b) {
-  const t = b.table
-  if (!t) return b.box ? String(b.box) : b.counter ? 'Comptoir' : 'SPA'
-  if (t[0] === '#') return 'Chambre ' + t.slice(1)
-  return /^(BOX|COIFF|Salle|Terrain|Padel)/.test(t) ? t : 'Table ' + t
 }
 
 function Qr({ text }) {
@@ -71,7 +65,7 @@ function Lines({ b, db, mode, items, label }) {
 
   if (mode !== 'det') {
     let rows
-    if (mode === 'simp') rows = [{ k: 's', q: 1, label: co.simpLabel || label, v: total }]
+    if (mode === 'simp') rows = [{ k: 's', q: +b.simpQty || 1, label: b.simpLabel || co.simpLabel || label, v: total }]
     else {
       rows = groupByMc(items.map((x) => x.l), mcs).map((g) => ({
         k: g.mc, q: g.items.reduce((a, { l }) => a + (+l.qty || 0), 0), label: g.label.toUpperCase(),
@@ -117,7 +111,6 @@ export function Doc({ kind, b, db, person = null, format = 'ticket' }) {
   const year = (isTicket ? b.tkYear : b.fctYear) || st0.year
   const n = isTicket ? b.tk : b.fct
   const no = n ? (isTicket ? st0.tkPre : st0.fctPre) + '/' + year + '/' + String(n).padStart(6, '0') : isTicket ? 'à attribuer' : 'BROUILLON'
-  const c = b.cl === COUNTER_ID ? null : db.clients.find((x) => x.id === b.cl)
   const type = ticketKind(b, db)
   const details = ticketDetails(b, db, type)
   const cur = getCode()
@@ -151,27 +144,13 @@ export function Doc({ kind, b, db, person = null, format = 'ticket' }) {
         {[co.licence, co.tag, co.address, co.phone, co.email].filter(Boolean).map((x, i) => <span key={i}>{x}</span>)}
       </div>
 
-      <div className="rc-type">{(isTicket ? 'TICKET ' : 'FACTURE ') + TICKET_TYPES[type]}</div>
-
-      <div className="rc-meta">
-        <span>{isTicket ? 'Ticket' : 'Facture'}</span><span>{no}</span>
-        <small>{d10(b.date)}<br />{hms(b.sm)}</small>
-      </div>
-      <div className="rc-meta"><span>Service</span><span>{b.by || db.th.find((x) => x.id === b.th)?.name || '—'}</span></div>
-      <div className="rc-meta"><span>Edition</span><span>{editedAt()}</span></div>
+      <DocHead kind={kind} b={b} db={db} type={type} no={n ? year + '/' + String(n).padStart(6, '0') : no} />
       {showParts && <div className="rc-meta"><span>{nParts} Part</span><span>{equal ? money(Math.round(t.ttc / nParts)) : 'par article'}</span></div>}
-      {(c || !b.counter || ['dayuse', 'nuit', 'salle'].includes(type)) && <div className="rc-meta"><span>Client</span><span>{c ? c.name : '—'}</span></div>}
       {me && <div className="rc-who">PART {person + 1}/{sp.n} · {me.name}</div>}
+      {b.extraOf && <div className="rc-who">NOTE EXTRA</div>}
       {b.avoir && <div className="rc-who">AVOIR</div>}
 
-      {details.length > 0 && (
-        <div className="rc-details">
-          {details.map(([l, v], i) => <div className="rc-row" key={i}><span>{l}</span><span>{v}</span></div>)}
-        </div>
-      )}
-      {(type === 'resto' || type === 'comptoir')
-        ? <div className="rc-row rc-place"><span>{placeTxt(b)}</span><span>{mode !== 'simp' && +b.pax ? b.pax + ' Couvert(s)' : ''}</span></div>
-        : <div className="rc-sep" />}
+      <div className="rc-sep" />
 
       <Lines b={b} db={db} mode={mode} items={items} label={simpleName(type, b, details)} />
 

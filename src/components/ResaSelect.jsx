@@ -33,6 +33,7 @@ export default function ResaSelect({ enabled, night, act, rooms, clients, free, 
   const [nc, setNc] = useState({})        // choix « note en continu » ligne par ligne
   const [hours, setHours] = useState(null)
   const [nw, setNw] = useState(null)      // création rapide d'un client
+  const [out, setOut] = useState([])      // lignes retirées de la sélection
   const addNew = () => {
     const last = nw.last.trim(), first = nw.first.trim()
     const id = 'c' + Date.now().toString(36)
@@ -115,7 +116,14 @@ export default function ResaSelect({ enabled, night, act, rooms, clients, free, 
       if (!g) return
       const ctrl = e.ctrlKey || e.metaKey
       if (g.live && (g.moved || ctrl)) {
-        const next = current()
+        // Ctrl + clic sur une case déjà choisie : on la retire
+        const at = g.start
+        const has = (p) => p.kind === at.kind && p.days && p.rooms.includes(at.room) && p.days.includes(at.day)
+        const next = ctrl && !g.moved && data.current.picks.some(has)
+          ? data.current.picks.flatMap((p) => (has(p)
+            ? [{ ...p, rooms: p.rooms.filter((x) => x !== at.room) }, { ...p, rooms: [at.room], days: p.days.filter((d) => d !== at.day) }].filter((q) => q.rooms.length && q.days.length)
+            : [p]))
+          : current()
         setPicks(next)
         if (!ctrl) setAsk(true)
         // le clic qui suit ne doit pas ouvrir une autre fenêtre
@@ -142,7 +150,7 @@ export default function ResaSelect({ enabled, night, act, rooms, clients, free, 
   useEffect(() => { if (!drag.current) paint(picks) })
   useEffect(() => () => paint([]), [])
 
-  const close = () => { setPicks([]); setAsk(false); setCl(''); setSame(false); setNc({}); setHours(null); setNw(null) }
+  const close = () => { setPicks([]); setAsk(false); setCl(''); setSame(false); setNc({}); setHours(null); setNw(null); setOut([]) }
   if (!ask) return null
 
   const periodPick = picks.some((p) => p.kind === 'period')
@@ -167,8 +175,8 @@ export default function ResaSelect({ enabled, night, act, rooms, clients, free, 
     return all.flatMap(({ room, day, wanted }) => freeParts(wanted, busy(room, day)).filter(([a, b]) => b - a >= Math.min(15, wanted[0][1] - wanted[0][0]))
       .map(([h1, h2]) => ({ room, from: day, nights: 1, h1, h2 })))
   }
-  const list = lines()
   const keyOf = (l) => l.room.id + '|' + l.from + '|' + (l.h1 ?? '')
+  const list = lines().filter((l) => !out.includes(keyOf(l)))
   const many = list.length > 1
   const ncOf = (l) => many && (nc[keyOf(l)] ?? same)   // une seule personne : OUI par défaut
   const setAll = (v) => setNc(Object.fromEntries(list.map((l) => [keyOf(l), v])))
@@ -183,12 +191,13 @@ export default function ResaSelect({ enabled, night, act, rooms, clients, free, 
       {hoursOk && list.length === 0 && <p>Rien de libre dans la sélection.</p>}
       {list.length > 0 && <div className="rs-lines"><table className="lst">
         <thead><tr><th>{night ? 'Chambre' : 'Ressource'}</th><th>{night ? 'Arrivée → départ' : 'Date'}</th><th>{night ? 'Nuitées' : 'Heures'}</th>
-          {many && <th><label title="Note en continu"><input type="checkbox" aria-label="Note en continu pour toutes les lignes" checked={list.every(ncOf)} onChange={(e) => setAll(e.target.checked)} /> NC</label></th>}</tr></thead>
+          {many && <th><label title="Note en continu"><input type="checkbox" aria-label="Note en continu pour toutes les lignes" checked={list.every(ncOf)} onChange={(e) => setAll(e.target.checked)} /> NC</label></th>}<th /></tr></thead>
         <tbody>{list.map((l) => <tr key={keyOf(l)}>
           <td><b>{l.room.name}</b>{night && note(l.room, l.from, l.nights) && <small className="rs-warn">⚠ {note(l.room, l.from, l.nights)}</small>}</td>
           <td>{night ? fr(l.from) + ' → ' + fr(add(l.from, l.nights)) : fr(l.from)}</td>
           <td>{night ? l.nights : hm(l.h1) + ' – ' + hm(l.h2)}</td>
           {many && <td><label><input type="checkbox" aria-label={'Note en continu ' + l.room.name} checked={ncOf(l)} onChange={(e) => setNc({ ...nc, [keyOf(l)]: e.target.checked })} /> {ncOf(l) ? 'OUI' : 'NON'}</label></td>}
+          <td>{many && <button type="button" className="rs-del" aria-label={'Retirer ' + l.room.name} title="Retirer de la sélection" onClick={() => setOut([...out, keyOf(l)])}>✕</button>}</td>
         </tr>)}</tbody>
       </table></div>}
       <label className="fld">Client *<select value={cl} onChange={(e) => setCl(e.target.value)}><option value="">— choisir —</option>{clients.map((c) => <option key={c.id} value={c.id}>{[c.civ, c.name].filter(Boolean).join(' ')}</option>)}</select></label>

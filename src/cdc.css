@@ -196,3 +196,22 @@
 .nuit-fit .tl.cdc .tl-feet{position:static;max-height:none;overflow:visible;box-shadow:none}
 .tl-more{position:sticky;left:0;width:100%;padding:0 8px;box-sizing:border-box}
 .nuit-fit>.prd-scroll{flex:1 1 0;max-height:none;min-height:0;overflow:auto}
+
+.rs-del{border:0;background:none;color:#c62828;font-size:15px;cursor:pointer;padding:2px 6px}
+/* planning nuitée : colonne des arrivées / départs */
+.nuit-wrap{display:flex;gap:8px;align-items:stretch;min-width:0}
+.nuit-main{flex:1;min-width:0}
+.stayp{flex:0 0 250px;display:flex;flex-direction:column;gap:6px;background:#fff;color:#111;border:1px solid #dfe4ea;border-radius:10px;padding:6px;min-height:0;max-height:calc(100vh - 210px);max-height:calc(100dvh - 210px);font-size:11.5px}
+.stayp.closed{flex:0 0 auto;align-self:flex-start}
+.sp-tools{display:flex;gap:4px;justify-content:space-between}
+.sp-scroll{overflow:auto;min-height:0;display:flex;flex-direction:column;gap:6px}
+.stayp section{display:flex;flex-direction:column;gap:4px;flex-shrink:0}
+.stayp h4{display:flex;gap:4px;align-items:center;margin:0;padding:5px 6px;background:#c9ddf2;border-radius:6px;font-size:11.5px}
+.stayp h4 span{flex:1}
+.stayp h4 i{font-style:normal;background:#1d4ed8;color:#fff;border-radius:999px;min-width:18px;text-align:center}
+.stayp h4 em{font-style:normal;background:#dc2626;color:#fff;border-radius:999px;padding:0 6px;white-space:nowrap}
+.sp-resa{display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid rgba(0,0,0,.18);border-radius:6px;padding:6px;cursor:pointer;font:inherit;overflow-wrap:anywhere}
+.sp-resa .fl{display:inline-block;width:14px;height:10px;margin-left:4px;vertical-align:middle}
+.sp-canal{font-style:normal;font-size:9px;background:#003580;color:#fff;border-radius:3px;padding:1px 4px;margin-left:4px}
+.sp-amt-row{display:flex;justify-content:space-between;gap:6px}
+@media (max-width:900px){.nuit-wrap{flex-direction:column}.stayp{flex:0 0 auto;max-height:45vh}}

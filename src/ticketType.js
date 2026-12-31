@@ -13,7 +13,7 @@ const people = (a, k) => [a ? a + ' adulte(s)' : '', k ? k + ' enfant(s)' : ''].
 export function staysOf(b, db) {
   const rooms = db.pms?.rooms || []
   return [...(db.pms?.resas || []), ...(db.pms?.slots || [])]
-    .filter((r) => r.sale === b.id)
+    .filter((r) => (b.extraOf ? r.id === b.stayId : r.sale === b.id))
     .map((r) => ({ ...r, roomObj: rooms.find((x) => x.id === r.room) }))
 }
 

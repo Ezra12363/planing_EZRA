@@ -290,11 +290,11 @@ export const CL = [
 export const START = 6, END = 22, NH = END - START, NOON = 12 * 60;      // plage horaire affichée : 06H → 22H
 export const ZOOM = { min: 48, max: 480, def: 132 };      // pixels par heure
 export const PAS = [
-  { k: 60, l: '1 h' }, { k: 15, l: '15 min' }, { k: 5, l: '5 min' }, { k: 1, l: '1 min' }
+  { k: 60, l: '1 h' }, { k: 15, l: '15 min' }
 ];
 export const STATUS = {
   res:  { n: 'Réservé',            sw: '#FFF0B3', bd: '#D9A400' },   // jaune
-  pay:  { n: 'Confirmé (payé)',       sw: '#C9E0FA', bd: '#2F6FB5' },   // bleue
+  pay:  { n: 'Confirmé',              sw: '#C9E0FA', bd: '#2F6FB5' },   // bleue
   arr:  { n: 'Check-in', sw: '#CBEBD9', bd: '#247447' },   // vert
   done: { n: 'Check-out',  sw: '#F8D9D6', bd: '#C9524A' }    // rouge léger
 };

@@ -68,7 +68,7 @@ export default function Timeline({ act, rooms, slots, db, cats, today, resas, ba
   const rate = (i) => Math.round((100 * rooms.reduce((a, r) => a + freeHours[i][r.id], 0)) / (rooms.length * hours.length || 1))
   const tools = (
     <div className="cdc-tools"><button className="btn" aria-label="Jour précédent" onClick={() => setDate(addDays(date, -1))}>‹</button><button className="btn" onClick={() => setDate(today)}>Aujourd’hui</button><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /><button className="btn" aria-label="Jour suivant" onClick={() => setDate(addDays(date, 1))}>›</button>
-      <span>PAS</span>{[60, 15, 5, 1].map((s) => <button key={s} className={'btn' + (step === s ? ' blue' : '')} onClick={() => setStep(s)}>{s === 60 ? '1 h' : s + ' min'}</button>)}
+      <span>PAS</span>{[60, 15].map((s) => <button key={s} className={'btn' + (step === s ? ' blue' : '')} onClick={() => setStep(s)}>{s === 60 ? '1 h' : s + ' min'}</button>)}
       <input type="range" aria-label="Zoom" title={'Zoom ' + zoom + ' %'} min="100" max="300" step="20" value={zoom} onChange={(e) => setZoom(+e.target.value)} /><span>{zoom} %</span></div>
   )
   return (

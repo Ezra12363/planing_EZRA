@@ -1,7 +1,8 @@
 // Menu « Articles » : Vente (catégorie → sous-catégorie → produit), Produits (image / couleur, stock), Catégories.
 // Les catégories servent à retrouver les produits : elles ne figurent pas sur la facture.
 import { useEffect, useState } from 'react'
-import { ar, newId, lineFields, mgNow } from '../data'
+import { ar, newId, lineFields, mgNow, COUNTER_ID, totals, sumA } from '../data'
+import { AskTicket, DayTickets, TicketPanel } from './TicketPanel'
 import { autoIcon } from '../icons'
 
 const sub = (n) => ({ id: n, name: n })
@@ -70,10 +71,12 @@ const Tile = ({ v, note, onClick }) => (
   </button>
 )
 
-export default function Shop({ page, db, setDb, canEdit, canSell, onBill, say, q = '' }) {
+export default function Shop({ page, db, setDb, canEdit, canSell, newSale, onOpen, onAddClient, say, q = '' }) {
   const [cid, setCid] = useState(null)
   const [sid, setSid] = useState(null)
-  const [cart, setCart] = useState({})
+  const [tid, setTid] = useState(null)        // ticket affiché
+  const [ask, setAsk] = useState(canSell)      // « Voulez-vous créer un ticket ? »
+  const [day, setDay] = useState(false)        // liste des tickets du jour
   const [nw, setNw] = useState({ label: '', price: '', fam: '' })
   const cats = db.cats || CATS0
   // une seule fois : retire les anciennes images inadaptées, l'illustration automatique les remplace
@@ -155,39 +158,62 @@ export default function Shop({ page, db, setDb, canEdit, canSell, onBill, say, q
   // pendant une recherche : tous les produits correspondants, quelle que soit la catégorie
   const list = nq ? db.catalog.filter((p) => hit(p.label, p.code))
     : cur ? db.catalog.filter((p) => catOf(p) === cur.id && (!sid || p.sub === sid)) : db.catalog.filter((p) => !catOf(p))   // sans catégorie : affichés directement
-  const lines = db.catalog.filter((p) => cart[p.id])
-  const pick = (p) => {
-    const n = (cart[p.id] || 0) + 1
-    setCart({ ...cart, [p.id]: n })
-    if (low(p, n)) beep()
-    say(p.label + ' ajouté au ticket (× ' + n + ')')
+  const today = mgNow().iso
+  const todays = (db.sales || []).filter((x) => x.date === today && x.tk)
+  const sale = (db.sales || []).find((x) => x.id === tid)
+  const putLines = (lines) => setDb((p) => ({ ...p, sales: p.sales.map((x) => (x.id === sale.id ? { ...x, lines } : x)) }))
+  const create = (cl, name) => {
+    const client = name ? onAddClient({ name, tel: '', fl: db.settings.company.country || 'MG' }) : cl
+    setAsk(false)
+    // un ticket resté vide est repris : pas de numéro perdu
+    const empty = todays.find((x) => !x.lines.length && !x.fct && x.counter && !x.table)
+    if (empty) {
+      setDb((p) => ({ ...p, sales: p.sales.map((x) => (x.id === empty.id ? { ...x, cl: client || COUNTER_ID } : x)) }))
+      return setTid(empty.id)
+    }
+    const tk = Math.max(db.counters.tk || 0, ...[...db.bks, ...(db.sales || [])].map((b) => +b.tk || 0)) + 1
+    const s = { ...newSale(), cl: client || COUNTER_ID, pay: null, st: 'res', tk, tkYear: db.settings.year }
+    setDb((p) => ({ ...p, sales: [...(p.sales || []), s], counters: { ...p.counters, tk } }))
+    setTid(s.id)
   }
+  // un paiement « global » est figé avant d'ajouter des articles : la différence reste due
+  const freeze = (x) => (x.pay && !(x.pays || []).length ? { pays: [{ d: x.date, m: x.pay, a: Math.max(0, totals(x.lines).ttc - sumA(x.arrhes) - sumA(x.acomptes)) }], pay: null, st: 'res' } : {})
+  const pick = (p) => {
+    if (!canSell) return say('Vente réservée aux utilisateurs autorisés.', 'err')
+    if (!sale) return setAsk(true)
+    if (sale.fct) return say('Ce ticket est déjà facturé : ouvrez un nouveau ticket.', 'err')
+    const i = sale.lines.findIndex((l) => l.pid === p.id && l.d === today && !l.disc && !l.lvl)
+    const lines = i < 0 ? [...sale.lines, { ...lineFields(p, 0, db), lvl: 0, qty: 1, disc: 0, d: today }] : sale.lines.map((l, j) => (j === i ? { ...l, qty: l.qty + 1 } : l))
+    setDb((s) => ({ ...s, sales: s.sales.map((x) => (x.id === sale.id ? { ...x, ...freeze(x), lines } : x)) }))
+    if (low(p, 1)) beep()
+    say(p.label + ' ajouté au ticket')
+  }
+  const remove = (i) => putLines(sale.lines.map((l, j) => (j === i ? { ...l, qty: l.qty - 1 } : l)).filter((l) => l.qty > 0))
   return (
     <main className="shop">
       <div className="row">
         <button className="btn" disabled={!cur} onClick={() => { setCid(null); setSid(null) }}>Menu</button>
         <h2 className="grow">{cur ? cur.name : 'Vente'}</h2>
+        {canSell && <button type="button" className="btn blue" onClick={() => setAsk(true)}>Nouveau ticket ?</button>}
+        <button type="button" className="btn" onClick={() => setDay(true)}>Liste des tickets du jour ({todays.length})</button>
       </div>
       {cur && cur.subs.length > 0 && <div className="row">{[{ id: null, name: 'Tout' }, ...cur.subs].map((s) => <button key={s.id || 'all'} className={'btn' + (sid === s.id ? ' blue' : '')} onClick={() => setSid(s.id)}>{s.name}</button>)}</div>}
       <div className="vente">
         <div className="tiles">
           {!cur && all.filter((c) => hit(c.name)).map((c) => <Tile key={c.id} v={c} note={db.catalog.filter((p) => catOf(p) === c.id).length + ' produits'} onClick={() => { setCid(c.id); setSid(null) }} />)}
           {list.map((p) => (
-            <button type="button" key={p.id} className={'prod' + (low(p, cart[p.id]) ? ' low' : '')} onClick={() => pick(p)}>
+            <button type="button" key={p.id} className={'prod' + (low(p) ? ' low' : '')} onClick={() => pick(p)}>
               <span className="thumb" style={{ background: p.img ? '#fff' : p.color || '#247447' }}><Pic v={p} /></span>
               <b>{ar(p.prices[0])}</b><span>{p.label}</span>
-              {qs(p) != null && <small>Qv {(qv[p.id] || 0) + (cart[p.id] || 0)} · Qs {qs(p) - (cart[p.id] || 0)} · Qa {p.alert || 0}</small>}
+              {qs(p) != null && <small>Qv {qv[p.id] || 0} · Qs {qs(p)} · Qa {p.alert || 0}</small>}
             </button>
           ))}
           {cur && !nq && !list.length && <p>Aucun produit ici. Classez-en un dans Articles › Produits.</p>}
         </div>
-        <aside className="card ticket">
-          <h3>Ticket en cours</h3>
-          {lines.map((p) => <div className="row" key={p.id}><span className="grow">{p.label} × {cart[p.id]}</span><b>{ar(p.prices[0] * cart[p.id])}</b><button className="btn" aria-label={'Retirer un ' + p.label} onClick={() => { setCart({ ...cart, [p.id]: cart[p.id] - 1 }); say(p.label + ' retiré du ticket') }}>−</button></div>)}
-          <div className="row"><span className="grow">Total</span><b>{ar(lines.reduce((a, p) => a + p.prices[0] * cart[p.id], 0))}</b></div>
-          {canSell && <button className="btn blue" disabled={!lines.length} onClick={() => onBill(lines.map((p) => ({ ...lineFields(p, 0, db), lvl: 0, qty: cart[p.id], disc: 0, d: mgNow().iso })), () => setCart({}))}>Encaisser</button>}
-        </aside>
+        <TicketPanel db={db} sale={sale} canSell={canSell} onRemove={remove} onOpen={onOpen} />
       </div>
+      {ask && <AskTicket db={db} onNo={() => setAsk(false)} onYes={create} />}
+      {day && <DayTickets db={db} list={todays} onClose={() => setDay(false)} onPick={(id) => { setTid(id); setDay(false) }} />}
     </main>
   )
 }

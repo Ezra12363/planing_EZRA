@@ -97,6 +97,8 @@ function DocModal({ kind, b, db, onClose }) {
   )
 }
 
+const SIMP_LABELS = ['Hébergement Complet', 'Repas Complet', 'Repas et Boissons inclus', 'Soins Complets', 'Séminaire Complet', 'Séminaire Résidentiel', 'Séminaire Semi-Résidentiel']
+
 // petite fenêtre de choix (OUI / NON, Sur écran / Sur papier…)
 function Ask({ title, children, foot, onClose }) {
   return (
@@ -198,6 +200,20 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
         </div>
 
         <div className="mb bkb">
+          {counter && (() => {
+            const root = f.extraOf || f.id
+            const linked = (db.sales || []).filter((x) => x.id === root || x.extraOf === root)
+            return linked.length > 1 && (
+              <div className="cdl2 linked">
+                <small>Tickets de cette chambre :</small>
+                {linked.map((x) => (
+                  <button type="button" key={x.id} className={'chp' + (x.id === f.id ? ' on' : '')} onClick={() => x.id !== f.id && onPickSale(x)}>
+                    {x.extraOf ? 'NOTE EXTRA' : 'NOTE'} {x.table} · TK {String(x.tk).padStart(6, '0')}
+                  </button>
+                ))}
+              </div>
+            )
+          })()}
           {counter && (
             <section className="msec cdsec">
               <h3>Vente comptoir direct · facturation sans réservation</h3>
@@ -499,6 +515,17 @@ export default function BookingModal({ init, isNew, db, onClose, onSave, onDelet
                 <button key={m.k} type="button" title={m.t} className={f.mode === m.k ? 'on' : ''} onClick={() => up({ mode: m.k })}>{m.l}</button>
               ))}
             </div>
+            {f.mode === 'simp' && (
+              <div className="grid g2 simp">
+                <Field label="Qté"><input type="number" min="1" value={f.simpQty ?? 1} onChange={(e) => up({ simpQty: e.target.value === '' ? '' : Math.max(1, +e.target.value || 1) })} /></Field>
+                <Field label="Libellé">
+                  <select value={f.simpLabel || ''} onChange={(e) => up({ simpLabel: e.target.value })}>
+                    <option value="">Automatique</option>
+                    {SIMP_LABELS.map((x) => <option key={x} value={x}>{x}</option>)}
+                  </select>
+                </Field>
+              </div>
+            )}
             <label>Devises disponibles</label>
             <div className="pkc">
               {CURRENCIES.map((c) => (
