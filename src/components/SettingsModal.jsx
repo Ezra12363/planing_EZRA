@@ -1,3 +1,4 @@
+import signDef from '../assets/signature.png'
 import { useState } from 'react'
 import { backdrop } from './backdrop'
 import { CURRENCIES, getRates, getMeta, setRate, resetRates, setAutoRates, refreshRates, rateDateTxt, useCurrency } from '../currency'
@@ -175,6 +176,14 @@ export default function SettingsModal({ db, setDb, users, setUsers, me, onClose,
               <Fld label="Logo du ticket et de la facture">
                 <input type="file" accept="image/*" onChange={(e) => { readLogo(e.target.files[0], (logo) => co({ logo })); e.target.value = '' }} />
                 {st.company.logo ? <span><img src={st.company.logo} alt="" style={{ height: 60 }} /> <button type="button" className="btn" onClick={() => co({ logo: '' })}>Retirer</button></span> : null}
+              </Fld>
+              <Fld label="Signature et cachet (facture et devis)">
+                <input type="file" accept="image/*" onChange={(e) => { readLogo(e.target.files[0], (sign) => co({ sign })); e.target.value = '' }} />
+                <span>
+                  {(st.company.sign ?? signDef) ? <img src={st.company.sign ?? signDef} alt="" style={{ height: 80, width: 'auto' }} /> : 'Aucune image'}{' '}
+                  <button type="button" className="btn" onClick={() => co({ sign: '' })}>Retirer</button>{' '}
+                  <button type="button" className="btn" onClick={() => co({ sign: undefined })}>Image par défaut</button>
+                </span>
               </Fld>
               <label><input type="checkbox" style={{ width: 16, height: 16, minHeight: 0, padding: 0, verticalAlign: 'middle' }} checked={!!st.arrOn} onChange={(e) => set({ arrOn: e.target.checked })} /> Demande d’arrhes sur le ticket et la facture</label>
               <Fld label="Demande d’arrhes : pourcentages">

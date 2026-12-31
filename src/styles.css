@@ -1049,7 +1049,7 @@ form.win{display:flex;flex-direction:column;gap:8px;max-height:90vh;overflow:aut
 /* bas de page : note, facture, devis */
 .doc-foot{border:1px solid #000;margin-top:10px;padding:6px 8px;text-align:center;font-size:11px;line-height:1.5;color:#000;overflow-wrap:anywhere;break-inside:avoid}
 .doc-foot>b{display:block;font-size:12px}
-.df-sign{width:55%;min-width:140px;height:58px;margin:8px 0 8px auto;border:1px solid #000;padding:4px 8px;text-align:left;font-weight:700}
+.df-sign{width:55%;min-width:140px;min-height:58px;margin:8px 0 8px auto;border:1px solid #000;padding:4px 8px;text-align:left;font-weight:700}
 .df-msg{white-space:pre-line;margin-bottom:8px}
 .portal .win .doc.rc{color:#000}
 @media print{
