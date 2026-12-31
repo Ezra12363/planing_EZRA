@@ -8,10 +8,6 @@ export const arrPcts = (s) => {
   return l.length ? l : [30, 50, 70]
 }
 
-export function ArrhesPick({ value, onChange }) {
-  return <label className="no-print arr-pick"><input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} /> Demande d’arrhes</label>
-}
-
 export function ArrhesDemand({ settings, total, unit = '' }) {
   if (!(total > 0)) return null
   return (

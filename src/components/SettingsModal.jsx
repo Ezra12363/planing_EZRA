@@ -176,6 +176,7 @@ export default function SettingsModal({ db, setDb, users, setUsers, me, onClose,
                 <input type="file" accept="image/*" onChange={(e) => { readLogo(e.target.files[0], (logo) => co({ logo })); e.target.value = '' }} />
                 {st.company.logo ? <span><img src={st.company.logo} alt="" style={{ height: 60 }} /> <button type="button" className="btn" onClick={() => co({ logo: '' })}>Retirer</button></span> : null}
               </Fld>
+              <label><input type="checkbox" style={{ width: 16, height: 16, minHeight: 0, padding: 0, verticalAlign: 'middle' }} checked={!!st.arrOn} onChange={(e) => set({ arrOn: e.target.checked })} /> Demande d’arrhes sur le ticket et la facture</label>
               <Fld label="Demande d’arrhes : pourcentages">
                 <input value={st.arrPcts ?? '30, 50, 70'} onChange={(e) => set({ arrPcts: e.target.value })} />
               </Fld>

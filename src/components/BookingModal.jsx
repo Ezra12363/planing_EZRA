@@ -8,7 +8,6 @@ import { durQty, unitKey,
 import { newPayId } from '../numbering'
 import { CURRENCIES, CUR_FLAGS, setCurrency, useCurrency, moneyIn } from '../currency'
 import { Doc, PrintPortal } from './Doc'
-import { ArrhesPick } from './Arrhes'
 import { applyOne } from '../remise'
 import SplitBill from './SplitBill'
 import { TICKET_TYPES, ticketKind, staysOf } from '../ticketType'
@@ -81,7 +80,6 @@ function SearchSelect({ label, items, disabled, onPick }) {
 // Aperçu à l'écran d'un ticket / d'une facture
 function DocModal({ kind, b, db, onClose }) {
   const [format, setFormat] = useState('ticket')
-  const [arrPct, setArrPct] = useState(0)
   return (
     <div className="mback top" {...backdrop(() => onClose())}>
       <div className="modal docm" role="dialog" aria-label="Document à l'écran">
@@ -93,9 +91,9 @@ function DocModal({ kind, b, db, onClose }) {
             <button className="btn" onClick={onClose}>Fermer</button>
           </div>
         </div>
-        <div className="mb docbg"><ArrhesPick value={arrPct} onChange={setArrPct} /><Doc kind={kind} b={b} db={db} arrPct={arrPct} /></div>
+        <div className="mb docbg"><Doc kind={kind} b={b} db={db} /></div>
       </div>
-      <PrintPortal kind={kind} b={b} db={db} format={format} arrPct={arrPct} />
+      <PrintPortal kind={kind} b={b} db={db} format={format} />
     </div>
   )
 }
